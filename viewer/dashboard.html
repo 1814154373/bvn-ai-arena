@@ -1,0 +1,2919 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BVN AI Arena — AI 格斗赛事与观战中心</title>
+<style>
+  /* ==================== THEME 1: WARM PAPER (Default — Eye-Friendly Alabaster) ==================== */
+  :root, [data-theme="paper"] {
+    --bg: #f1efea;
+    --bg-glow: radial-gradient(ellipse 75% 45% at 50% -15%, rgba(69, 98, 219, 0.055), transparent 68%);
+    --topbar-bg: #f7f6f2;
+    --surface: #fcfbf9;
+    --surface-2: #f3f1ec;
+    --surface-hover: #ebe8e1;
+    --border: rgba(24, 28, 38, 0.085);
+    --border-strong: rgba(24, 28, 38, 0.16);
+    --card-shadow: 0 1px 2px rgba(20, 24, 34, 0.04), 0 4px 14px rgba(20, 24, 34, 0.025);
+    --card-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    --text: #181c25;
+    --text-2: #4b5466;
+    --text-3: #7c8496;
+    --accent: #3b5bdb;
+    --accent-soft: rgba(59, 91, 219, 0.10);
+    --gold: #b67210;
+    --gold-soft: rgba(182, 114, 16, 0.11);
+    --ok: #148f56;
+    --ok-soft: rgba(20, 143, 86, 0.10);
+    --danger: #c93b3b;
+    --danger-soft: rgba(201, 59, 59, 0.10);
+    --warn: #b67210;
+    --warn-soft: rgba(182, 114, 16, 0.10);
+    --row-hover: rgba(24, 28, 38, 0.028);
+    --bar-track: #e8e5dd;
+    --code-bg: rgba(59, 91, 219, 0.08);
+    --code-fg: #2f49b8;
+    --scroll-thumb: rgba(24, 28, 38, 0.16);
+    --scroll-thumb-h: rgba(24, 28, 38, 0.28);
+    --radius: 12px;
+  }
+
+  /* ==================== THEME 2: COOL MIST (Airy Nordic Slate-Blue) ==================== */
+  [data-theme="mist"] {
+    --bg: #edf1f6;
+    --bg-glow: radial-gradient(ellipse 75% 45% at 50% -15%, rgba(14, 116, 144, 0.07), transparent 68%);
+    --topbar-bg: #f5f8fb;
+    --surface: #fbfdff;
+    --surface-2: #eff4f9;
+    --surface-hover: #e4ecf4;
+    --border: rgba(15, 35, 62, 0.085);
+    --border-strong: rgba(15, 35, 62, 0.16);
+    --card-shadow: 0 1px 2px rgba(15, 35, 62, 0.04), 0 6px 18px rgba(15, 35, 62, 0.03);
+    --card-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    --text: #142030;
+    --text-2: #46586e;
+    --text-3: #76889e;
+    --accent: #0f6cbd;
+    --accent-soft: rgba(15, 108, 189, 0.11);
+    --gold: #b4690e;
+    --gold-soft: rgba(180, 105, 14, 0.11);
+    --ok: #0e8a5c;
+    --ok-soft: rgba(14, 138, 92, 0.11);
+    --danger: #c63946;
+    --danger-soft: rgba(198, 57, 70, 0.10);
+    --warn: #b4690e;
+    --warn-soft: rgba(180, 105, 14, 0.10);
+    --row-hover: rgba(15, 35, 62, 0.03);
+    --bar-track: #dfe7f0;
+    --code-bg: rgba(15, 108, 189, 0.09);
+    --code-fg: #0b5699;
+    --scroll-thumb: rgba(15, 35, 62, 0.16);
+    --scroll-thumb-h: rgba(15, 35, 62, 0.28);
+  }
+
+  /* ==================== THEME 3: AURORA NIGHT (Rich Layered Atmospheric Dark) ==================== */
+  [data-theme="aurora"] {
+    --bg: #0b0e17;
+    --bg-glow:
+      radial-gradient(ellipse 65% 42% at 18% -10%, rgba(99, 128, 255, 0.16), transparent 62%),
+      radial-gradient(ellipse 55% 40% at 86% -8%, rgba(232, 136, 74, 0.12), transparent 60%),
+      radial-gradient(ellipse 60% 45% at 50% 112%, rgba(56, 189, 248, 0.08), transparent 65%);
+    --topbar-bg: rgba(14, 18, 30, 0.90);
+    --surface: rgba(21, 26, 41, 0.86);
+    --surface-2: rgba(30, 37, 56, 0.85);
+    --surface-hover: rgba(41, 50, 76, 0.88);
+    --border: rgba(148, 175, 235, 0.12);
+    --border-strong: rgba(148, 175, 235, 0.24);
+    --card-shadow: 0 8px 26px rgba(3, 6, 16, 0.42), 0 1px 0 rgba(255, 255, 255, 0.03);
+    --card-sheen: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --text: #eef2fb;
+    --text-2: #a5b2cc;
+    --text-3: #71809e;
+    --accent: #7494ff;
+    --accent-soft: rgba(116, 148, 255, 0.16);
+    --gold: #f0b649;
+    --gold-soft: rgba(240, 182, 73, 0.15);
+    --ok: #3ad189;
+    --ok-soft: rgba(58, 209, 137, 0.15);
+    --danger: #f06a6a;
+    --danger-soft: rgba(240, 106, 106, 0.15);
+    --warn: #f0b649;
+    --warn-soft: rgba(240, 182, 73, 0.15);
+    --row-hover: rgba(148, 175, 235, 0.05);
+    --bar-track: rgba(255, 255, 255, 0.07);
+    --code-bg: rgba(116, 148, 255, 0.15);
+    --code-fg: #c7d6ff;
+    --scroll-thumb: rgba(148, 175, 235, 0.2);
+    --scroll-thumb-h: rgba(148, 175, 235, 0.36);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    width: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, sans-serif;
+    font-size: 12.5px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 99px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-h); }
+
+  .shell {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    width: 100vw;
+    overflow: hidden;
+    background: var(--bg-glow), var(--bg);
+  }
+
+  /* ==================== TOP BAR (52px crisp header) ==================== */
+  .topbar {
+    height: 52px;
+    flex-shrink: 0;
+    background: var(--topbar-bg);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 22px;
+    gap: 14px;
+    user-select: none;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .brand-mark {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    background: linear-gradient(135deg, var(--accent), #6b4ce6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-weight: 800;
+    font-size: 10.5px;
+    letter-spacing: -0.4px;
+    box-shadow: 0 2px 8px rgba(59, 91, 219, 0.28);
+  }
+  .brand-name { font-size: 14px; font-weight: 700; letter-spacing: 0.2px; color: var(--text); }
+  .brand-tag {
+    font-size: 10.5px;
+    color: var(--text-3);
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    padding: 1.5px 8px;
+    border-radius: 99px;
+    white-space: nowrap;
+  }
+
+  .nav-pills {
+    display: flex;
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .nav-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 14px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .nav-btn svg { width: 13.5px; height: 13.5px; opacity: 0.72; }
+  .nav-btn:hover { color: var(--text); }
+  .nav-btn.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  }
+  .nav-btn.active svg { opacity: 1; color: var(--accent); }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+
+  /* 3-mode Theme Switcher */
+  .theme-switch {
+    display: inline-flex;
+    align-items: center;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .theme-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3.5px 8px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    color: var(--text-3);
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .theme-chip:hover { color: var(--text); }
+  .theme-chip.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+  .swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1px solid rgba(128, 128, 128, 0.35);
+    display: inline-block;
+  }
+
+  /* ==================== BUTTONS & INPUTS ==================== */
+  .btn, select, input[type="text"], input[type="number"] {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 5.5px 11px;
+    font-size: 12px;
+    font-family: inherit;
+    outline: none;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    cursor: pointer;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--surface-hover); border-color: var(--border-strong); }
+  .btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
+  .btn.primary:hover { filter: brightness(1.07); }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--text-2); }
+  .btn.ghost:hover { background: var(--surface-2); color: var(--text); }
+  .btn.xs { padding: 3.5px 9px; font-size: 11.5px; border-radius: 6px; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  select:focus, input:focus { border-color: var(--accent); }
+
+  /* ==================== MAIN VIEWPORT (Airy padding, 100% single-screen lock) ==================== */
+  .viewport {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    padding: 18px 24px 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .tab-pane {
+    display: none;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .tab-pane.active { display: flex; }
+
+  /* ==================== CARDS & TYPOGRAPHY ==================== */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow), var(--card-sheen);
+    padding: 15px 18px;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
+  }
+  .card-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    letter-spacing: -0.1px;
+  }
+  .card-sub { font-size: 11px; font-weight: 500; color: var(--text-3); }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 99px;
+    font-size: 10.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .pill.ok { background: var(--ok-soft); color: var(--ok); }
+  .pill.warn { background: var(--warn-soft); color: var(--warn); }
+  .pill.danger { background: var(--danger-soft); color: var(--danger); }
+  .pill.accent { background: var(--accent-soft); color: var(--accent); }
+  .pill.neutral { background: var(--surface-2); color: var(--text-2); border: 1px solid var(--border); }
+
+  .subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .seg-tabs {
+    display: inline-flex;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 2.5px;
+    gap: 2px;
+  }
+  .seg-btn {
+    padding: 4.5px 13px;
+    border-radius: 7px;
+    border: none;
+    background: transparent;
+    color: var(--text-2);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg-btn:hover { color: var(--text); }
+  .seg-btn.active {
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  }
+
+  /* ==================== AIRY KPI STRIP (Low Text Density, Crisp Hierarchy) ==================== */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .kpi {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow), var(--card-sheen);
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+  }
+  .kpi-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .kpi-l { font-size: 11px; font-weight: 600; color: var(--text-3); white-space: nowrap; }
+  .kpi-v {
+    font-size: 19px;
+    font-weight: 750;
+    letter-spacing: -0.4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+  .kpi-s {
+    font-size: 11px;
+    color: var(--text-3);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* ==================== SPACIOUS TABLES ==================== */
+  .table-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  th, td {
+    padding: 9px 10px;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    white-space: nowrap;
+  }
+  th {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-3);
+    background: var(--surface);
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 4px;
+    padding-bottom: 8px;
+  }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { color: var(--text); }
+  th.sorted { color: var(--accent); }
+  tbody tr { transition: background 0.1s; }
+  tbody tr:hover { background: var(--row-hover); }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num, th.num { text-align: right; }
+  .pos { color: var(--ok); font-weight: 600; }
+  .neg { color: var(--danger); font-weight: 600; }
+  .muted { color: var(--text-3); }
+
+  .rank-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--surface-2);
+    color: var(--text-2);
+  }
+  .rank-badge.r1 { background: var(--gold-soft); color: var(--gold); }
+  .rank-badge.r2 { background: var(--accent-soft); color: var(--accent); }
+  .rank-badge.r3 { background: var(--ok-soft); color: var(--ok); }
+
+  .inline-bar {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    justify-content: flex-end;
+  }
+  .inline-bar-track {
+    width: 58px;
+    height: 6px;
+    border-radius: 99px;
+    background: var(--bar-track);
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .inline-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--accent);
+  }
+
+  /* ==================== TAB 1 SUBVIEWS ==================== */
+  .t-subview { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow: hidden; }
+  .t-subview.active { display: flex; }
+
+  .t-overview-split {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-rows: minmax(0, 1.32fr) minmax(0, 0.78fr);
+    gap: 14px;
+  }
+  .chart-card-row {
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+    gap: 14px;
+  }
+  .matchups-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 0.95fr);
+    gap: 14px;
+  }
+
+  .archive-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 12px;
+    overflow-y: auto;
+    padding: 2px;
+  }
+  .archive-card {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px 15px;
+    cursor: pointer;
+    transition: border-color 0.14s, background 0.14s;
+  }
+  .archive-card:hover { border-color: var(--border-strong); background: var(--surface-hover); }
+  .archive-card.active { border-color: var(--accent); background: var(--accent-soft); }
+
+  /* ==================== TAB 2: AI BOTS (MASTER-DETAIL) ==================== */
+  .bots-layout {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: 264px minmax(0, 1fr);
+    gap: 14px;
+    overflow: hidden;
+  }
+  .bot-list-pane {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow), var(--card-sheen);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .bot-list-scroll {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .bot-group-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--text-3);
+    letter-spacing: 0.5px;
+    padding: 8px 10px 4px;
+  }
+  .bot-row-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 11px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    cursor: pointer;
+  }
+  .bot-row-item:hover { background: var(--surface-2); }
+  .bot-row-item.active { background: var(--accent-soft); border-color: rgba(59, 91, 219, 0.35); }
+  .bot-row-name { font-size: 12.5px; font-weight: 650; color: var(--text); }
+  .bot-row-meta { font-size: 11px; color: var(--text-3); margin-top: 1px; }
+
+  .bot-detail-pane {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .bot-detail-body {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: 14px;
+    overflow: hidden;
+  }
+  .fbar-row { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; font-size: 12px; }
+  .fbar-ico { width: 22px; height: 22px; border-radius: 5px; object-fit: cover; border: 1px solid var(--border-strong); flex-shrink: 0; }
+  .fbar-name { width: 68px; color: var(--text-2); font-weight: 600; }
+  .fbar-track { flex: 1; height: 8px; background: var(--bar-track); border-radius: 99px; overflow: hidden; }
+  .fbar-fill { height: 100%; border-radius: 99px; }
+  .fbar-val { width: 44px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 650; color: var(--text); }
+
+  .notes-box {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 14px 16px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: var(--text-2);
+  }
+  .notes-box h1 { font-size: 14px; font-weight: 700; color: var(--text); margin: 0 0 8px; }
+  .notes-box h2 { font-size: 12.5px; font-weight: 700; color: var(--text); margin: 13px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
+  .notes-box h3 { font-size: 12px; font-weight: 650; color: var(--accent); margin: 10px 0 4px; }
+  .notes-box p { margin: 0 0 6px; }
+  .notes-box ul { margin: 0 0 8px; padding-left: 16px; }
+  .notes-box li { margin-bottom: 4px; }
+  .notes-box strong { color: var(--text); font-weight: 650; }
+  .notes-box code {
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: var(--code-fg);
+    background: var(--code-bg);
+    padding: 1px 5px;
+    border-radius: 4px;
+  }
+
+  /* ==================== TAB 3: 60 FPS THEATER (SINGLE SCREEN) ==================== */
+  .theater-shell {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 292px;
+    gap: 14px;
+    overflow: hidden;
+  }
+  .theater-left {
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .canvas-frame {
+    flex: 1;
+    min-height: 0;
+    background: #0d1018;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+  #arenaCanvas {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+  }
+  .controls-bar {
+    flex-shrink: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--card-shadow);
+    padding: 9px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .timeline-row { display: flex; align-items: center; gap: 10px; }
+  .timeline-row input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; height: 4px; }
+  .ctrl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .toggles { display: flex; gap: 12px; font-size: 11.5px; color: var(--text-2); align-items: center; }
+  .toggles label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+
+  .theater-right {
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: hidden;
+  }
+  .kv { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .kv:last-child { border-bottom: none; }
+  .kv span:first-child { color: var(--text-3); }
+  .events-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-2);
+    line-height: 1.6;
+  }
+
+  /* ==================== TAB 4: PLAY & LAUNCHER ==================== */
+  .play-grid {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .form-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px; }
+  .field { display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; font-weight: 600; color: var(--text-2); }
+  .check-list { display: flex; flex-wrap: wrap; gap: 8px; max-height: 185px; overflow-y: auto; }
+  .check-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    padding: 5.5px 10px; border-radius: 8px; font-size: 12px; cursor: pointer; color: var(--text);
+  }
+  .check-pill:hover { border-color: var(--border-strong); }
+
+  .toast {
+    position: fixed; right: 20px; bottom: 20px; z-index: 999;
+    background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
+    padding: 8px 15px; border-radius: 9px; font-size: 12px; font-weight: 600;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+    display: none;
+  }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <!-- Single Clean Top Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">BVN</div>
+      <div class="brand-name">AI Arena</div>
+      <span class="brand-tag">60Hz · 0.25s 延迟</span>
+    </div>
+
+    <nav class="nav-pills">
+      <button class="nav-btn active" data-tab="tournaments">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
+        赛事战绩
+      </button>
+      <button class="nav-btn" data-tab="bots">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01M9 18h6"/></svg>
+        AI 成品库
+      </button>
+      <button class="nav-btn" data-tab="theater">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+        观战剧场
+      </button>
+      <button class="nav-btn" data-tab="play">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
+        表演赛 & 开赛
+      </button>
+    </nav>
+
+    <div class="top-actions">
+      <div class="theme-switch" title="一键切换视觉主题">
+        <button class="theme-chip active" data-set-theme="paper"><span class="swatch" style="background:#f1efea;"></span>暖纸</button>
+        <button class="theme-chip" data-set-theme="mist"><span class="swatch" style="background:#dbe8f5;"></span>雾蓝</button>
+        <button class="theme-chip" data-set-theme="aurora"><span class="swatch" style="background:linear-gradient(135deg,#253363,#9b5c3e);"></span>星夜</button>
+      </div>
+      <button class="btn ghost" id="btnRefreshAll" title="扫描最新 submissions/ 与 results/">
+        <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
+      </button>
+      <button class="btn primary" onclick="switchTab('play')">＋ 发起比赛</button>
+    </div>
+  </header>
+
+  <main class="viewport">
+    <!-- ==================== TAB 1: TOURNAMENTS ==================== -->
+    <section id="tab-tournaments" class="tab-pane active">
+      <div class="subbar">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--text-3);font-weight:600;">当前赛事</span>
+          <select id="tournSelect" style="min-width:210px;font-weight:600;"></select>
+          <span id="tournMetaBadge" style="display:inline-flex;gap:6px;align-items:center;"></span>
+        </div>
+        <div class="seg-tabs">
+          <button class="seg-btn active" data-tsub="overview">总榜</button>
+          <button class="seg-btn" data-tsub="matchups">克制与角色</button>
+          <button class="seg-btn" data-tsub="matches">单局回放</button>
+          <button class="seg-btn" data-tsub="archive">历届归档</button>
+        </div>
+      </div>
+
+      <!-- 4 Airy KPI Cards -->
+      <div class="kpi-strip" id="tournKpis"></div>
+
+      <!-- Subview A: Spacious Leaderboard + Visual Chart (Low Text Density!) -->
+      <div id="tsub-overview" class="t-subview active">
+        <div class="t-overview-split">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">综合排行榜 <span class="card-sub">点击列头排序 · 点击行可查看该选手单局录像</span></div>
+              <span class="card-sub" id="lbSortHint"></span>
+            </div>
+            <div class="table-scroll" id="lbTableHost"></div>
+          </div>
+
+          <div class="chart-card-row">
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">KO 击杀 vs 被杀对比</div>
+                <span class="card-sub">绿：KO 击杀 · 红：被 KO</span>
+              </div>
+              <div id="koChartHost" style="flex:1;min-height:0;display:flex;align-items:center;"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <div class="card-title">场均净血差分布</div>
+                <span class="card-sub">每局造成伤害 − 自身掉血</span>
+              </div>
+              <div id="dmgChartHost" style="flex:1;min-height:0;display:flex;align-items:center;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subview B: Full-width H2H Matrix + Per-Fighter Breakdown (Zero Truncation!) -->
+      <div id="tsub-matchups" class="t-subview">
+        <div class="matchups-grid">
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">两两胜率克制矩阵</div>
+              <span class="card-sub">行选手对列对手胜率 (%)</span>
+            </div>
+            <div class="table-scroll" id="h2hHost"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">四角色分胜率与操作统计</div>
+              <span class="card-sub">幽步 / 灵爆替身 / 防反</span>
+            </div>
+            <div class="table-scroll" id="perFighterHost"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subview C: Full Filterable Match List -->
+      <div id="tsub-matches" class="t-subview">
+        <div class="card" style="flex:1;">
+          <div class="card-head">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <select id="fltBot" onchange="renderMatchTable()"></select>
+              <select id="fltFighter" onchange="renderMatchTable()">
+                <option value="">全部角色</option>
+                <option value="ichigo">黑崎·一护</option>
+                <option value="naruto">漩涡·鸣人</option>
+                <option value="sasuke">宇智波·佐助</option>
+                <option value="uryuu">石田·雨龙</option>
+              </select>
+              <select id="fltFinish" onchange="renderMatchTable()">
+                <option value="">全部局型</option>
+                <option value="ko">仅看 KO 击杀</option>
+                <option value="close">残血险胜（剩血 ≤ 25%）</option>
+                <option value="combo">高连段（≥ 5 Hits）</option>
+                <option value="timeout">超时判定</option>
+              </select>
+            </div>
+            <span class="pill accent" id="matchCountBadge">0 局</span>
+          </div>
+          <div class="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>P1（左）</th>
+                  <th>P2（右）</th>
+                  <th>结果</th>
+                  <th class="num">P1 掉血 / 剩血</th>
+                  <th class="num">P2 掉血 / 剩血</th>
+                  <th class="num">最高连段</th>
+                  <th class="num">幽步/灵替/防反</th>
+                  <th class="num">时长</th>
+                  <th class="num">操作</th>
+                </tr>
+              </thead>
+              <tbody id="matchTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subview D: All Past Tournaments + Standalone Replays -->
+      <div id="tsub-archive" class="t-subview">
+        <div class="card" style="flex:1;">
+          <div class="card-head">
+            <div class="card-title">历届锦标赛与独立录像归档</div>
+            <span class="card-sub">点击卡片切换赛事或直接播放录像</span>
+          </div>
+          <div class="archive-grid" id="archiveGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: AI BOTS (MASTER-DETAIL) ==================== -->
+    <section id="tab-bots" class="tab-pane">
+      <div class="bots-layout">
+        <div class="bot-list-pane">
+          <div style="padding:12px 14px;border-bottom:1px solid var(--border);font-weight:700;font-size:12.5px;display:flex;justify-content:space-between;align-items:center;">
+            <span>成品与基准列表</span>
+            <span class="card-sub" id="botCountTag">0</span>
+          </div>
+          <div class="bot-list-scroll" id="botListScroll"></div>
+        </div>
+
+        <div class="bot-detail-pane" id="botDetailPane"></div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: 60 FPS REPLAY THEATER ==================== -->
+    <section id="tab-theater" class="tab-pane">
+      <div class="subbar">
+        <div style="display:flex;align-items:center;gap:10px;min-width:0;">
+          <span id="theaterTitle" style="font-size:14px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">60 FPS 观战剧场</span>
+          <span id="theaterSub" class="card-sub" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-shrink:0;">
+          <select id="stageSelect" title="切换原版 BVN 战斗场景" style="padding:3.5px 9px;font-size:11.5px;font-weight:600;">
+            <option value="auto">场景：自动匹配</option>
+          </select>
+          <button class="btn xs" onclick="switchTab('tournaments')">← 返回赛事</button>
+          <button class="btn primary xs" onclick="switchTab('play')">点播新一场</button>
+        </div>
+      </div>
+
+      <div class="theater-shell">
+        <div class="theater-left">
+          <div class="canvas-frame">
+            <canvas id="arenaCanvas" width="1200" height="620"></canvas>
+          </div>
+          <div class="controls-bar">
+            <div class="timeline-row">
+              <span id="frameLabel" style="font-family:Consolas,monospace;font-size:11.5px;color:var(--text-2);min-width:104px;">Frame 0 / 0</span>
+              <input id="scrubber" type="range" min="0" max="0" value="0" />
+              <span id="timeLabel" style="font-family:Consolas,monospace;font-size:11.5px;color:var(--text-2);min-width:48px;text-align:right;">0.00s</span>
+            </div>
+            <div class="ctrl-row">
+              <div style="display:flex;gap:6px;align-items:center;">
+                <button class="btn primary xs" id="btnPlay">播放 (Space)</button>
+                <button class="btn xs" id="btnPrev">← 上帧</button>
+                <button class="btn xs" id="btnNext">下帧 →</button>
+                <button class="btn xs" id="btnReset">重播</button>
+                <select id="speedSelect" style="padding:3.5px 7px;font-size:11.5px;">
+                  <option value="0.25">0.25x</option>
+                  <option value="0.5">0.5x</option>
+                  <option value="1" selected>1.0x</option>
+                  <option value="1.5">1.5x</option>
+                  <option value="2">2.0x</option>
+                </select>
+              </div>
+              <div class="toggles">
+                <label><input type="checkbox" id="chkSfx" checked /> 音效</label>
+                <label><input type="checkbox" id="chkBgm" checked /> BGM</label>
+                <input type="range" id="volSlider" min="0" max="100" value="60" title="音量" style="width:54px;accent-color:var(--accent);cursor:pointer;" />
+                <label><input type="checkbox" id="chkFX" checked /> 特效</label>
+                <label><input type="checkbox" id="chkCam" checked /> 动态镜头</label>
+                <label><input type="checkbox" id="chkDelayGhost" /> 0.25s残影</label>
+                <label><input type="checkbox" id="chkBoxes" /> 判定框</label>
+                <label><input type="checkbox" id="chkLabels" /> 状态字</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="theater-right">
+          <div class="card" style="flex-shrink:0;padding:13px 15px;">
+            <div class="card-head" style="margin-bottom:7px;"><div class="card-title" id="p1CardTitle">P1 数据</div></div>
+            <div id="p1Stats"></div>
+          </div>
+          <div class="card" style="flex-shrink:0;padding:13px 15px;">
+            <div class="card-head" style="margin-bottom:7px;"><div class="card-title" id="p2CardTitle">P2 数据</div></div>
+            <div id="p2Stats"></div>
+          </div>
+          <div class="card" style="flex:1;min-height:0;padding:13px 15px;">
+            <div class="card-head" style="margin-bottom:7px;"><div class="card-title">战斗事件流</div></div>
+            <div class="events-log" id="eventsLog">暂未加载录像</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 4: PLAY & NEW TOURNAMENT ==================== -->
+    <section id="tab-play" class="tab-pane">
+      <div class="play-grid">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">点播 1v1 表演赛</div>
+            <span class="card-sub">点击后 0.05s 直接进入观战</span>
+          </div>
+          <div class="form-2col">
+            <div class="field"><label>P1 选手（左）</label><select id="exP1Bot"></select></div>
+            <div class="field"><label>P1 角色</label>
+              <select id="exP1Fighter">
+                <option value="ichigo">黑崎·一护（全能 · 灵爆）</option>
+                <option value="naruto">漩涡·鸣人（快攻 · 替身）</option>
+                <option value="sasuke">宇智波·佐助（防反 · 替身）</option>
+                <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
+              </select>
+            </div>
+            <div class="field"><label>P2 选手（右）</label><select id="exP2Bot"></select></div>
+            <div class="field"><label>P2 角色</label>
+              <select id="exP2Fighter">
+                <option value="naruto" selected>漩涡·鸣人（快攻 · 替身）</option>
+                <option value="ichigo">黑崎·一护（全能 · 灵爆）</option>
+                <option value="sasuke">宇智波·佐助（防反 · 替身）</option>
+                <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
+              </select>
+            </div>
+            <div class="field"><label>开局随机种子</label><input type="number" id="exSeed" value="42" min="0" max="999999" /></div>
+            <div class="field"><label>对手观测延迟（帧）</label><input type="number" id="exDelay" value="15" min="0" max="30" /></div>
+          </div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn primary" id="btnLaunchExhibition">立刻开打并观战</button>
+            <button class="btn" id="btnRandomSeed">随机种子</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">发起新锦标赛</div>
+            <span class="card-sub">独立子进程 · 4×4 公平换边</span>
+          </div>
+          <div class="form-2col">
+            <div class="field"><label>赛事名称</label><input type="text" id="newTournName" placeholder="例如：cup_s1" /></div>
+            <div class="field"><label>赛道规则</label>
+              <select id="newTournTrack">
+                <option value="open">混合/开放赛道（可混入 L2/L3）</option>
+                <option value="pure_rl">纯 RL 赛道（强凭证 + SHA-256）</option>
+              </select>
+            </div>
+            <div class="field" style="grid-column:1/-1;"><label>每对组合种子数</label>
+              <select id="newTournSeeds">
+                <option value="1" selected>1 种子（32 局/对 · 快速）</option>
+                <option value="2">2 种子（64 局/对）</option>
+                <option value="3">3 种子（96 局/对）</option>
+                <option value="5">5 种子（160 局/对 · 正式决赛）</option>
+              </select>
+            </div>
+          </div>
+          <div class="field" style="margin-bottom:14px;">
+            <label>勾选参赛选手（至少 2 个）</label>
+            <div class="check-list" id="newTournBotChecks"></div>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;">
+            <button class="btn primary" id="btnStartTourn">启动锦标赛</button>
+            <span id="tournJobStatus" class="card-sub"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const FIGHTER_LABELS = { ichigo: "一护", naruto: "鸣人", sasuke: "佐助", uryuu: "雨龙" };
+const FIGHTER_FULL = { ichigo: "黑崎·一护", naruto: "漩涡·鸣人", sasuke: "宇智波·佐助", uryuu: "石田·雨龙" };
+const FIGHTER_COLORS = { ichigo: "#d96b27", naruto: "#c79118", sasuke: "#5b6ee1", uryuu: "#1b9aaa" };
+const STATE_NAMES = ["IDLE","WALK","JUMP","DASH","GUARD","ATTACK","HITSTUN","BLOCKSTUN","GUARD_BREAK","KNOCKDOWN","WAKEUP","SUBSTITUTION","REIATSU_BURST","GHOST_STEP"];
+const ACTION_NAMES = ["NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ","U","SU","WU","THROW","I","WI","SI","GHOST","ESCAPE"];
+
+const CANVAS_THEMES = {
+  paper: {
+    hudBg: "rgba(247, 246, 242, 0.96)", hudText: "#181c25", hudSub: "#6c7589", barBg: "#e2dfd7",
+    skyTop: "#f7f5f0", skyBot: "#eae6dc", grid: "rgba(24, 28, 38, 0.045)",
+    floor: "#ddd8cc", floorLine: "#3b5bdb", plat: "#cbc5b7", platTop: "#3b5bdb",
+    labelText: "#181c25", overlayBg: "rgba(247, 246, 242, 0.86)", overlayText: "#181c25",
+    hpOk: "#16a360", hpLow: "#d93b3b", drain: "#e59f24", stam: "#d49419", qi: "#3b5bdb", qiFull: "#7c4dff",
+    invuln: "#3b5bdb", emptyText: "#7c8496"
+  },
+  mist: {
+    hudBg: "rgba(245, 248, 251, 0.96)", hudText: "#142030", hudSub: "#65778c", barBg: "#dce4ee",
+    skyTop: "#f4f8fc", skyBot: "#e3ecf5", grid: "rgba(15, 35, 62, 0.045)",
+    floor: "#d3dfec", floorLine: "#0f6cbd", plat: "#bfd0e2", platTop: "#0f6cbd",
+    labelText: "#142030", overlayBg: "rgba(245, 248, 251, 0.88)", overlayText: "#142030",
+    hpOk: "#0e9b66", hpLow: "#d63b49", drain: "#e09a24", stam: "#cf8f1a", qi: "#0f6cbd", qiFull: "#7c52e0",
+    invuln: "#0f6cbd", emptyText: "#6e8298"
+  },
+  aurora: {
+    hudBg: "rgba(13, 17, 28, 0.93)", hudText: "#eef2fb", hudSub: "#7a89a8", barBg: "#1e2538",
+    skyTop: "#0e1322", skyBot: "#182038", grid: "rgba(148, 175, 235, 0.05)",
+    floor: "#202840", floorLine: "#7494ff", plat: "#2c3654", platTop: "#7494ff",
+    labelText: "#eef2fb", overlayBg: "rgba(11, 14, 23, 0.78)", overlayText: "#eef2fb",
+    hpOk: "#3ad189", hpLow: "#f06a6a", drain: "#f0b649", stam: "#e6a938", qi: "#7494ff", qiFull: "#b48cff",
+    invuln: "#eef2fb", emptyText: "#71809e"
+  }
+};
+
+let currentTheme = localStorage.getItem("bvn_arena_theme") || "paper";
+if (!CANVAS_THEMES[currentTheme]) currentTheme = "paper";
+
+let appBots = { submissions: [], builtins: [] };
+let tournamentsMeta = [];
+let standaloneReplays = [];
+let activeTourn = null;
+let selectedBotSpec = null;
+let lbSort = { key: "score_rate", asc: false };
+
+function applyTheme(name) {
+  currentTheme = CANVAS_THEMES[name] ? name : "paper";
+  document.documentElement.setAttribute("data-theme", currentTheme);
+  localStorage.setItem("bvn_arena_theme", currentTheme);
+  document.querySelectorAll(".theme-chip").forEach(c => c.classList.toggle("active", c.dataset.setTheme === currentTheme));
+  try { window.ipc?.postMessage("theme:" + currentTheme); } catch (_) {}
+  if (activeTourn) renderTournOverview();
+  if (appBots.submissions.length || appBots.builtins.length) renderBotsMasterDetail();
+  draw();
+}
+document.querySelectorAll(".theme-chip").forEach(c => c.onclick = () => applyTheme(c.dataset.setTheme));
+
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(el._t);
+  el._t = setTimeout(() => el.classList.remove("show"), 2500);
+}
+function hideToast() {
+  const el = document.getElementById("toast");
+  clearTimeout(el._t);
+  el.classList.remove("show");
+}
+function escHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function renderMarkdown(md) {
+  if (!md || !md.trim()) return `<p class="muted">该选手暂未提供 NOTES.md 说明。</p>`;
+  const fmtInline = (txt) => escHtml(txt)
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const lines = md.replace(/\r\n/g, "\n").split("\n");
+  let out = "", inList = false;
+  const closeList = () => { if (inList) { out += "</ul>"; inList = false; } };
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) { closeList(); continue; }
+    if (line.startsWith("### ")) { closeList(); out += `<h3>${fmtInline(line.slice(4))}</h3>`; }
+    else if (line.startsWith("## ")) { closeList(); out += `<h2>${fmtInline(line.slice(3))}</h2>`; }
+    else if (line.startsWith("# ")) { closeList(); out += `<h1>${fmtInline(line.slice(2))}</h1>`; }
+    else if (line.startsWith("- ") || line.startsWith("* ")) {
+      if (!inList) { out += "<ul>"; inList = true; }
+      out += `<li>${fmtInline(line.slice(2))}</li>`;
+    } else { closeList(); out += `<p>${fmtInline(line)}</p>`; }
+  }
+  closeList();
+  return out;
+}
+
+function switchTab(tabId) {
+  document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
+  document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-" + tabId));
+  if (tabId !== "theater") {
+    bvnAudio.pauseBgm();
+  } else if (playing && replay) {
+    bvnAudio.syncBgm(true);
+  }
+}
+document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+
+function switchTournSub(subId) {
+  document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tsub === subId));
+  document.querySelectorAll(".t-subview").forEach(v => v.classList.toggle("active", v.id === "tsub-" + subId));
+}
+document.querySelectorAll(".seg-btn").forEach(b => b.onclick = () => switchTournSub(b.dataset.tsub));
+
+async function apiGet(url) {
+  const r = await fetch(url);
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+async function apiPost(url, payload) {
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || r.statusText);
+  return data;
+}
+function fmtNum(v, d = 0) {
+  if (v === null || v === undefined || Number.isNaN(v)) return "—";
+  return Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+function cssVar(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
+/* ==================== LOAD DATA ==================== */
+async function loadAllData() {
+  try {
+    const [botsRes, tournRes] = await Promise.all([apiGet("/api/bots"), apiGet("/api/tournaments")]);
+    appBots = botsRes;
+    tournamentsMeta = tournRes.tournaments || [];
+    standaloneReplays = tournRes.standalone_replays || [];
+    renderBotsMasterDetail();
+    renderPlayForms();
+    renderTournSelectorAndArchive();
+    if (tournamentsMeta.length > 0) {
+      const target = activeTourn && tournamentsMeta.some(t => t.id === activeTourn.id)
+        ? activeTourn.id
+        : tournamentsMeta[0].id;
+      document.getElementById("tournSelect").value = target;
+      await selectTournament(target);
+    }
+  } catch (err) {
+    showToast("加载失败: " + err.message);
+  }
+}
+
+/* ==================== TOURNAMENTS ==================== */
+function renderTournSelectorAndArchive() {
+  const sel = document.getElementById("tournSelect");
+  sel.innerHTML = tournamentsMeta.length
+    ? tournamentsMeta.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.id)} (${t.total_matches}局 · ${t.updated_at})</option>`).join("")
+    : `<option value="">暂无赛事</option>`;
+  sel.onchange = () => { if (sel.value) selectTournament(sel.value); };
+
+  const grid = document.getElementById("archiveGrid");
+  const cards = tournamentsMeta.map(t => `
+    <div class="archive-card ${activeTourn && activeTourn.id === t.id ? "active" : ""}" onclick="pickTournFromArchive('${t.id.replace(/'/g, "\\'")}')">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
+        <strong style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(t.id)}">${escHtml(t.id)}</strong>
+        <span class="pill ${t.track === "pure_rl" ? "ok" : "accent"}">${escHtml(t.track)}</span>
+      </div>
+      <div style="font-size:12px;color:var(--text-2);">冠军 <strong style="color:var(--gold);">${escHtml(t.champion)}</strong> (${t.champion_score_rate}%)</div>
+      <div style="font-size:11px;color:var(--text-3);margin-top:5px;">${t.total_matches} 局 · KO ${t.total_ko_kills} 次 · ${t.updated_at}</div>
+    </div>
+  `);
+  for (const rp of standaloneReplays) {
+    cards.push(`
+      <div class="archive-card" onclick="watchReplay({ replay_path: '${rp.replay_path.replace(/'/g, "\\'")}' })">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
+          <strong style="font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;" title="${escHtml(rp.name)}">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;color:var(--accent);"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <span style="overflow:hidden;text-overflow:ellipsis;">${escHtml(rp.name)}</span>
+          </strong>
+          <span class="pill neutral">单场录像</span>
+        </div>
+        <div style="font-size:11px;color:var(--text-3);">${rp.updated_at} · 点击直接播放</div>
+      </div>
+    `);
+  }
+  grid.innerHTML = cards.length ? cards.join("") : `<div class="muted">暂无赛事记录</div>`;
+}
+
+async function pickTournFromArchive(tId) {
+  document.getElementById("tournSelect").value = tId;
+  await selectTournament(tId);
+  switchTournSub("overview");
+}
+
+async function selectTournament(tId) {
+  try {
+    activeTourn = await apiGet("/api/tournaments/" + encodeURIComponent(tId));
+    document.getElementById("tournMetaBadge").innerHTML =
+      `<span class="pill ${activeTourn.track === "pure_rl" ? "ok" : "accent"}">${escHtml(activeTourn.track || "open")}</span>` +
+      `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames || 15}f (0.25s)</span>`;
+    renderTournOverview();
+    renderTournSelectorAndArchive();
+  } catch (err) {
+    showToast("加载赛事失败: " + err.message);
+  }
+}
+
+function sortLeaderboard(key) {
+  if (lbSort.key === key) lbSort.asc = !lbSort.asc;
+  else { lbSort.key = key; lbSort.asc = false; }
+  renderTournOverview();
+}
+
+function jumpToBotMatches(botName) {
+  document.getElementById("fltBot").value = botName;
+  renderMatchTable();
+  switchTournSub("matches");
+}
+
+function renderTournOverview() {
+  const t = activeTourn;
+  if (!t) return;
+  const champ = t.leaderboard[0];
+
+  document.getElementById("tournKpis").innerHTML = `
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span><span class="pill warn">Elo ${champ?.bt_elo || 1500}</span></div><div class="kpi-v" style="color:var(--gold);">${escHtml(champ?.bot || "—")}</div><div class="kpi-s">总积分率 ${champ?.score_rate || 0}%</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">赛事规模</span><span class="pill neutral">${t.leaderboard.length} 位选手</span></div><div class="kpi-v">${t.total_matches} 局</div><div class="kpi-s">4×4 全角色公平换边</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">全场 KO 击杀</span><span class="pill ok">${t.ko_rate}% 终结</span></div><div class="kpi-v" style="color:var(--ok);">${t.total_ko_kills}</div><div class="kpi-s">含双边有效击杀统计</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">场均最高输出</span><span class="pill accent">连段 ${Math.max(...t.leaderboard.map(r => r.best_combo || 0), 0)} Hits</span></div><div class="kpi-v">${Math.max(...t.leaderboard.map(r => r.avg_damage || 0), 0).toFixed(0)}</div><div class="kpi-s">单局平均伤害峰值</div></div>
+  `;
+
+  const lb = [...t.leaderboard].sort((a, b) => {
+    const va = a[lbSort.key] ?? 0, vb = b[lbSort.key] ?? 0;
+    return lbSort.asc ? (va - vb) : (vb - va);
+  });
+  const cols = [
+    ["score_rate", "积分率"],
+    ["bt_elo", "BT-Elo"],
+    ["ko_kills", "KO 击杀 / 被杀"],
+    ["avg_damage", "场均输出 / 掉血"],
+    ["net_hp_diff", "净血差"],
+    ["weakest_fighter_wr", "最弱角色"],
+    ["best_combo", "最高连段"],
+    ["p99_latency_ms", "P99ms"],
+  ];
+  document.getElementById("lbSortHint").textContent = `按 ${cols.find(c => c[0] === lbSort.key)?.[1] || lbSort.key} ${lbSort.asc ? "升序" : "降序"}`;
+  document.getElementById("lbTableHost").innerHTML = `
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;">名次</th>
+          <th>选手</th>
+          <th>战绩</th>
+          ${cols.map(([k, lbl]) => `<th class="num sortable ${lbSort.key === k ? "sorted" : ""}" onclick="sortLeaderboard('${k}')">${lbl}</th>`).join("")}
+        </tr>
+      </thead>
+      <tbody>
+        ${lb.map((r, i) => `
+          <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches('${r.bot.replace(/'/g, "\\'")}')">
+            <td><span class="rank-badge ${i < 3 ? "r" + (i + 1) : ""}">${i + 1}</span></td>
+            <td><strong>${escHtml(r.bot)}</strong></td>
+            <td class="muted">${r.wins}-${r.losses}-${r.draws}</td>
+            <td class="num">
+              <div class="inline-bar">
+                <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${Math.min(100, Number(r.score_rate))}%;"></div></div>
+                <strong>${Number(r.score_rate).toFixed(1)}%</strong>
+              </div>
+            </td>
+            <td class="num">${Number(r.bt_elo).toFixed(1)}</td>
+            <td class="num"><span class="pos">${r.ko_kills}</span> <span class="muted">/</span> <span class="neg">${r.ko_deaths}</span></td>
+            <td class="num">${Number(r.avg_damage).toFixed(0)} <span class="muted">/</span> <span class="neg">-${Number(r.avg_hp_lost).toFixed(0)}</span></td>
+            <td class="num ${r.net_hp_diff >= 0 ? "pos" : "neg"}">${r.net_hp_diff >= 0 ? "+" : ""}${Number(r.net_hp_diff).toFixed(0)}</td>
+            <td class="num">${Number(r.weakest_fighter_wr).toFixed(1)}%</td>
+            <td class="num">${r.best_combo}</td>
+            <td class="num muted">${Number(r.p99_latency_ms).toFixed(2)}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+
+  renderOverviewCharts(t.leaderboard);
+
+  // H2H matrix (full width on Matchups tab — no cramped names!)
+  const names = t.leaderboard.map(r => r.bot);
+  const h2h = t.h2h_matrix || {};
+  const isDark = currentTheme === "aurora";
+  document.getElementById("h2hHost").innerHTML = `
+    <table>
+      <thead><tr><th>选手 \\ 对手</th>${names.map(n => `<th class="num" title="${escHtml(n)}">${escHtml(n)}</th>`).join("")}</tr></thead>
+      <tbody>
+        ${names.map(a => `<tr><td><strong>${escHtml(a)}</strong></td>${names.map(b => {
+          if (a === b || !h2h[a] || h2h[a][b] < 0) return `<td class="num muted">—</td>`;
+          const v = h2h[a][b];
+          const alphaMax = isDark ? 0.30 : 0.18;
+          const bg = v > 54
+            ? `rgba(20,143,86,${Math.min(alphaMax, (v - 50) / 140)})`
+            : (v < 46 ? `rgba(201,59,59,${Math.min(alphaMax, (50 - v) / 140)})` : "transparent");
+          const col = v > 58 ? "var(--ok)" : (v < 42 ? "var(--danger)" : "var(--text)");
+          return `<td class="num" style="background:${bg};color:${col};font-weight:650;">${v.toFixed(1)}%</td>`;
+        }).join("")}</tr>`).join("")}
+      </tbody>
+    </table>
+  `;
+
+  // Per-Fighter WR + Tech
+  document.getElementById("perFighterHost").innerHTML = `
+    <table>
+      <thead><tr><th>选手</th><th class="num">一护</th><th class="num">鸣人</th><th class="num">佐助</th><th class="num">雨龙</th><th class="num">幽步/灵替/防反</th></tr></thead>
+      <tbody>
+        ${t.leaderboard.map(r => `
+          <tr>
+            <td><strong>${escHtml(r.bot)}</strong></td>
+            <td class="num">${(r.per_fighter_wr?.ichigo ?? 0).toFixed(0)}%</td>
+            <td class="num">${(r.per_fighter_wr?.naruto ?? 0).toFixed(0)}%</td>
+            <td class="num">${(r.per_fighter_wr?.sasuke ?? 0).toFixed(0)}%</td>
+            <td class="num">${(r.per_fighter_wr?.uryuu ?? 0).toFixed(0)}%</td>
+            <td class="num muted">${r.total_ghost_steps} / ${r.total_escapes} / ${r.total_counters}</td>
+          </tr>
+        `).join("")}
+      </tbody>
+    </table>
+  `;
+
+  const fltBot = document.getElementById("fltBot");
+  const prevBot = fltBot.value;
+  fltBot.innerHTML = `<option value="">全部选手</option>` + names.map(n => `<option value="${escHtml(n)}">${escHtml(n)}</option>`).join("");
+  if (names.includes(prevBot)) fltBot.value = prevBot;
+  renderMatchTable();
+}
+
+function renderOverviewCharts(lb) {
+  const okCol = cssVar("--ok") || "#148f56";
+  const badCol = cssVar("--danger") || "#c93b3b";
+  const txtCol = cssVar("--text-2") || "#4b5466";
+  const muteCol = cssVar("--text-3") || "#7c8496";
+  const trackCol = cssVar("--bar-track") || "#e8e5dd";
+
+  const rows = lb.slice(0, 6);
+  const maxKo = Math.max(...rows.flatMap(r => [r.ko_kills || 0, r.ko_deaths || 0]), 1);
+  const h = Math.max(128, rows.length * 30 + 10);
+  const w1 = 568, lblW = 134, barMax = 162, gapMid = 48;
+
+  const koSvg = `
+    <svg viewBox="0 0 ${w1} ${h}" style="width:100%;height:100%;max-height:195px;">
+      ${rows.map((r, idx) => {
+        const y = 12 + idx * 30;
+        const kw = ((r.ko_kills || 0) / maxKo) * barMax;
+        const dw = ((r.ko_deaths || 0) / maxKo) * barMax;
+        const nm = r.bot.length > 18 ? r.bot.slice(0, 17) + "…" : r.bot;
+        return `
+          <text x="${lblW - 10}" y="${y + 11}" fill="${txtCol}" font-size="11.5" font-weight="600" text-anchor="end">${escHtml(nm)}</text>
+          <rect x="${lblW}" y="${y + 2}" width="${barMax}" height="10" rx="5" fill="${trackCol}"/>
+          <rect x="${lblW}" y="${y + 2}" width="${Math.max(3, kw).toFixed(1)}" height="10" rx="5" fill="${okCol}"/>
+          <text x="${lblW + barMax + 7}" y="${y + 11}" fill="${okCol}" font-size="11" font-weight="700">${r.ko_kills}</text>
+          <rect x="${lblW + barMax + gapMid}" y="${y + 2}" width="${barMax}" height="10" rx="5" fill="${trackCol}"/>
+          <rect x="${lblW + barMax + gapMid}" y="${y + 2}" width="${Math.max(3, dw).toFixed(1)}" height="10" rx="5" fill="${badCol}" opacity="0.82"/>
+          <text x="${lblW + barMax + gapMid + barMax + 7}" y="${y + 11}" fill="${badCol}" font-size="11" font-weight="700">${r.ko_deaths}</text>
+        `;
+      }).join("")}
+    </svg>
+  `;
+  document.getElementById("koChartHost").innerHTML = koSvg;
+
+  const maxAbs = Math.max(...rows.map(r => Math.abs(r.net_hp_diff || 0)), 100);
+  const w2 = 468, lblRight = 128, midX = 294, halfW = 116;
+  const dmgSvg = `
+    <svg viewBox="0 0 ${w2} ${h}" style="width:100%;height:100%;max-height:195px;">
+      <line x1="${midX}" y1="6" x2="${midX}" y2="${h - 6}" stroke="${trackCol}" stroke-width="1.5"/>
+      ${rows.map((r, idx) => {
+        const y = 12 + idx * 30;
+        const v = Number(r.net_hp_diff || 0);
+        const bw = Math.max(3, (Math.abs(v) / maxAbs) * halfW);
+        const bx = v >= 0 ? midX : midX - bw;
+        const col = v >= 0 ? okCol : badCol;
+        const nm = r.bot.length > 18 ? r.bot.slice(0, 17) + "…" : r.bot;
+        const tx = v >= 0 ? midX + bw + 6 : midX - bw - 6;
+        const anchor = v >= 0 ? "start" : "end";
+        return `
+          <text x="${lblRight}" y="${y + 11}" fill="${txtCol}" font-size="11.5" font-weight="600" text-anchor="end">${escHtml(nm)}</text>
+          <rect x="${bx.toFixed(1)}" y="${y + 2}" width="${bw.toFixed(1)}" height="10" rx="5" fill="${col}" opacity="${v >= 0 ? "0.9" : "0.82"}"/>
+          <text x="${tx.toFixed(1)}" y="${y + 11}" fill="${col}" font-size="11" font-weight="700" text-anchor="${anchor}">${v >= 0 ? "+" : ""}${Math.round(v)}</text>
+        `;
+      }).join("")}
+      <text x="${midX}" y="${h - 1}" fill="${muteCol}" font-size="9.5" text-anchor="middle">0</text>
+    </svg>
+  `;
+  document.getElementById("dmgChartHost").innerHTML = dmgSvg;
+}
+
+function renderMatchTable() {
+  if (!activeTourn) return;
+  const fBot = document.getElementById("fltBot").value;
+  const fFighter = document.getElementById("fltFighter").value;
+  const fFinish = document.getElementById("fltFinish").value;
+
+  const list = activeTourn.matches.filter(m => {
+    if (fBot && m.p1_bot !== fBot && m.p2_bot !== fBot) return false;
+    if (fFighter && m.p1_fighter !== fFighter && m.p2_fighter !== fFighter) return false;
+    if (fFinish === "ko" && m.finish_reason !== "ko" && m.finish_reason !== "double_ko") return false;
+    if (fFinish === "timeout" && m.finish_reason !== "timeout") return false;
+    if (fFinish === "combo" && Math.max(m.p1_max_combo || 0, m.p2_max_combo || 0) < 5) return false;
+    if (fFinish === "close") {
+      const wp = m.winner === 1 ? m.p1_hp_rem_pct : (m.winner === 2 ? m.p2_hp_rem_pct : 100);
+      if (wp > 25) return false;
+    }
+    return true;
+  });
+
+  document.getElementById("matchCountBadge").textContent = `${list.length} / ${activeTourn.matches.length} 局`;
+  document.getElementById("matchTableBody").innerHTML = list.map(m => {
+    const winTag = m.winner === 0
+      ? `<span class="pill warn">平</span>`
+      : (m.winner === 1 ? `<span class="pill ok">P1胜</span>` : `<span class="pill accent">P2胜</span>`);
+    const koTag = m.finish_reason === "ko" ? `<span class="pill danger">KO</span>` : `<span class="pill neutral">${escHtml(m.finish_reason)}</span>`;
+    const canReplay = Boolean(m.replay_path || (m.p1_bot_spec && m.p2_bot_spec));
+    const tech = `${(m.p1_ghost_steps||0)+(m.p2_ghost_steps||0)}/${(m.p1_escapes||0)+(m.p2_escapes||0)}/${(m.p1_counters||0)+(m.p2_counters||0)}`;
+    return `
+      <tr>
+        <td class="muted">${m.match_index + 1}</td>
+        <td><strong>${escHtml(m.p1_bot)}</strong> <span style="color:${FIGHTER_COLORS[m.p1_fighter]};font-weight:600;">[${FIGHTER_LABELS[m.p1_fighter]}]</span></td>
+        <td><strong>${escHtml(m.p2_bot)}</strong> <span style="color:${FIGHTER_COLORS[m.p2_fighter]};font-weight:600;">[${FIGHTER_LABELS[m.p2_fighter]}]</span></td>
+        <td>${winTag} ${koTag}</td>
+        <td class="num"><span class="neg">-${Math.round(m.p1_hp_lost)}</span> <span class="muted">(${Math.round(m.p1_hp)})</span></td>
+        <td class="num"><span class="neg">-${Math.round(m.p2_hp_lost)}</span> <span class="muted">(${Math.round(m.p2_hp)})</span></td>
+        <td class="num">${m.p1_max_combo} / ${m.p2_max_combo}</td>
+        <td class="num muted">${tech}</td>
+        <td class="num muted">${(m.total_frames / 60).toFixed(1)}s</td>
+        <td class="num">
+          ${canReplay ? `<button class="btn primary xs" onclick="watchTournamentMatch(${m.match_index})">▶ 回放</button>` : `<span class="muted">—</span>`}
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+/* ==================== AI BOTS MASTER-DETAIL ==================== */
+function renderBotsMasterDetail() {
+  const all = [...appBots.submissions, ...appBots.builtins];
+  document.getElementById("botCountTag").textContent = `${appBots.submissions.length} 成品 · ${appBots.builtins.length} 基准`;
+  if (!selectedBotSpec && all.length) selectedBotSpec = all[0].spec;
+
+  const rowHtml = (b) => {
+    const c = b.career;
+    const act = selectedBotSpec === b.spec ? "active" : "";
+    return `
+      <div class="bot-row-item ${act}" onclick="selectBot('${b.spec.replace(/'/g, "\\'")}')">
+        <div style="min-width:0;">
+          <div class="bot-row-name">${escHtml(b.name)}</div>
+          <div class="bot-row-meta">${b.arch.toUpperCase()} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
+        </div>
+        <span class="pill ${c.score_rate >= 55 ? "ok" : (c.score_rate > 0 ? "neutral" : "warn")}">${c.score_rate.toFixed(0)}%</span>
+      </div>
+    `;
+  };
+
+  document.getElementById("botListScroll").innerHTML = `
+    <div class="bot-group-lbl">参赛 AI 成品</div>
+    ${appBots.submissions.length ? appBots.submissions.map(rowHtml).join("") : `<div style="padding:8px 10px;font-size:11.5px;color:var(--text-3);">暂无提交，放入 submissions/ 后刷新</div>`}
+    <div class="bot-group-lbl" style="margin-top:8px;">官方内置基准</div>
+    ${appBots.builtins.map(rowHtml).join("")}
+  `;
+
+  const b = all.find(x => x.spec === selectedBotSpec) || all[0];
+  if (!b) return;
+  const c = b.career;
+  const fbars = ["ichigo", "naruto", "sasuke", "uryuu"].map(fid => {
+    const wr = c.per_fighter_wr[fid] || 0;
+    return `
+      <div class="fbar-row">
+        <img class="fbar-ico" src="/assets/portraits/${fid}_icon.png" alt="${fid}" onerror="this.style.display='none'" />
+        <div class="fbar-name">${FIGHTER_FULL[fid]}</div>
+        <div class="fbar-track"><div class="fbar-fill" style="width:${wr}%;background:${FIGHTER_COLORS[fid]};"></div></div>
+        <div class="fbar-val">${wr.toFixed(1)}%</div>
+      </div>
+    `;
+  }).join("");
+
+  document.getElementById("botDetailPane").innerHTML = `
+    <div class="subbar">
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="font-size:17px;font-weight:750;letter-spacing:-0.2px;">${escHtml(b.name)}</span>
+        <span class="pill accent">${escHtml(b.arch.toUpperCase())}</span>
+        <span class="pill ${b.receipt_valid ? "ok" : (b.kind === "builtin" ? "neutral" : "warn")}">
+          ${b.receipt_valid ? "纯RL凭证 · SHA-256已验" : (b.kind === "builtin" ? "官方内置" : "待核验")}
+        </span>
+        ${b.training_env_steps ? `<span class="card-sub">${fmtNum(b.training_env_steps)} 步 · ${b.training_wall_sec}s</span>` : ""}
+      </div>
+      <button class="btn primary xs" onclick="quickExhibitionWith('${b.spec.replace(/'/g, "\\'")}')">用它打一场表演赛 →</button>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">生涯胜率</span></div><div class="kpi-v">${c.score_rate.toFixed(1)}%</div><div class="kpi-s">${c.wins}胜 · ${c.losses}负 · ${c.draws}平</div></div>
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">KO 击杀 / 被杀</span></div><div class="kpi-v"><span class="pos">${c.ko_kills}</span> / <span class="neg">${c.ko_deaths}</span></div><div class="kpi-s">K/D ${c.kd_ratio} · 超时胜 ${c.timeout_wins}</div></div>
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">累计输出</span></div><div class="kpi-v">${fmtNum(c.total_damage_dealt)}</div><div class="kpi-s" title="累计自身掉血 -${fmtNum(c.total_hp_lost)} · 场均净血 ${c.net_hp_diff>=0?"+":""}${c.net_hp_diff}">掉血 -${fmtNum(c.total_hp_lost)} · 净 ${c.net_hp_diff>=0?"+":""}${Math.round(c.net_hp_diff)}</div></div>
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">技巧与爆发</span></div><div class="kpi-v">${c.best_combo} Hits</div><div class="kpi-s">幽步 ${c.total_ghost_steps} · 灵替 ${c.total_escapes} · 反 ${c.total_counters} · 破 ${c.total_guard_breaks}</div></div>
+    </div>
+
+    <div class="bot-detail-body">
+      <div class="card">
+        <div class="card-head"><div class="card-title">四角色胜率与训练演化</div></div>
+        <div style="margin-bottom:14px;">${fbars}</div>
+        <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px;font-weight:600;">训练胜率曲线</div>
+        ${renderCurveSvg(b.training_curve)}
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title">AI 参赛算法笔记</div><span class="card-sub">${escHtml(b.spec)}</span></div>
+        <div class="notes-box">${renderMarkdown(b.notes_md)}</div>
+      </div>
+    </div>
+  `;
+}
+
+function selectBot(spec) { selectedBotSpec = spec; renderBotsMasterDetail(); }
+function quickExhibitionWith(spec) { document.getElementById("exP1Bot").value = spec; switchTab("play"); }
+
+function renderCurveSvg(curve) {
+  if (!curve || curve.length < 2) {
+    return `<div style="flex:1;display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:9px;">暂无训练曲线记录</div>`;
+  }
+  const acc = cssVar("--accent") || "#3b5bdb";
+  const gold = cssVar("--gold") || "#b67210";
+  const mute = cssVar("--text-3") || "#7c8496";
+  const grid = cssVar("--border") || "rgba(0,0,0,0.08)";
+  const w = 440, h = 152, padL = 36, padR = 14, padT = 14, padB = 24;
+  const maxStep = Math.max(...curve.map(p => p.env_steps), 1);
+  const pts = curve.map(p => {
+    const x = padL + (p.env_steps / maxStep) * (w - padL - padR);
+    const y = padT + (1 - Math.min(100, Math.max(0, p.p1_win_rate)) / 100) * (h - padT - padB);
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  }).join(" ");
+  return `
+    <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:auto;background:var(--surface-2);border-radius:9px;border:1px solid var(--border);">
+      <line x1="${padL}" y1="${padT}" x2="${w-padR}" y2="${padT}" stroke="${grid}" stroke-dasharray="3,3"/>
+      <line x1="${padL}" y1="${(padT+h-padB)/2}" x2="${w-padR}" y2="${(padT+h-padB)/2}" stroke="${grid}" stroke-dasharray="3,3"/>
+      <line x1="${padL}" y1="${h-padB}" x2="${w-padR}" y2="${h-padB}" stroke="${grid}"/>
+      <text x="5" y="${padT+4}" fill="${mute}" font-size="9.5">100%</text>
+      <text x="9" y="${(padT+h-padB)/2+4}" fill="${mute}" font-size="9.5">50%</text>
+      <text x="15" y="${h-padB+3}" fill="${mute}" font-size="9.5">0%</text>
+      <text x="${w-padR}" y="${h-6}" fill="${mute}" font-size="9.5" text-anchor="end">${fmtNum(maxStep)} steps</text>
+      <polyline fill="none" stroke="${acc}" stroke-width="2.2" points="${pts}" />
+      ${curve.map(p => {
+        const x = padL + (p.env_steps / maxStep) * (w - padL - padR);
+        const y = padT + (1 - Math.min(100, Math.max(0, p.p1_win_rate)) / 100) * (h - padT - padB);
+        return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="${gold}"><title>${fmtNum(p.env_steps)}步: ${p.p1_win_rate}%</title></circle>`;
+      }).join("")}
+    </svg>
+  `;
+}
+
+/* ==================== PLAY & LAUNCHER ==================== */
+function renderPlayForms() {
+  const all = [...appBots.submissions, ...appBots.builtins];
+  const opts = all.map(b => `<option value="${escHtml(b.spec)}">${escHtml(b.name)} (${b.kind === "submission" ? "AI成品" : "内置"})</option>`).join("");
+  const p1Sel = document.getElementById("exP1Bot");
+  const p2Sel = document.getElementById("exP2Bot");
+  const prev1 = p1Sel.value, prev2 = p2Sel.value;
+  p1Sel.innerHTML = opts; p2Sel.innerHTML = opts;
+  if (prev1) p1Sel.value = prev1;
+  if (prev2) p2Sel.value = prev2;
+  else if (all.length > 1) p2Sel.selectedIndex = 1;
+
+  document.getElementById("newTournBotChecks").innerHTML = all.map(b => `
+    <label class="check-pill">
+      <input type="checkbox" value="${escHtml(b.spec)}" ${b.kind === "submission" || b.name === "L3_Tactical" || b.name === "L2_Aggressive" ? "checked" : ""} />
+      <span>${escHtml(b.name)}</span>
+      <span class="pill ${b.track === "pure_rl" ? "ok" : "neutral"}">${b.kind === "submission" ? escHtml(b.arch) : "内置"}</span>
+    </label>
+  `).join("");
+}
+
+document.getElementById("btnRandomSeed").onclick = () => {
+  document.getElementById("exSeed").value = Math.floor(Math.random() * 90000) + 1;
+};
+
+document.getElementById("btnLaunchExhibition").onclick = async () => {
+  bvnAudio.ensureCtx();
+  showToast("正在生成 60 FPS 对局...");
+  try {
+    const data = await apiPost("/api/exhibition", {
+      p1_spec: document.getElementById("exP1Bot").value,
+      p2_spec: document.getElementById("exP2Bot").value,
+      p1_fighter: document.getElementById("exP1Fighter").value,
+      p2_fighter: document.getElementById("exP2Fighter").value,
+      seed: parseInt(document.getElementById("exSeed").value || "42", 10),
+      obs_delay_frames: parseInt(document.getElementById("exDelay").value || "15", 10),
+    });
+    loadReplayObj(data);
+    switchTab("theater");
+  } catch (err) {
+    showToast("开赛失败: " + err.message);
+  }
+};
+
+document.getElementById("btnStartTourn").onclick = async () => {
+  const checked = [...document.querySelectorAll("#newTournBotChecks input:checked")].map(i => i.value);
+  if (checked.length < 2) { showToast("请至少勾选 2 个选手"); return; }
+  const btn = document.getElementById("btnStartTourn");
+  const statusEl = document.getElementById("tournJobStatus");
+  btn.disabled = true;
+  statusEl.textContent = "正在独立子进程中运行锦标赛...";
+  try {
+    const job = await apiPost("/api/tournament/run", {
+      name: document.getElementById("newTournName").value.trim(),
+      bots: checked,
+      track: document.getElementById("newTournTrack").value,
+      seeds: parseInt(document.getElementById("newTournSeeds").value, 10),
+    });
+    const poll = setInterval(async () => {
+      try {
+        const st = await apiGet("/api/tournament/status/" + job.job_id);
+        if (st.status === "done") {
+          clearInterval(poll); btn.disabled = false;
+          statusEl.textContent = `已完成: ${st.tournament_id}`;
+          showToast(`锦标赛 ${st.tournament_id} 完成`);
+          activeTourn = { id: st.tournament_id };
+          await loadAllData();
+          switchTab("tournaments");
+          switchTournSub("overview");
+        } else if (st.status === "error") {
+          clearInterval(poll); btn.disabled = false;
+          statusEl.textContent = "失败: " + st.error;
+          showToast("锦标赛失败: " + st.error);
+        }
+      } catch (e) { clearInterval(poll); btn.disabled = false; statusEl.textContent = e.message; }
+    }, 1000);
+  } catch (err) { btn.disabled = false; statusEl.textContent = err.message; }
+};
+
+document.getElementById("btnRefreshAll").onclick = async () => {
+  await loadAllData();
+  showToast("数据已刷新");
+};
+
+/* ==================== AUTHENTIC BVN ASSETS & AUDIO ENGINE ==================== */
+const bvnAssets = {
+  maps: [],
+  mapImgs: {},
+  vfxMeta: {},
+  vfxImgs: {},
+  fighters: {},
+  fighterImgs: {},
+  projImgs: {},
+  portraits: {},
+  ready: false,
+};
+
+const FIGHTER_SCALE = { ichigo: 2.08, naruto: 1.94, sasuke: 1.88, uryuu: 1.96 };
+const MOVE_TOTAL_FRAMES = {
+  attack_1: 15, attack_2: 17, attack_3: 24, attack_air: 16,
+  skill_down: 22, skill_up: 24, skill_ranged: 24, skill_special: 30,
+  throw: 20, bisha: 36, bisha_up: 38, bisha_super: 46,
+};
+const BISHA_CALLOUTS = {
+  ichigo: { bisha: "月牙天冲!", bisha_up: "上段月牙!", bisha_super: "真·月牙天冲!!" },
+  naruto: { bisha: "螺旋丸!", bisha_up: "大玉螺旋丸!", bisha_super: "风遁·螺旋手里剑!!" },
+  sasuke: { bisha: "千鸟!", bisha_up: "千鸟锐枪!", bisha_super: "雷遁·麒麟!!" },
+  uryuu: { bisha: "神圣灭矢!", bisha_up: "破芒阵!", bisha_super: "灭却师最终形态·光雨!!" },
+};
+
+function loadImg(url) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function initBvnAssets() {
+  try {
+    const [maps, vfxMeta, ...fMetas] = await Promise.all([
+      apiGet("/assets/maps/manifest.json").catch(() => []),
+      apiGet("/assets/vfx/manifest.json").catch(() => ({})),
+      ...["ichigo", "naruto", "sasuke", "uryuu"].map(f => apiGet(`/assets/fighters/${f}.json`).catch(() => null)),
+    ]);
+    bvnAssets.maps = maps || [];
+    bvnAssets.vfxMeta = vfxMeta || {};
+
+    const stageSel = document.getElementById("stageSelect");
+    if (stageSel && bvnAssets.maps.length) {
+      stageSel.innerHTML = `<option value="auto">场景：自动匹配</option>` +
+        bvnAssets.maps.map(m => `<option value="${escHtml(m.id)}">场景：${escHtml(m.name)}</option>`).join("");
+      stageSel.onchange = () => {
+        applySelectedStage();
+        draw();
+      };
+    }
+
+    const imgJobs = [];
+    for (const m of bvnAssets.maps) {
+      imgJobs.push(loadImg(m.image).then(im => { if (im) bvnAssets.mapImgs[m.id] = im; }));
+    }
+    for (const [k, info] of Object.entries(bvnAssets.vfxMeta)) {
+      imgJobs.push(loadImg(info.url).then(im => { if (im) bvnAssets.vfxImgs[k] = im; }));
+    }
+    for (const fm of fMetas) {
+      if (!fm) continue;
+      bvnAssets.fighters[fm.id] = fm;
+      imgJobs.push(loadImg(fm.atlas).then(im => { if (im) bvnAssets.fighterImgs[fm.id] = im; }));
+      for (const [pkey, pinfo] of Object.entries(fm.projectiles || {})) {
+        imgJobs.push(loadImg(pinfo.url).then(im => { if (im) bvnAssets.projImgs[`${fm.id}_${pkey}`] = im; }));
+      }
+      for (const [vrole, vurl] of Object.entries(fm.voices || {})) {
+        bvnAudio.preloadUrl(`voice_${fm.id}_${vrole}`, vurl);
+      }
+    }
+    for (const fid of ["ichigo", "naruto", "sasuke", "uryuu"]) {
+      for (const role of ["icon", "hud", "cutin", "win"]) {
+        const key = `${fid}_${role}`;
+        imgJobs.push(loadImg(`/assets/portraits/${key}.png`).then(im => { if (im) bvnAssets.portraits[key] = im; }));
+      }
+    }
+    await Promise.all(imgJobs);
+    bvnAssets.ready = true;
+    bvnAudio.preloadCoreSfx();
+    draw();
+  } catch (_) {}
+}
+
+const bvnAudio = {
+  ctx: null,
+  buffers: {},
+  pendingUrls: {},
+  bgmEl: null,
+  currentBgm: null,
+  sfxOn: localStorage.getItem("bvn_sfx") !== "0",
+  bgmOn: localStorage.getItem("bvn_bgm") !== "0",
+  volume: Number(localStorage.getItem("bvn_vol") || "60") / 100,
+  lastPlayTs: {},
+
+  ensureCtx() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === "suspended") {
+      this.ctx.resume().catch(() => {});
+    }
+    return this.ctx;
+  },
+
+  preloadUrl(key, url) {
+    this.pendingUrls[key] = url;
+  },
+
+  preloadCoreSfx() {
+    const core = [
+      "snd_kan1", "snd_kan2", "snd_hit11", "snd_hit2", "snd_hit_heavy",
+      "snd_hit_dian", "snd_hit_fire", "snd_hit_ice", "snd_def", "snd_defx", "snd_fykan",
+      "snd_mfdjx", "snd_ghost_step", "snd_baoqi", "snd_fz", "snd_bs", "snd_cbs",
+      "snd_dash", "snd_dash_air", "snd_jump", "snd_luodi", "snd_hitfloor_heavy",
+      "ko", "ko_bs", "over_hit",
+    ];
+    for (const name of core) {
+      this.pendingUrls[name] = `/assets/audio/sfx/${name}.mp3`;
+    }
+  },
+
+  async _loadBuffer(key) {
+    if (this.buffers[key]) return this.buffers[key];
+    const url = this.pendingUrls[key];
+    if (!url) return null;
+    const ctx = this.ensureCtx();
+    if (!ctx) return null;
+    try {
+      const resp = await fetch(url);
+      if (!resp.ok) return null;
+      const arr = await resp.arrayBuffer();
+      const buf = await ctx.decodeAudioData(arr);
+      this.buffers[key] = buf;
+      return buf;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  play(key, gainScale = 1.0, minGapMs = 38) {
+    if (!this.sfxOn || this.volume <= 0.001) return;
+    const now = performance.now();
+    if (now - (this.lastPlayTs[key] || 0) < minGapMs) return;
+    this.lastPlayTs[key] = now;
+    const ctx = this.ensureCtx();
+    if (!ctx) return;
+    const fire = (buf) => {
+      if (!buf) return;
+      try {
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const g = ctx.createGain();
+        g.gain.value = Math.min(1.0, this.volume * gainScale);
+        src.connect(g);
+        g.connect(ctx.destination);
+        src.start(0);
+      } catch (_) {}
+    };
+    if (this.buffers[key]) fire(this.buffers[key]);
+    else this._loadBuffer(key).then(fire);
+  },
+
+  setBgm(bgmFile) {
+    if (!bgmFile) return;
+    const url = `/assets/audio/bgm/${bgmFile}`;
+    if (!this.bgmEl) {
+      this.bgmEl = new Audio();
+      this.bgmEl.loop = true;
+    }
+    if (this.currentBgm !== url) {
+      this.currentBgm = url;
+      this.bgmEl.src = url;
+    }
+    this.bgmEl.volume = Math.min(1.0, this.volume * 0.36);
+  },
+
+  syncBgm(shouldPlay) {
+    if (!this.bgmEl) return;
+    this.bgmEl.volume = Math.min(1.0, this.volume * 0.36);
+    const inTheater = document.getElementById("tab-theater")?.classList.contains("active");
+    if (shouldPlay && this.bgmOn && inTheater && this.volume > 0.001) {
+      this.bgmEl.play().catch(() => {});
+    } else {
+      this.bgmEl.pause();
+    }
+  },
+
+  pauseBgm() {
+    if (this.bgmEl) this.bgmEl.pause();
+  },
+};
+
+// Initialize audio controls from saved preferences
+(function bindAudioControls() {
+  const chkSfx = document.getElementById("chkSfx");
+  const chkBgm = document.getElementById("chkBgm");
+  const volSlider = document.getElementById("volSlider");
+  chkSfx.checked = bvnAudio.sfxOn;
+  chkBgm.checked = bvnAudio.bgmOn;
+  volSlider.value = String(Math.round(bvnAudio.volume * 100));
+  chkSfx.onchange = () => { bvnAudio.sfxOn = chkSfx.checked; localStorage.setItem("bvn_sfx", chkSfx.checked ? "1" : "0"); };
+  chkBgm.onchange = () => {
+    bvnAudio.bgmOn = chkBgm.checked;
+    localStorage.setItem("bvn_bgm", chkBgm.checked ? "1" : "0");
+    bvnAudio.syncBgm(playing && !!replay);
+  };
+  volSlider.oninput = () => {
+    bvnAudio.volume = Number(volSlider.value) / 100;
+    localStorage.setItem("bvn_vol", volSlider.value);
+    bvnAudio.syncBgm(playing && !!replay);
+  };
+})();
+
+/* ==================== REPLAY WATCH & 60 FPS BVN THEATER ==================== */
+async function watchTournamentMatch(matchIndex) {
+  if (!activeTourn) return;
+  const m = activeTourn.matches[matchIndex];
+  if (!m) return;
+  bvnAudio.ensureCtx();
+  showToast("正在加载 60 FPS 录像...");
+  await watchReplay({
+    replay_path: m.replay_path,
+    p1_spec: m.p1_bot_spec, p2_spec: m.p2_bot_spec,
+    p1_fighter: m.p1_fighter, p2_fighter: m.p2_fighter,
+    seed: m.seed, obs_delay_frames: activeTourn.obs_delay_frames || 15,
+    p1_label: m.p1_bot, p2_label: m.p2_bot,
+  });
+}
+
+async function watchReplay(req) {
+  try {
+    const data = await apiPost("/api/replay", req);
+    loadReplayObj(data);
+    switchTab("theater");
+    bvnAudio.syncBgm(true);
+  } catch (err) {
+    showToast("加载录像失败: " + err.message);
+  }
+}
+
+let replay = null, curFrame = 0, playing = false, speed = 1.0, lastTs = 0, accum = 0;
+let activeStage = null;
+let eventHistory = [], drainHp = [1000, 1000], sparks = [], callouts = [], vfxPool = [], afterimages = [];
+let cutinBanner = null, koPlayed = false, shakeFrames = 0, hitstopFrames = 0, bishaDimFrames = 0, flashFrames = 0;
+let cam = { cx: 600, cy: 330, zoom: 1.18 };
+const canvas = document.getElementById("arenaCanvas");
+const ctx = canvas.getContext("2d");
+const scrubber = document.getElementById("scrubber");
+
+function applySelectedStage() {
+  if (!bvnAssets.maps.length) { activeStage = null; return; }
+  const selVal = document.getElementById("stageSelect")?.value || "auto";
+  if (selVal !== "auto") {
+    activeStage = bvnAssets.maps.find(m => m.id === selVal) || bvnAssets.maps[0];
+  } else if (replay) {
+    const f1 = replay.p1.faction, f2 = replay.p2.faction;
+    let pool = bvnAssets.maps;
+    if (f1 === f2) {
+      const matched = bvnAssets.maps.filter(m => m.faction === f1 || m.faction === "any");
+      if (matched.length) pool = matched;
+    }
+    const idx = Math.abs((replay.seed || 0) + (replay.p1.fighter_id.charCodeAt(0) * 7) + (replay.p2.fighter_id.charCodeAt(0) * 13)) % pool.length;
+    activeStage = pool[idx];
+  } else {
+    activeStage = bvnAssets.maps[0];
+  }
+  if (activeStage?.bgm) {
+    bvnAudio.setBgm(activeStage.bgm);
+    bvnAudio.syncBgm(playing && !!replay);
+  }
+}
+
+function loadReplayObj(data) {
+  hideToast();
+  replay = data; curFrame = 0; playing = true; accum = 0;
+  sparks = []; callouts = []; vfxPool = []; afterimages = [];
+  cutinBanner = null; koPlayed = false; shakeFrames = 0; hitstopFrames = 0; bishaDimFrames = 0; flashFrames = 0;
+  cam = { cx: 600, cy: 340, zoom: 1.2 };
+  drainHp = [replay.p1.max_hp, replay.p2.max_hp];
+  eventHistory = [];
+  for (const fr of replay.frames) if (fr.events?.length) eventHistory.push({ frame: fr.frame, events: fr.events });
+  scrubber.max = Math.max(0, replay.frames.length - 1);
+  scrubber.value = 0;
+  document.getElementById("btnPlay").textContent = "暂停 (Space)";
+  document.getElementById("theaterTitle").textContent = `${replay.p1.bot_name} [${replay.p1.name}]  vs  ${replay.p2.bot_name} [${replay.p2.name}]`;
+  document.getElementById("theaterSub").textContent = `${replay.ruleset_id} · 延迟 ${replay.obs_delay_frames}f (${(replay.obs_delay_frames/replay.fps*1000).toFixed(0)}ms) · Seed ${replay.seed}`;
+  applySelectedStage();
+  renderTheaterStats();
+  draw();
+}
+
+function renderTheaterStats() {
+  const s = replay.stats;
+  const p1Lost = Math.max(0, replay.p1.max_hp - s.p1_hp);
+  const p2Lost = Math.max(0, replay.p2.max_hp - s.p2_hp);
+  document.getElementById("p1CardTitle").textContent = `P1 · ${replay.p1.bot_name} (${replay.p1.name})`;
+  document.getElementById("p2CardTitle").textContent = `P2 · ${replay.p2.bot_name} (${replay.p2.name})`;
+  document.getElementById("p1Stats").innerHTML = [
+    ["输出 / 掉血", `<span class="pos">${s.p1_damage_dealt.toFixed(0)}</span> / <span class="neg">-${p1Lost.toFixed(0)}</span>`],
+    ["剩余血量", `${Math.ceil(s.p1_hp)} / ${replay.p1.max_hp}`],
+    ["命中 / 最高连段", `${s.p1_hits_landed} / ${s.p1_max_combo} Hits`],
+    ["防御 / 破防", `${s.p1_blocks} / ${s.p1_guard_breaks}`],
+    ["幽步 / 灵替 / 防反", `${s.p1_ghost_steps} / ${s.p1_escapes} / ${s.p1_counters}`],
+  ].map(([k, v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+  document.getElementById("p2Stats").innerHTML = [
+    ["输出 / 掉血", `<span class="pos">${s.p2_damage_dealt.toFixed(0)}</span> / <span class="neg">-${p2Lost.toFixed(0)}</span>`],
+    ["剩余血量", `${Math.ceil(s.p2_hp)} / ${replay.p2.max_hp}`],
+    ["命中 / 最高连段", `${s.p2_hits_landed} / ${s.p2_max_combo} Hits`],
+    ["防御 / 破防", `${s.p2_blocks} / ${s.p2_guard_breaks}`],
+    ["幽步 / 灵替 / 防反", `${s.p2_ghost_steps} / ${s.p2_escapes} / ${s.p2_counters}`],
+  ].map(([k, v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+}
+
+function getFloorY() { return activeStage?.floor_y || 572; }
+function worldToCanvasY(wy) { return getFloorY() - wy * 0.92; }
+
+function spawnVfx(key, x, y, scale = 1.0, dir = 1, rate = 0.55) {
+  if (!document.getElementById("chkFX").checked) return;
+  const meta = bvnAssets.vfxMeta[key];
+  if (!meta || !bvnAssets.vfxImgs[key]) return;
+  vfxPool.push({
+    key, x, y, scale, dir, frame: 0, maxFrames: meta.frames, rate,
+    anchor: meta.anchor || "center",
+    blend: meta.blend || "normal",
+  });
+}
+
+function spawnFXForFrame(fr, prevFr) {
+  const showFX = document.getElementById("chkFX").checked;
+  const metas = [replay.p1, replay.p2];
+
+  // Detect authentic BVN movement, jump, land, dash, speed-afterimage & Bisha state transitions
+  for (let side = 0; side < 2; side++) {
+    const f = fr.fighters[side];
+    const pf = prevFr ? prevFr.fighters[side] : null;
+    const m = metas[side];
+    const fid = m.fighter_id;
+    const fx = f.x, fyFoot = worldToCanvasY(f.y), fyMid = worldToCanvasY(f.y + 46);
+
+    // High-speed anime afterimages during Dash, Ghost Step, or Bisha rush!
+    if (showFX && (f.state === 3 || f.state === 13 || (f.state === 5 && f.current_move_name?.includes("bisha"))) && (fr.frame % 2 === 0)) {
+      const rect = pickAnimAndFrame(f, m, fr.frame, false);
+      if (rect) {
+        afterimages.push({
+          fid, rect, x: f.x, y: fyFoot, dir: f.facing,
+          tint: f.state === 13 ? "#38bdf8" : (f.state === 5 ? "#f59e0b" : "#818cf8"),
+          life: 10, maxLife: 10,
+        });
+      }
+    }
+
+    if (pf && f.state !== pf.state) {
+      if (f.state === 3) { // DASH
+        if (f.y > 6) {
+          spawnVfx("dash_air", fx - f.facing * 20, fyMid, 1.55, f.facing, 0.6);
+          bvnAudio.play("snd_dash_air", 0.55, 80);
+        } else {
+          spawnVfx("dash", fx - f.facing * 16, fyFoot, 1.65, f.facing, 0.65);
+          bvnAudio.play("snd_dash", 0.55, 80);
+        }
+      } else if (f.state === 2) { // JUMP / DOUBLE JUMP
+        if (pf.y <= 4) {
+          spawnVfx("jump", fx, fyFoot, 1.55, f.facing, 0.65);
+        } else {
+          spawnVfx("jump_air", fx, fyFoot, 1.45, f.facing, 0.65);
+        }
+        bvnAudio.play("snd_jump", 0.5, 90);
+      } else if (f.state === 9) { // KNOCKDOWN SLAM
+        spawnVfx("hitfloor_heavy", fx, fyFoot, 1.55, 1, 0.55);
+      }
+    }
+    // Landing dust cloud when touching floor or platform from air
+    if (pf && pf.vy < -1.5 && f.vy === 0 && f.state !== 9) {
+      spawnVfx("land", fx, fyFoot, 1.55, 1, 0.65);
+      bvnAudio.play("snd_luodi", 0.48, 90);
+    }
+
+    // Super / Bisha activation: iconic BVN black-out dim + glowing aura + Cut-In + voice!
+    if (f.state === 5 && f.current_move_name && f.current_move_name.includes("bisha") && f.state_frame <= 1) {
+      const isSuper = f.current_move_name === "bisha_super";
+      bvnAudio.play(isSuper ? "snd_cbs" : "snd_bs", 0.95, 250);
+      bvnAudio.play(`voice_${fid}_${isSuper ? "super" : "bisha"}`, 0.95, 350);
+      spawnVfx(isSuper ? "bisha_super" : "bisha", fx, fyMid, isSuper ? 1.75 : 1.45, f.facing, 0.5);
+      bishaDimFrames = isSuper ? 44 : 30;
+      flashFrames = isSuper ? 6 : 3;
+      hitstopFrames = isSuper ? 5 : 3;
+      shakeFrames = isSuper ? 12 : 7;
+      const moveTxt = BISHA_CALLOUTS[fid]?.[f.current_move_name] || "奥义必杀!";
+      cutinBanner = {
+        side, fid,
+        botName: m.bot_name,
+        fighterName: m.name,
+        title: moveTxt,
+        isSuper,
+        life: isSuper ? 42 : 30,
+        maxLife: isSuper ? 42 : 30,
+      };
+    } else if (f.state === 5 && f.state_frame === 1 && Math.random() < 0.30) {
+      bvnAudio.play(`voice_${fid}_attack`, 0.55, 420);
+    }
+  }
+
+  // K.O. trigger
+  if (!koPlayed && replay && fr.frame >= replay.frames.length - 26) {
+    koPlayed = true;
+    const isKo = replay.stats.finish_reason === "ko" || replay.stats.finish_reason === "double_ko";
+    if (isKo) {
+      bvnAudio.play("ko", 0.95, 500);
+      flashFrames = 8;
+      hitstopFrames = 6;
+      shakeFrames = 14;
+      const wSide = replay.stats.winner === 1 ? 0 : (replay.stats.winner === 2 ? 1 : -1);
+      if (wSide >= 0) {
+        const wFid = metas[wSide].fighter_id;
+        setTimeout(() => bvnAudio.play(`voice_${wFid}_win`, 0.85, 500), 320);
+      }
+    }
+  }
+
+  if (!fr.events?.length) return;
+  for (const ev of fr.events) {
+    const isP1 = ev.startsWith("p1_");
+    const target = fr.fighters[isP1 ? 0 : 1];
+    const attacker = fr.fighters[isP1 ? 1 : 0];
+    const attackerMeta = metas[isP1 ? 1 : 0];
+    const targetMeta = metas[isP1 ? 0 : 1];
+    const tx = target.x, tyFoot = worldToCanvasY(target.y), tyMid = worldToCanvasY(target.y + 46);
+    const call = (txt, color) => { if (showFX) callouts.push({ x: tx, y: tyMid - 54, txt, color, life: 36 }); };
+    const burst = (color, cnt = 10) => {
+      if (!showFX) return;
+      for (let i = 0; i < cnt; i++) {
+        const a = (Math.PI * 2 * i) / cnt + Math.random() * 0.4, spd = 3.0 + Math.random() * 6.0;
+        sparks.push({ x: tx, y: tyMid, vx: Math.cos(a)*spd, vy: Math.sin(a)*spd, color, life: 14 + Math.random()*7 });
+      }
+    };
+
+    if (ev.includes("counter_trigger")) {
+      call("防反!", "#818cf8");
+      spawnVfx("counter_x", tx, tyMid, 1.55, target.facing, 0.5);
+      bvnAudio.play("snd_fykan", 0.9, 60);
+      hitstopFrames = 4; flashFrames = 3; shakeFrames = 8;
+    } else if (ev.includes("guard_break")) {
+      call("破防!", "#fbbf24");
+      spawnVfx("guard_break_x", tx, tyMid, 2.0, target.facing, 0.5);
+      bvnAudio.play("snd_mfdjx", 0.95, 80);
+      hitstopFrames = 5; flashFrames = 4; shakeFrames = 10;
+    } else if (ev.includes("ghost_step")) {
+      call("幽步", "#60a5fa");
+      spawnVfx("ghost_step", tx, tyFoot, 2.1, target.facing, 0.7);
+      bvnAudio.play("snd_ghost_step", 0.85, 80);
+    } else if (ev.includes("reiatsu_burst")) {
+      call("灵压爆发!", "#38bdf8");
+      spawnVfx("reiatsu", tx, tyFoot, 1.28, 1, 0.48);
+      bvnAudio.play("snd_baoqi", 0.95, 120);
+      flashFrames = 4; hitstopFrames = 3; shakeFrames = 9;
+    } else if (ev.includes("substitution")) {
+      call("替身术!", "#4ade80");
+      spawnVfx("substitution", tx, tyMid, 1.85, 1, 0.55);
+      spawnVfx("substitution2", tx, tyMid, 1.45, 1, 0.6);
+      bvnAudio.play("snd_fz", 0.85, 100);
+    } else if (ev.includes("crossup_hit")) {
+      call("背击!", "#f87171");
+      spawnVfx("slash_x", tx, tyMid, 1.25, -target.facing, 0.55);
+      bvnAudio.play("snd_hit_heavy", 0.85, 45);
+      hitstopFrames = 3; shakeFrames = 5;
+    } else if (ev.includes("knockdown")) {
+      spawnVfx("hitfloor", tx, tyFoot, 1.75, 1, 0.55);
+      burst("#f97316", 12);
+      bvnAudio.play("snd_hitfloor_heavy", 0.85, 120);
+      hitstopFrames = 3; shakeFrames = 7;
+    } else if (ev.includes("_hit")) {
+      const afid = attackerMeta.fighter_id;
+      const move = attacker.current_move_name || "";
+      const isHeavy = move.includes("3") || move.includes("skill") || move.includes("bisha");
+      const isBlade = afid === "ichigo" || afid === "sasuke";
+      if (afid === "sasuke" && (move.includes("ranged") || move.includes("down"))) {
+        spawnVfx("fire", tx, tyMid, 1.45, -target.facing, 0.55);
+        bvnAudio.play("snd_hit_fire", 0.82, 50);
+      } else if (afid === "sasuke" && (move.includes("special") || move.includes("bisha"))) {
+        spawnVfx("lightning", tx, tyMid, 1.5, -target.facing, 0.55);
+        bvnAudio.play("snd_hit_dian", 0.85, 50);
+      } else if (afid === "uryuu" && (move.includes("ranged") || move.includes("special") || move.includes("bisha"))) {
+        spawnVfx("ice", tx, tyMid, 1.35, -target.facing, 0.6);
+        bvnAudio.play("snd_hit_ice", 0.78, 50);
+      } else if (isBlade) {
+        spawnVfx(isHeavy ? "slash_x" : (Math.random() < 0.5 ? "slash" : "slash2"), tx, tyMid, isHeavy ? 1.25 : 1.05, -target.facing, 0.62);
+        bvnAudio.play(isHeavy ? "snd_kan2" : "snd_kan1", 0.78, 40);
+      } else {
+        spawnVfx(isHeavy ? "hit_heavy" : "hit", tx, tyMid, isHeavy ? 2.0 : 1.85, -target.facing, 0.62);
+        bvnAudio.play(isHeavy ? "snd_hit_heavy" : (Math.random() < 0.5 ? "snd_hit11" : "snd_hit2"), 0.78, 40);
+      }
+      burst(isBlade ? "#fef08a" : "#fb923c", isHeavy ? 10 : 6);
+      if (isHeavy) { hitstopFrames = 3; shakeFrames = 5; }
+      else { hitstopFrames = 1; shakeFrames = 2; }
+      if (Math.random() < 0.25) bvnAudio.play(`voice_${targetMeta.fighter_id}_hurt`, 0.6, 450);
+    } else if (ev === "proj_clash") {
+      const mx = (fr.fighters[0].x + fr.fighters[1].x) * 0.5;
+      const my = worldToCanvasY(52);
+      spawnVfx("counter_x", mx, my, 1.35, 1, 0.55);
+      bvnAudio.play("snd_fykan", 0.85, 60);
+      shakeFrames = 4;
+    } else if (ev.includes("_block")) {
+      const move = attacker.current_move_name || "";
+      const isHeavy = move.includes("skill") || move.includes("bisha");
+      spawnVfx(isHeavy ? "block_heavy" : "block", tx + target.facing * 18, tyMid, isHeavy ? 1.75 : 1.55, target.facing, 0.65);
+      bvnAudio.play(isHeavy ? "snd_defx" : "snd_def", 0.75, 45);
+      if (isHeavy) hitstopFrames = 2;
+    }
+  }
+}
+
+function pickAnimAndFrame(f, meta, globalFrame, isWinnerEnd) {
+  const atlas = bvnAssets.fighters[meta.fighter_id];
+  if (!atlas) return null;
+  let key = "idle";
+  if (isWinnerEnd) {
+    key = "win";
+  } else if (f.state === 0) key = "idle";
+  else if (f.state === 1) key = "walk";
+  else if (f.state === 2) key = f.vy >= -0.5 ? "jump" : "fall";
+  else if (f.state === 3 || f.state === 11 || f.state === 13) key = "dash";
+  else if (f.state === 4 || f.state === 7) key = "guard";
+  else if (f.state === 5) key = f.current_move_name || "attack_1";
+  else if (f.state === 6 || f.state === 8) key = "hitstun";
+  else if (f.state === 9) key = "knockdown";
+  else if (f.state === 10) key = "wakeup";
+  else if (f.state === 12) key = "bisha";
+
+  let seq = atlas.anims[key];
+  if (!seq || !seq.length) {
+    if (key.startsWith("attack")) seq = atlas.anims.attack_1;
+    else if (key.startsWith("skill")) seq = atlas.anims.skill_special || atlas.anims.skill_ranged || atlas.anims.attack_2;
+    else if (key.startsWith("bisha")) seq = atlas.anims.bisha || atlas.anims.skill_special;
+    else seq = atlas.anims.idle;
+  }
+  if (!seq || !seq.length) return null;
+
+  // Full-arc BVN animation pacing so every move plays windup -> swing/FX -> follow-through!
+  let idx = 0;
+  if (key === "idle") {
+    idx = Math.floor(globalFrame / 4) % seq.length;
+  } else if (key === "walk") {
+    idx = Math.floor(globalFrame / 3) % seq.length;
+  } else if (key === "guard" || key === "knockdown") {
+    idx = Math.min(seq.length - 1, Math.floor(f.state_frame / 2));
+  } else if (key === "win") {
+    idx = Math.min(seq.length - 1, Math.max(0, Math.floor((curFrame - (replay.frames.length - 36)) / 2)));
+  } else if (f.state === 5) {
+    const estTotal = MOVE_TOTAL_FRAMES[key] || 20;
+    const progress = Math.min(0.999, f.state_frame / estTotal);
+    idx = Math.min(seq.length - 1, Math.floor(progress * seq.length));
+  } else {
+    idx = Math.min(seq.length - 1, Math.floor(f.state_frame / 2));
+  }
+  return atlas.frames[seq[idx]];
+}
+
+function drawFighterSprite(f, meta, isDelayedGhost = false, labelExtraY = 0, isWinnerEnd = false) {
+  const x = f.x, y = worldToCanvasY(f.y);
+  const h = (f.hurtbox.y2 - f.hurtbox.y1) * 0.92, w = f.hurtbox.x2 - f.hurtbox.x1;
+  const fid = meta.fighter_id, dir = f.facing;
+  const atlasImg = bvnAssets.fighterImgs[fid];
+  const frameRect = pickAnimAndFrame(f, meta, curFrame, isWinnerEnd);
+
+  ctx.save();
+
+  if (isDelayedGhost) {
+    if (atlasImg && frameRect) {
+      const [sx, sy, sw, sh, ax, ay] = frameRect;
+      const sc = FIGHTER_SCALE[fid] || 1.9;
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.filter = "hue-rotate(165deg) brightness(1.35) saturate(1.4)";
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(x, y);
+      ctx.scale(dir * sc, sc);
+      ctx.drawImage(atlasImg, sx, sy, sw, sh, -ax, -ay, sw, sh);
+      ctx.restore();
+      ctx.fillStyle = "rgba(255,255,255,0.65)";
+      ctx.font = "bold 10px Consolas";
+      ctx.textAlign = "center";
+      ctx.fillText(`-${replay.obs_delay_frames}f`, x, y - h - 4);
+    } else {
+      ctx.globalAlpha = 0.25; ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = FIGHTER_COLORS[fid] || meta.color; ctx.lineWidth = 1.8;
+      ctx.strokeRect(x - w / 2, y - h, w, h);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Ground shadow anchored beneath feet (scales down when jumping high)
+  const airRatio = Math.max(0.35, 1 - f.y / 320);
+  ctx.fillStyle = "rgba(0, 0, 0, 0.34)";
+  ctx.beginPath();
+  ctx.ellipse(x, worldToCanvasY(0) + 2, 28 * airRatio, 6.5 * airRatio, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Counter parry aura / Invulnerability halo
+  if (f.in_counter_window) {
+    ctx.strokeStyle = "#818cf8"; ctx.lineWidth = 3; ctx.shadowColor = "#818cf8"; ctx.shadowBlur = 14;
+    ctx.beginPath(); ctx.arc(x, y - h * 0.5, 56, 0, Math.PI * 2); ctx.stroke(); ctx.shadowBlur = 0;
+  }
+  if (f.invuln_frames > 0 && f.state !== 11) {
+    ctx.globalAlpha = 0.65;
+  }
+
+  // Draw REAL BVN pixel-art fighter sprite!
+  if (atlasImg && frameRect) {
+    const [sx, sy, sw, sh, ax, ay] = frameRect;
+    const sc = FIGHTER_SCALE[fid] || 1.9;
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+    // Brief hit flash when taking damage
+    if (f.state === 6 && (f.state_frame % 4 < 2)) {
+      ctx.filter = "brightness(2.2) saturate(0.4)";
+    } else if (f.state === 8) {
+      ctx.filter = "sepia(0.8) saturate(2.5) brightness(1.15)";
+    }
+    ctx.translate(x, y);
+    ctx.scale(dir * sc, sc);
+    ctx.drawImage(atlasImg, sx, sy, sw, sh, -ax, -ay, sw, sh);
+    ctx.restore();
+  } else {
+    // Minimal fallback while PNG finishes decoding
+    ctx.fillStyle = FIGHTER_COLORS[fid] || "#3b5bdb";
+    ctx.fillRect(x - w * 0.35, y - h * 0.85, w * 0.7, h * 0.85);
+  }
+
+  // Subtle guard shield arc
+  if (f.state === 4 || f.state === 7) {
+    ctx.strokeStyle = "rgba(96, 165, 250, 0.82)"; ctx.lineWidth = 3.5;
+    ctx.shadowColor = "#60a5fa"; ctx.shadowBlur = 10;
+    ctx.beginPath();
+    const ang = dir > 0 ? 0 : Math.PI;
+    ctx.arc(x, y - h * 0.5, 46, ang - 0.95, ang + 0.95);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+  }
+
+  // Optional debug hitboxes/hurtboxes (off by default for clean cinematic view)
+  if (document.getElementById("chkBoxes").checked) {
+    ctx.strokeStyle = "rgba(52, 211, 153, 0.8)"; ctx.lineWidth = 1.5;
+    ctx.strokeRect(f.hurtbox.x1, worldToCanvasY(f.hurtbox.y2), f.hurtbox.x2 - f.hurtbox.x1, (f.hurtbox.y2 - f.hurtbox.y1) * 0.92);
+    if (f.hitbox) {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.22)"; ctx.strokeStyle = "rgba(239, 68, 68, 0.92)"; ctx.lineWidth = 1.8;
+      ctx.fillRect(f.hitbox.x1, worldToCanvasY(f.hitbox.y2), f.hitbox.x2 - f.hitbox.x1, (f.hitbox.y2 - f.hitbox.y1) * 0.92);
+      ctx.strokeRect(f.hitbox.x1, worldToCanvasY(f.hitbox.y2), f.hitbox.x2 - f.hitbox.x1, (f.hitbox.y2 - f.hitbox.y1) * 0.92);
+    }
+  }
+
+  // Optional debug state labels
+  if (document.getElementById("chkLabels").checked) {
+    ctx.font = "bold 11px Consolas, monospace"; ctx.textAlign = "center";
+    const lx = Math.max(66, Math.min(1134, x));
+    const ly = y - h - 12 - labelExtraY;
+    const tag = f.current_move_name ? `${f.current_move_name} (${f.state_frame}f)` : (STATE_NAMES[f.state] || f.state);
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.strokeText(tag, lx, ly);
+    ctx.fillStyle = "#f8fafc"; ctx.fillText(tag, lx, ly);
+  }
+  ctx.restore();
+}
+
+function drawArcadeProjectile(p) {
+  const py = worldToCanvasY(p.y);
+  const dir = p.vx >= 0 ? 1 : -1;
+  const ownerMeta = p.owner === 0 ? replay.p1 : replay.p2;
+  const fid = ownerMeta.fighter_id;
+  const pkey = p.is_super ? "proj_super" : "proj_normal";
+  const fmeta = bvnAssets.fighters[fid];
+  const pinfo = fmeta?.projectiles?.[pkey] || fmeta?.projectiles?.proj_normal;
+  const pimg = bvnAssets.projImgs[`${fid}_${pkey}`] || bvnAssets.projImgs[`${fid}_proj_normal`];
+
+  ctx.save();
+  ctx.translate(p.x, py);
+  ctx.scale(dir, 1);
+
+  if (pimg && pinfo) {
+    const fi = Math.floor(curFrame / 3) % pinfo.frames;
+    const baseScale = p.is_super ? 2.15 : 1.95;
+    const dw = Math.max(p.w * 1.15, pinfo.fw * baseScale);
+    const dh = Math.max(p.h * 0.95, pinfo.fh * baseScale);
+    ctx.imageSmoothingEnabled = false;
+    ctx.shadowColor = p.color || "#38bdf8";
+    ctx.shadowBlur = p.is_super ? 22 : 10;
+    ctx.drawImage(pimg, fi * pinfo.fw, 0, pinfo.fw, pinfo.fh, -dw / 2, -dh / 2, dw, dh);
+  } else {
+    const pw = p.w, ph = p.h * 0.92;
+    const col = p.color || "#38bdf8";
+    ctx.shadowColor = col; ctx.shadowBlur = 14;
+    ctx.fillStyle = col;
+    ctx.beginPath(); ctx.ellipse(0, 0, pw * 0.6, ph * 0.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawBvnHUD(fr) {
+  const f1 = fr.fighters[0], f2 = fr.fighters[1], m1 = replay.p1, m2 = replay.p2;
+  drainHp[0] = Math.max(f1.hp, drainHp[0] - Math.max(0.5, (drainHp[0] - f1.hp) * 0.14));
+  drainHp[1] = Math.max(f2.hp, drainHp[1] - Math.max(0.5, (drainHp[1] - f2.hp) * 0.14));
+  if (curFrame === 0) drainHp = [f1.hp, f2.hp];
+
+  // Subtle top scrim so HUD pops crisply over bright skies (Konoha / Seireitei / Snowfield)
+  const scrim = ctx.createLinearGradient(0, 0, 0, 126);
+  scrim.addColorStop(0, "rgba(9, 12, 20, 0.84)");
+  scrim.addColorStop(0.76, "rgba(9, 12, 20, 0.52)");
+  scrim.addColorStop(1, "rgba(9, 12, 20, 0)");
+  ctx.fillStyle = scrim;
+  ctx.fillRect(0, 0, 1200, 126);
+
+  // Center arcade timer medallion
+  const rem = Math.max(0, (replay.round_time_frames || 3600) - fr.frame);
+  ctx.save();
+  ctx.fillStyle = "rgba(12, 16, 28, 0.86)";
+  ctx.strokeStyle = "rgba(240, 182, 73, 0.65)";
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.roundRect(556, 12, 88, 56, 10);
+  ctx.fill(); ctx.stroke();
+  ctx.fillStyle = "#fef3c7"; ctx.font = "900 26px Consolas, monospace"; ctx.textAlign = "center";
+  ctx.fillText((rem / replay.fps).toFixed(1), 600, 44);
+  ctx.fillStyle = "#94a3b8"; ctx.font = "bold 10px Consolas";
+  ctx.fillText(`DELAY ${replay.obs_delay_frames}f`, 600, 61);
+  ctx.restore();
+
+  const drawSide = (f, meta, drainVal, isLeft) => {
+    const portW = 68, portH = 54;
+    const px = isLeft ? 20 : 1200 - 20 - portW;
+    const barW = 448;
+    const x0 = isLeft ? (px + portW + 10) : (px - 10 - barW);
+
+    // Authentic BVN Fighter Portrait Frame
+    ctx.save();
+    ctx.fillStyle = "#0f172a";
+    ctx.strokeStyle = isLeft ? "#f59e0b" : "#60a5fa";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(px, 16, portW, portH, 7);
+    ctx.fill();
+    ctx.save();
+    ctx.clip();
+    const pImg = bvnAssets.portraits[`${meta.fighter_id}_hud`] || bvnAssets.portraits[`${meta.fighter_id}_icon`];
+    if (pImg) {
+      if (!isLeft) {
+        ctx.translate(px + portW, 16);
+        ctx.scale(-1, 1);
+        ctx.drawImage(pImg, 0, 0, portW, portH);
+      } else {
+        ctx.drawImage(pImg, px, 16, portW, portH);
+      }
+    }
+    ctx.restore();
+    ctx.stroke();
+    ctx.restore();
+
+    // Nameplate
+    ctx.textAlign = isLeft ? "left" : "right";
+    ctx.font = "700 13px 'Segoe UI', 'Microsoft YaHei UI', sans-serif";
+    ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,0.8)";
+    const title = `${meta.bot_name} · ${meta.name} [${meta.faction === "bleach" ? "灵爆" : "替身"}]`;
+    ctx.strokeText(title, isLeft ? x0 : x0 + barW, 24);
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(title, isLeft ? x0 : x0 + barW, 24);
+
+    // HP Bar + Gold Drain
+    const hpR = Math.max(0, Math.min(1, f.hp / meta.max_hp));
+    const drR = Math.max(hpR, Math.min(1, drainVal / meta.max_hp));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)"; ctx.fillRect(x0, 30, barW, 20);
+    ctx.fillStyle = "#f59e0b";
+    if (isLeft) ctx.fillRect(x0, 30, barW * drR, 20); else ctx.fillRect(x0 + barW * (1 - drR), 30, barW * drR, 20);
+    const hpGrad = ctx.createLinearGradient(x0, 30, x0, 50);
+    if (hpR > 0.3) { hpGrad.addColorStop(0, "#4ade80"); hpGrad.addColorStop(1, "#16a34a"); }
+    else { hpGrad.addColorStop(0, "#f87171"); hpGrad.addColorStop(1, "#dc2626"); }
+    ctx.fillStyle = hpGrad;
+    if (isLeft) ctx.fillRect(x0, 30, barW * hpR, 20); else ctx.fillRect(x0 + barW * (1 - hpR), 30, barW * hpR, 20);
+    ctx.strokeStyle = "rgba(255,255,255,0.28)"; ctx.lineWidth = 1; ctx.strokeRect(x0, 30, barW, 20);
+    ctx.fillStyle = "#ffffff"; ctx.font = "bold 11.5px Consolas";
+    ctx.fillText(`${Math.ceil(f.hp)} / ${meta.max_hp} (-${Math.round(meta.max_hp - f.hp)})`, isLeft ? x0 + 7 : x0 + barW - 7, 44);
+
+    // Stamina Bar
+    const stR = Math.max(0, Math.min(1, f.stamina / 100));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)"; ctx.fillRect(x0, 54, barW, 9);
+    const pulse = f.stamina_overload && (Math.floor(fr.frame / 6) % 2 === 0);
+    ctx.fillStyle = f.stamina_overload ? (pulse ? "#ef4444" : "#f97316") : "#fbbf24";
+    if (isLeft) ctx.fillRect(x0, 54, barW * stR, 9); else ctx.fillRect(x0 + barW * (1 - stR), 54, barW * stR, 9);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(isLeft ? x0 + barW * 0.3 : x0 + barW * 0.7, 53, 1.5, 11);
+
+    // 3-Segment Qi Gauge
+    const qiR = Math.max(0, Math.min(1, f.qi / 300));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.85)"; ctx.fillRect(x0, 67, barW, 10);
+    ctx.fillStyle = f.qi >= 300 ? "#c084fc" : "#38bdf8";
+    if (isLeft) ctx.fillRect(x0, 67, barW * qiR, 10); else ctx.fillRect(x0 + barW * (1 - qiR), 67, barW * qiR, 10);
+    ctx.fillStyle = "#090c14"; ctx.fillRect(x0 + barW / 3, 67, 2, 10); ctx.fillRect(x0 + (barW * 2) / 3, 67, 2, 10);
+    ctx.fillStyle = "#f59e0b"; ctx.fillRect(isLeft ? x0 + barW * (60 / 300) : x0 + barW * (1 - 60 / 300), 65, 2, 14);
+
+    // Compact action + cooldown telemetry
+    ctx.font = "600 10.5px Consolas";
+    const esc = f.escape_cd > 0 ? `灵替CD:${(f.escape_cd/60).toFixed(1)}s` : "灵替就绪";
+    const subTxt = `输入:${ACTION_NAMES[f.last_action] || f.last_action} · 气:${Math.floor(f.qi)} · ${esc}${f.stamina_overload ? " [过载]" : ""}`;
+    ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(0,0,0,0.75)";
+    ctx.strokeText(subTxt, isLeft ? x0 : x0 + barW, 92);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.fillText(subTxt, isLeft ? x0 : x0 + barW, 92);
+  };
+  drawSide(f1, m1, drainHp[0], true);
+  drawSide(f2, m2, drainHp[1], false);
+
+  // Arcade Combo Counters on left/right sides!
+  const drawCombo = (hits, isLeft) => {
+    if (hits < 2) return;
+    ctx.save();
+    const cx = isLeft ? 88 : 1112;
+    ctx.translate(cx, 168);
+    ctx.rotate(isLeft ? -0.07 : 0.07);
+    ctx.textAlign = "center";
+    ctx.font = "900 38px 'Segoe UI', Impact, sans-serif";
+    ctx.lineWidth = 5; ctx.strokeStyle = "rgba(10, 12, 20, 0.9)";
+    ctx.strokeText(`${hits}`, 0, 0);
+    const cg = ctx.createLinearGradient(0, -30, 0, 8);
+    cg.addColorStop(0, "#fef08a"); cg.addColorStop(1, "#f97316");
+    ctx.fillStyle = cg; ctx.fillText(`${hits}`, 0, 0);
+    ctx.font = "900 13px 'Segoe UI', sans-serif";
+    ctx.strokeText("HITS!", 0, 18);
+    ctx.fillStyle = "#ffffff"; ctx.fillText("HITS!", 0, 18);
+    ctx.restore();
+  };
+  drawCombo(f2.combo_hits_taken, true);  // P1 hitting P2
+  drawCombo(f1.combo_hits_taken, false); // P2 hitting P1
+}
+
+function drawCutinBanner() {
+  if (!cutinBanner || cutinBanner.life <= 0) return;
+  const c = cutinBanner;
+  const t = 1 - c.life / c.maxLife;
+  const alpha = t < 0.14 ? (t / 0.14) : (c.life < 8 ? c.life / 8 : 1);
+  const slideX = t < 0.16 ? (1 - t / 0.16) * (c.side === 0 ? -240 : 240) : 0;
+
+  ctx.save();
+  ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+  const y0 = 158, bh = 114;
+  // Dark cinematic stripe + colored glow edge
+  const bg = ctx.createLinearGradient(0, y0, 1200, y0);
+  const accent = c.isSuper ? "#f59e0b" : (FIGHTER_COLORS[c.fid] || "#38bdf8");
+  bg.addColorStop(0, "rgba(7, 10, 20, 0.92)");
+  bg.addColorStop(0.5, "rgba(18, 25, 48, 0.88)");
+  bg.addColorStop(1, "rgba(7, 10, 20, 0.92)");
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, y0, 1200, bh);
+  ctx.fillStyle = accent;
+  ctx.fillRect(0, y0, 1200, 3);
+  ctx.fillRect(0, y0 + bh - 3, 1200, 3);
+
+  // Speed lines
+  ctx.strokeStyle = "rgba(255,255,255,0.18)";
+  ctx.lineWidth = 1.5;
+  for (let i = 0; i < 9; i++) {
+    const ly = y0 + 12 + i * 11;
+    const lx = ((curFrame * 48 + i * 173) % 1200);
+    ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 160, ly); ctx.stroke();
+  }
+
+  // Original BVN Cut-in Portrait (`*_cutin.png`)
+  const img = bvnAssets.portraits[`${c.fid}_cutin`] || bvnAssets.portraits[`${c.fid}_win`];
+  if (img) {
+    const iw = 440, ih = bh - 6;
+    const ix = (c.side === 0 ? 70 : 1200 - 70 - iw) + slideX;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(ix, y0 + 3, iw, ih); ctx.clip();
+    if (c.side === 1) {
+      ctx.translate(ix + iw, y0 + 3); ctx.scale(-1, 1);
+      ctx.drawImage(img, 0, 0, iw, ih);
+    } else {
+      ctx.drawImage(img, ix, y0 + 3, iw, ih);
+    }
+    ctx.restore();
+  }
+
+  // Bold anime ultimate title
+  ctx.textAlign = c.side === 0 ? "left" : "right";
+  const tx = (c.side === 0 ? 545 : 655) - slideX * 0.4;
+  ctx.font = "900 34px 'Segoe UI', 'Microsoft YaHei UI', sans-serif";
+  ctx.lineWidth = 5; ctx.strokeStyle = "rgba(0,0,0,0.85)";
+  ctx.strokeText(c.title, tx, y0 + 62);
+  ctx.fillStyle = c.isSuper ? "#fde047" : "#f8fafc";
+  ctx.fillText(c.title, tx, y0 + 62);
+  ctx.font = "700 13px 'Segoe UI', sans-serif";
+  ctx.fillStyle = "#cbd5e1";
+  ctx.fillText(`${c.botName} · ${c.fighterName}`, tx, y0 + 90);
+  ctx.restore();
+
+  if (playing) cutinBanner.life -= 1;
+}
+
+function updateDynamicCamera(fr) {
+  const useCam = document.getElementById("chkCam")?.checked;
+  if (!useCam || !fr) {
+    cam.cx = 600; cam.cy = 310; cam.zoom = 1.0;
+    return;
+  }
+  const f1 = fr.fighters[0], f2 = fr.fighters[1];
+  const dx = Math.abs(f1.x - f2.x);
+  // Smooth BVN zoom: 1.40x close sword clash -> 1.04x full-stage zoning
+  const targetZoom = Math.max(1.03, Math.min(1.40, 1.56 - dx / 920));
+  const targetCx = (f1.x + f2.x) * 0.5;
+  const avgY = (worldToCanvasY(f1.y + 45) + worldToCanvasY(f2.y + 45)) * 0.5;
+  const targetCy = Math.min(460, Math.max(250, avgY - 40));
+
+  const lerp = 0.14;
+  cam.zoom += (targetZoom - cam.zoom) * lerp;
+  cam.cx += (targetCx - cam.cx) * lerp;
+  cam.cy += (targetCy - cam.cy) * lerp;
+
+  // Clamp camera strictly inside 1200x620 stage bounds (zero black border bleed!)
+  const halfW = 600 / cam.zoom;
+  const halfH = 310 / cam.zoom;
+  cam.cx = Math.max(halfW, Math.min(1200 - halfW, cam.cx));
+  cam.cy = Math.max(halfH, Math.min(620 - halfH, cam.cy));
+}
+
+function draw() {
+  const ct = CANVAS_THEMES[currentTheme] || CANVAS_THEMES.paper;
+  ctx.clearRect(0, 0, 1200, 620);
+
+  if (!replay || !replay.frames.length) {
+    const mapImg = activeStage ? bvnAssets.mapImgs[activeStage.id] : null;
+    if (mapImg) ctx.drawImage(mapImg, 0, 0, 1200, 620);
+    else { ctx.fillStyle = "#101420"; ctx.fillRect(0, 0, 1200, 620); }
+    ctx.fillStyle = "rgba(10, 14, 24, 0.55)"; ctx.fillRect(0, 0, 1200, 620);
+    ctx.fillStyle = "#e2e8f0"; ctx.font = "600 16px 'Segoe UI', 'Microsoft YaHei UI', sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("请从「赛事战绩 → 单局回放」点击任意对局，或在「表演赛」点击开打进入观战", 600, 315);
+    return;
+  }
+
+  const fr = replay.frames[curFrame];
+  const delayedFr = replay.frames[Math.max(0, curFrame - replay.obs_delay_frames)];
+  const isFinal = curFrame >= replay.frames.length - 30;
+  updateDynamicCamera(fr);
+
+  // ==================== WORLD SPACE (WITH DYNAMIC BVN CAMERA & SCREEN SHAKE) ====================
+  ctx.save();
+  if (shakeFrames > 0) {
+    ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 7);
+    if (playing) shakeFrames--;
+  }
+  ctx.translate(600, 310);
+  ctx.scale(cam.zoom, cam.zoom);
+  ctx.translate(-cam.cx, -cam.cy);
+
+  // 1) Authentic Original BVN Stage Backdrop
+  const mapImg = activeStage ? bvnAssets.mapImgs[activeStage.id] : null;
+  if (mapImg) {
+    ctx.drawImage(mapImg, 0, 0, 1200, 620);
+  } else {
+    const grad = ctx.createLinearGradient(0, 0, 0, 620);
+    grad.addColorStop(0, ct.skyTop); grad.addColorStop(1, ct.skyBot);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 620);
+  }
+
+  // Iconic BVN Bisha / Super screen-darkening dim behind fighters!
+  if (bishaDimFrames > 0 && !isFinal) {
+    ctx.fillStyle = `rgba(5, 8, 20, ${Math.min(0.64, (bishaDimFrames / 12) * 0.64)})`;
+    ctx.fillRect(0, 0, 1200, 620);
+    if (playing) bishaDimFrames--;
+  }
+
+  // K.O. authentic BVN radial burst background (`ko_bg.png` with additive glow)
+  if (isFinal && (replay.stats.finish_reason === "ko" || replay.stats.finish_reason === "double_ko")) {
+    const koImg = bvnAssets.vfxImgs.ko_bg;
+    const koMeta = bvnAssets.vfxMeta.ko_bg;
+    if (koImg && koMeta) {
+      const kf = Math.floor((curFrame - (replay.frames.length - 30)) / 3) % koMeta.frames;
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.62;
+      ctx.drawImage(koImg, kf * koMeta.fw, 0, koMeta.fw, koMeta.fh, 0, 0, 1200, 620);
+      ctx.restore();
+    }
+  }
+
+  // Subtle translucent floating platforms blended cleanly onto BVN stages
+  for (const plat of replay.map.platforms) {
+    const py = worldToCanvasY(plat.y);
+    ctx.save();
+    ctx.fillStyle = "rgba(14, 20, 34, 0.34)";
+    ctx.beginPath(); ctx.roundRect(plat.x_min, py, plat.x_max - plat.x_min, 8, 4); ctx.fill();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    ctx.fillRect(plat.x_min + 3, py, plat.x_max - plat.x_min - 6, 1.5);
+    ctx.restore();
+  }
+
+  // 2) Speed Afterimages (Dash / Ghost Step / Bisha lunge trails!)
+  for (let i = afterimages.length - 1; i >= 0; i--) {
+    const ai = afterimages[i];
+    const atlasImg = bvnAssets.fighterImgs[ai.fid];
+    if (atlasImg) {
+      const [sx, sy, sw, sh, ax, ay] = ai.rect;
+      const sc = FIGHTER_SCALE[ai.fid] || 1.9;
+      ctx.save();
+      ctx.globalAlpha = (ai.life / ai.maxLife) * 0.42;
+      ctx.filter = "brightness(1.4) contrast(1.1) hue-rotate(195deg) saturate(1.8)";
+      ctx.imageSmoothingEnabled = false;
+      ctx.translate(ai.x, ai.y);
+      ctx.scale(ai.dir * sc, sc);
+      ctx.drawImage(atlasImg, sx, sy, sw, sh, -ax, -ay, sw, sh);
+      ctx.restore();
+    }
+    if (playing) { ai.life -= 1; if (ai.life <= 0) afterimages.splice(i, 1); }
+  }
+
+  // Optional diagnostic 0.25s AI observation delay ghost (off by default for pure spectator feel)
+  if (document.getElementById("chkDelayGhost").checked && replay.obs_delay_frames > 0 && !isFinal) {
+    drawFighterSprite(delayedFr.fighters[0], replay.p1, true);
+    drawFighterSprite(delayedFr.fighters[1], replay.p2, true);
+  }
+
+  // 3) Authentic BVN Pixel-Art Fighters
+  const closeLabels = Math.abs(fr.fighters[0].x - fr.fighters[1].x) < 110;
+  drawFighterSprite(fr.fighters[0], replay.p1, false, 0, isFinal && replay.stats.winner === 1);
+  drawFighterSprite(fr.fighters[1], replay.p2, false, closeLabels ? 16 : 0, isFinal && replay.stats.winner === 2);
+
+  // 4) Authentic BVN Pixel-Art Projectiles
+  for (const p of fr.projectiles) drawArcadeProjectile(p);
+
+  // 5) Authentic BVN Animated Combat VFX (29 effects with exact bottom/center anchoring + additive glow!)
+  for (let i = vfxPool.length - 1; i >= 0; i--) {
+    const v = vfxPool[i];
+    const img = bvnAssets.vfxImgs[v.key];
+    const meta = bvnAssets.vfxMeta[v.key];
+    if (img && meta) {
+      const fi = Math.min(meta.frames - 1, Math.floor(v.frame));
+      const dw = meta.fw * v.scale, dh = meta.fh * v.scale;
+      const dy = v.anchor === "bottom" ? -dh : (-dh / 2);
+      ctx.save();
+      if (v.blend === "lighter") ctx.globalCompositeOperation = "lighter";
+      ctx.translate(v.x, v.y);
+      ctx.scale(v.dir, 1);
+      ctx.drawImage(img, fi * meta.fw, 0, meta.fw, meta.fh, -dw / 2, dy, dw, dh);
+      ctx.restore();
+    }
+    if (playing) {
+      v.frame += v.rate;
+      if (v.frame >= v.maxFrames) vfxPool.splice(i, 1);
+    }
+  }
+
+  // Crisp additive hit sparks
+  ctx.save();
+  ctx.globalCompositeOperation = "lighter";
+  for (let i = sparks.length - 1; i >= 0; i--) {
+    const sp = sparks[i]; ctx.fillStyle = sp.color; ctx.globalAlpha = Math.max(0, sp.life / 16);
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, 3.2, 0, Math.PI * 2); ctx.fill();
+    if (playing) { sp.x += sp.vx; sp.y += sp.vy; sp.life -= 1; if (sp.life <= 0) sparks.splice(i, 1); }
+  }
+  ctx.restore();
+
+  // World-space combat callouts (suppressed during final K.O. overlay)
+  if (!isFinal) {
+    for (let i = callouts.length - 1; i >= 0; i--) {
+      const co = callouts[i]; ctx.font = "900 15px 'Segoe UI', 'Microsoft YaHei UI', sans-serif"; ctx.textAlign = "center";
+      ctx.globalAlpha = Math.min(1, co.life / 12);
+      ctx.lineWidth = 3.5; ctx.strokeStyle = "rgba(0,0,0,0.85)";
+      ctx.strokeText(co.txt, co.x, co.y);
+      ctx.fillStyle = co.color; ctx.fillText(co.txt, co.x, co.y);
+      if (playing) { co.y -= 0.85; co.life -= 1; if (co.life <= 0) callouts.splice(i, 1); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+  // ==================== END WORLD SPACE -> SCREEN SPACE OVERLAYS ====================
+
+  // Brief impact white flash on Super Bisha / Guard Break / K.O.
+  if (flashFrames > 0) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.42, flashFrames * 0.065)})`;
+    ctx.fillRect(0, 0, 1200, 620);
+    if (playing) flashFrames--;
+  }
+
+  // 6) Super Bisha Anime Cut-In Banner (suppressed on final K.O. screen for clean finish)
+  if (!isFinal) drawCutinBanner();
+
+  // 7) Authentic K.O. / Victory Overlay with Winner's Original BVN Portrait (`*_win.png`)!
+  if (isFinal) {
+    ctx.save();
+    ctx.fillStyle = "rgba(8, 11, 20, 0.78)";
+    ctx.fillRect(0, 224, 1200, 178);
+    ctx.fillStyle = "rgba(245, 158, 11, 0.85)";
+    ctx.fillRect(0, 224, 1200, 3);
+    ctx.fillRect(0, 399, 1200, 3);
+
+    const wMeta = replay.stats.winner === 1 ? replay.p1 : (replay.stats.winner === 2 ? replay.p2 : null);
+    const wImg = wMeta ? bvnAssets.portraits[`${wMeta.fighter_id}_win`] : null;
+    if (wImg) {
+      const ph = 160, pw = Math.round((wImg.width / wImg.height) * ph);
+      ctx.save();
+      ctx.beginPath(); ctx.roundRect(170, 233, pw, ph, 10); ctx.clip();
+      ctx.drawImage(wImg, 170, 233, pw, ph);
+      ctx.restore();
+      ctx.strokeStyle = "#f59e0b"; ctx.lineWidth = 2.5;
+      ctx.beginPath(); ctx.roundRect(170, 233, pw, ph, 10); ctx.stroke();
+    }
+
+    const tx = wImg ? 670 : 600;
+    ctx.textAlign = "center";
+    ctx.font = "900 54px 'Segoe UI', Impact, sans-serif";
+    ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,0.9)";
+    const kTxt = replay.stats.finish_reason === "ko" ? "K.O." : (replay.stats.finish_reason === "double_ko" ? "DOUBLE K.O." : "TIME UP");
+    ctx.strokeText(kTxt, tx, 304);
+    ctx.fillStyle = replay.stats.finish_reason === "ko" ? "#fbbf24" : "#60a5fa";
+    ctx.fillText(kTxt, tx, 304);
+    ctx.font = "700 20px 'Segoe UI', 'Microsoft YaHei UI', sans-serif";
+    ctx.fillStyle = "#f8fafc";
+    const wl = replay.stats.winner === 0 ? "平局 DRAW" : (replay.stats.winner === 1 ? `胜者：P1 ${replay.p1.bot_name} · ${replay.p1.name}` : `胜者：P2 ${replay.p2.bot_name} · ${replay.p2.name}`);
+    ctx.fillText(wl, tx, 348);
+    if (activeStage) {
+      ctx.font = "600 12px 'Segoe UI', sans-serif"; ctx.fillStyle = "#94a3b8";
+      ctx.fillText(`战场：${activeStage.name} · 总耗时 ${(replay.frames.length / replay.fps).toFixed(1)}s`, tx, 378);
+    }
+    ctx.restore();
+  }
+
+  // 8) BVN Arcade HUD
+  drawBvnHUD(fr);
+
+  scrubber.value = curFrame;
+  document.getElementById("frameLabel").textContent = `Frame ${fr.frame} / ${replay.frames.length - 1}`;
+  document.getElementById("timeLabel").textContent = `${(fr.frame / replay.fps).toFixed(2)}s`;
+  const recEv = eventHistory.filter(e => e.frame <= fr.frame).slice(-10).reverse();
+  document.getElementById("eventsLog").innerHTML = recEv.length
+    ? recEv.map(e => `[${String(e.frame).padStart(4,"0")}f] ${e.events.join(", ")}`).join("<br/>")
+    : "暂无特殊战斗事件";
+}
+
+function tick(ts) {
+  if (playing && replay?.frames.length) {
+    if (!lastTs) lastTs = ts;
+    const dt = Math.min(0.06, (ts - lastTs) / 1000); lastTs = ts;
+    if (hitstopFrames > 0) {
+      hitstopFrames--;
+      draw();
+    } else {
+      accum += dt * replay.fps * speed;
+      const step = Math.floor(accum);
+      if (step > 0) {
+        accum -= step;
+        const target = Math.min(replay.frames.length - 1, curFrame + step);
+        for (let f = curFrame + 1; f <= target; f++) {
+          spawnFXForFrame(replay.frames[f], replay.frames[f - 1]);
+        }
+        curFrame = target;
+        if (curFrame >= replay.frames.length - 1) {
+          playing = false;
+          bvnAudio.pauseBgm();
+          document.getElementById("btnPlay").textContent = "重播 (Space)";
+        }
+        draw();
+      }
+    }
+  } else lastTs = ts;
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+document.getElementById("btnPlay").onclick = () => {
+  if (!replay) return;
+  bvnAudio.ensureCtx();
+  if (curFrame >= replay.frames.length - 1) {
+    curFrame = 0; drainHp = [replay.p1.max_hp, replay.p2.max_hp];
+    vfxPool = []; sparks = []; callouts = []; afterimages = []; cutinBanner = null; koPlayed = false; bishaDimFrames = 0; hitstopFrames = 0;
+  }
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "暂停 (Space)" : "播放 (Space)";
+  bvnAudio.syncBgm(playing);
+};
+document.getElementById("btnPrev").onclick = () => { if (!replay) return; playing = false; bvnAudio.pauseBgm(); curFrame = Math.max(0, curFrame - 1); document.getElementById("btnPlay").textContent = "播放 (Space)"; draw(); };
+document.getElementById("btnNext").onclick = () => { if (!replay) return; playing = false; bvnAudio.pauseBgm(); const prev = replay.frames[curFrame]; curFrame = Math.min(replay.frames.length - 1, curFrame + 1); spawnFXForFrame(replay.frames[curFrame], prev); document.getElementById("btnPlay").textContent = "播放 (Space)"; draw(); };
+document.getElementById("btnReset").onclick = () => { if (!replay) return; curFrame = 0; playing = false; bvnAudio.pauseBgm(); sparks = []; callouts = []; vfxPool = []; afterimages = []; cutinBanner = null; koPlayed = false; bishaDimFrames = 0; hitstopFrames = 0; drainHp = [replay.p1.max_hp, replay.p2.max_hp]; document.getElementById("btnPlay").textContent = "播放 (Space)"; draw(); };
+document.getElementById("speedSelect").onchange = (e) => { speed = parseFloat(e.target.value); };
+scrubber.oninput = (e) => {
+  if (!replay) return;
+  curFrame = parseInt(e.target.value, 10);
+  vfxPool = []; sparks = []; callouts = []; afterimages = []; cutinBanner = null; bishaDimFrames = 0; hitstopFrames = 0;
+  koPlayed = curFrame >= replay.frames.length - 26;
+  draw();
+};
+["chkFX", "chkCam", "chkBoxes", "chkDelayGhost", "chkLabels"].forEach(id => { document.getElementById(id).onchange = () => draw(); });
+window.addEventListener("keydown", (e) => {
+  if (!document.getElementById("tab-theater").classList.contains("active") || !replay) return;
+  if (e.code === "Space") { e.preventDefault(); document.getElementById("btnPlay").click(); }
+  if (e.code === "ArrowLeft") { e.preventDefault(); document.getElementById("btnPrev").click(); }
+  if (e.code === "ArrowRight") { e.preventDefault(); document.getElementById("btnNext").click(); }
+});
+
+applyTheme(currentTheme);
+initBvnAssets();
+loadAllData();
+</script>
+</body>
+</html>

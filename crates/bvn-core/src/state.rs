@@ -1,0 +1,514 @@
+use crate::config::{CompiledFighter, MapConfig, RulesConfig};
+use serde::{Deserialize, Serialize};
+
+pub const NUM_ACTIONS: usize = 19;
+pub const OBS_DIM: usize = 84;
+pub const MAX_OBS_PROJECTILES: usize = 4;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum Action {
+    Noop = 0,
+    MoveLeft = 1,
+    MoveRight = 2,
+    Jump = 3,
+    JumpDown = 4,
+    Guard = 5,
+    Dash = 6,
+    Attack = 7,
+    SkillDown = 8,
+    SkillUp = 9,
+    Ranged = 10,
+    SkillSpecialDown = 11,
+    SkillSpecialUp = 12,
+    Throw = 13,
+    Bisha = 14,
+    BishaUp = 15,
+    BishaSuper = 16,
+    GhostStep = 17,
+    Escape = 18,
+}
+
+impl Action {
+    pub fn from_u8(v: u8) -> Self {
+        match v {
+            1 => Action::MoveLeft,
+            2 => Action::MoveRight,
+            3 => Action::Jump,
+            4 => Action::JumpDown,
+            5 => Action::Guard,
+            6 => Action::Dash,
+            7 => Action::Attack,
+            8 => Action::SkillDown,
+            9 => Action::SkillUp,
+            10 => Action::Ranged,
+            11 => Action::SkillSpecialDown,
+            12 => Action::SkillSpecialUp,
+            13 => Action::Throw,
+            14 => Action::Bisha,
+            15 => Action::BishaUp,
+            16 => Action::BishaSuper,
+            17 => Action::GhostStep,
+            18 => Action::Escape,
+            _ => Action::Noop,
+        }
+    }
+
+    pub fn mirror_horizontal(self) -> Self {
+        match self {
+            Action::MoveLeft => Action::MoveRight,
+            Action::MoveRight => Action::MoveLeft,
+            other => other,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum FighterStateKind {
+    Idle = 0,
+    Walk = 1,
+    Jump = 2,
+    Dash = 3,
+    Guard = 4,
+    Attack = 5,
+    Hitstun = 6,
+    Blockstun = 7,
+    GuardBreak = 8,
+    Knockdown = 9,
+    Wakeup = 10,
+    Substitution = 11,
+    ReiatsuBurst = 12,
+    GhostStep = 13,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub struct Aabb {
+    pub x1: f32,
+    pub y1: f32,
+    pub x2: f32,
+    pub y2: f32,
+}
+
+impl Aabb {
+    pub fn from_center(cx: f32, cy: f32, w: f32, h: f32) -> Self {
+        Self {
+            x1: cx - w * 0.5,
+            y1: cy - h * 0.5,
+            x2: cx + w * 0.5,
+            y2: cy + h * 0.5,
+        }
+    }
+
+    pub fn intersects(&self, other: &Aabb) -> bool {
+        self.x1 < other.x2 && self.x2 > other.x1 && self.y1 < other.y2 && self.y2 > other.y1
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FighterRuntime {
+    pub roster_index: usize,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub facing: f32, // +1.0 right, -1.0 left
+    pub hp: f32,
+    pub max_hp: f32,
+    pub stamina: f32,
+    pub stamina_overload: bool,
+    pub qi: f32,
+    pub escape_cd: u32,
+    pub jumps_left: u8,
+    pub on_ground: bool,
+    pub drop_through_timer: u32,
+    pub state: FighterStateKind,
+    pub state_frame: u32,
+    pub stun_remaining: u32,
+    pub invuln_frames: u32,
+    pub current_move_idx: Option<usize>,
+    pub move_has_hit: bool,
+    pub move_was_blocked: bool,
+    pub last_hit_frame: u32,
+    pub hit_no_escape: bool,
+    pub combo_hits_taken: u32,
+    pub combo_stun_meter: f32,
+    pub dash_dir: f32,
+    pub last_action: u8,
+    // Match telemetry stats
+    pub total_damage_dealt: f32,
+    pub hits_landed: u32,
+    pub max_combo_dealt: u32,
+    pub current_combo_dealt: u32,
+    pub blocks_performed: u32,
+    pub ghost_steps_used: u32,
+    pub escapes_used: u32,
+    pub counters_triggered: u32,
+    pub guard_breaks_inflicted: u32,
+}
+
+impl FighterRuntime {
+    pub fn new(fighter: &CompiledFighter, rules: &RulesConfig, spawn_x: f32, facing: f32) -> Self {
+        Self {
+            roster_index: fighter.roster_index,
+            x: spawn_x,
+            y: 0.0,
+            vx: 0.0,
+            vy: 0.0,
+            facing,
+            hp: fighter.config.max_hp,
+            max_hp: fighter.config.max_hp,
+            stamina: rules.max_stamina,
+            stamina_overload: false,
+            qi: rules.initial_qi,
+            escape_cd: 0,
+            jumps_left: 2,
+            on_ground: true,
+            drop_through_timer: 0,
+            state: FighterStateKind::Idle,
+            state_frame: 0,
+            stun_remaining: 0,
+            invuln_frames: 0,
+            current_move_idx: None,
+            move_has_hit: false,
+            move_was_blocked: false,
+            last_hit_frame: 0,
+            hit_no_escape: false,
+            combo_hits_taken: 0,
+            combo_stun_meter: 0.0,
+            dash_dir: facing,
+            last_action: 0,
+            total_damage_dealt: 0.0,
+            hits_landed: 0,
+            max_combo_dealt: 0,
+            current_combo_dealt: 0,
+            blocks_performed: 0,
+            ghost_steps_used: 0,
+            escapes_used: 0,
+            counters_triggered: 0,
+            guard_breaks_inflicted: 0,
+        }
+    }
+
+    pub fn hurtbox(&self, fighter: &CompiledFighter) -> Aabb {
+        let half_w = fighter.config.body_width * 0.5;
+        Aabb {
+            x1: self.x - half_w,
+            y1: self.y,
+            x2: self.x + half_w,
+            y2: self.y + fighter.config.body_height,
+        }
+    }
+
+    pub fn active_hitbox(&self, fighter: &CompiledFighter) -> Option<Aabb> {
+        if self.state != FighterStateKind::Attack {
+            return None;
+        }
+        let m_idx = self.current_move_idx?;
+        let m = &fighter.moves[m_idx].spec;
+        let hb = m.hitbox.as_ref()?;
+        if m.active == 0 {
+            return None;
+        }
+        if self.state_frame >= m.startup && self.state_frame < m.startup + m.active {
+            let cx = self.x + hb.ox * self.facing;
+            let cy = self.y + hb.oy;
+            Some(Aabb::from_center(cx, cy, hb.w, hb.h))
+        } else {
+            None
+        }
+    }
+
+    pub fn in_counter_window(&self, fighter: &CompiledFighter) -> bool {
+        if self.state != FighterStateKind::Attack {
+            return false;
+        }
+        if let Some(m_idx) = self.current_move_idx {
+            let [s, e] = fighter.moves[m_idx].spec.counter_frames;
+            if e > 0 && self.state_frame >= s && self.state_frame <= e {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn in_super_armor(&self, fighter: &CompiledFighter) -> bool {
+        if self.state != FighterStateKind::Attack {
+            return false;
+        }
+        if let Some(m_idx) = self.current_move_idx {
+            let [s, e] = fighter.moves[m_idx].spec.super_armor_frames;
+            if e > 0 && self.state_frame >= s && self.state_frame <= e {
+                return true;
+            }
+        }
+        false
+    }
+
+    pub fn can_ghost_step(&self, rules: &RulesConfig) -> bool {
+        rules.allow_ghost_step
+            && self.state == FighterStateKind::Attack
+            && (self.move_has_hit || self.move_was_blocked)
+            && self.qi >= rules.ghost_step_min_qi
+            && self.stamina >= rules.ghost_step_stamina_cost
+    }
+
+    pub fn can_escape(&self, rules: &RulesConfig) -> bool {
+        rules.allow_special_escape
+            && self.state == FighterStateKind::Hitstun
+            && !self.hit_no_escape
+            && self.escape_cd == 0
+            && self.stamina >= rules.escape_stamina_cost
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectileRuntime {
+    pub id: u32,
+    pub owner: usize, // 0 or 1
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub w: f32,
+    pub h: f32,
+    pub ttl: u32,
+    pub damage: f32,
+    pub hitstun: u32,
+    pub blockstun: u32,
+    pub guard_damage: f32,
+    pub knockback_x: f32,
+    pub knockback_y: f32,
+    pub qi_gain_hit: f32,
+    pub qi_gain_block: f32,
+    pub breaks_guard: bool,
+    pub is_knockdown: bool,
+    pub no_escape: bool,
+    pub is_super: bool,
+    pub piercing: bool,
+    pub has_hit_target: bool,
+    pub color: String,
+    pub alive: bool,
+}
+
+impl ProjectileRuntime {
+    pub fn aabb(&self) -> Aabb {
+        Aabb::from_center(self.x, self.y, self.w, self.h)
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FighterSnapshot {
+    pub roster_index: usize,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub facing: f32,
+    pub hp: f32,
+    pub max_hp: f32,
+    pub stamina: f32,
+    pub stamina_overload: bool,
+    pub qi: f32,
+    pub escape_cd: u32,
+    pub jumps_left: u8,
+    pub on_ground: bool,
+    pub state: u8,
+    pub state_frame: u32,
+    pub stun_remaining: u32,
+    pub invuln_frames: u32,
+    pub in_counter_window: bool,
+    pub current_move_id: i32,
+    pub current_move_name: String,
+    pub move_remaining_frames: u32,
+    pub move_has_hit_or_blocked: bool,
+    pub can_ghost_step: bool,
+    pub can_escape: bool,
+    pub combo_hits_taken: u32,
+    pub combo_stun_meter: f32,
+    pub last_action: u8,
+    pub hurtbox: Aabb,
+    pub hitbox: Option<Aabb>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ProjectileSnapshot {
+    pub id: u32,
+    pub owner: usize,
+    pub x: f32,
+    pub y: f32,
+    pub vx: f32,
+    pub vy: f32,
+    pub w: f32,
+    pub h: f32,
+    pub is_super: bool,
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct FrameSnapshot {
+    pub frame: u32,
+    pub fighters: [FighterSnapshot; 2],
+    pub projectiles: Vec<ProjectileSnapshot>,
+    pub events: Vec<String>,
+}
+
+impl FighterSnapshot {
+    pub fn from_runtime(
+        rt: &FighterRuntime,
+        cfg: &CompiledFighter,
+        rules: &RulesConfig,
+    ) -> Self {
+        let (move_id, move_name, move_rem) = if rt.state == FighterStateKind::Attack {
+            if let Some(m_idx) = rt.current_move_idx {
+                let cm = &cfg.moves[m_idx];
+                let rem = cm.spec.total_frames.saturating_sub(rt.state_frame);
+                (cm.id_num, cm.spec.id.clone(), rem)
+            } else {
+                (-1, String::new(), 0)
+            }
+        } else {
+            (-1, String::new(), 0)
+        };
+
+        Self {
+            roster_index: rt.roster_index,
+            x: rt.x,
+            y: rt.y,
+            vx: rt.vx,
+            vy: rt.vy,
+            facing: rt.facing,
+            hp: rt.hp,
+            max_hp: rt.max_hp,
+            stamina: rt.stamina,
+            stamina_overload: rt.stamina_overload,
+            qi: rt.qi,
+            escape_cd: rt.escape_cd,
+            jumps_left: rt.jumps_left,
+            on_ground: rt.on_ground,
+            state: rt.state as u8,
+            state_frame: rt.state_frame,
+            stun_remaining: rt.stun_remaining,
+            invuln_frames: rt.invuln_frames,
+            in_counter_window: rt.in_counter_window(cfg),
+            current_move_id: move_id,
+            current_move_name: move_name,
+            move_remaining_frames: move_rem,
+            move_has_hit_or_blocked: rt.move_has_hit || rt.move_was_blocked,
+            can_ghost_step: rt.can_ghost_step(rules),
+            can_escape: rt.can_escape(rules),
+            combo_hits_taken: rt.combo_hits_taken,
+            combo_stun_meter: rt.combo_stun_meter,
+            last_action: rt.last_action,
+            hurtbox: rt.hurtbox(cfg),
+            hitbox: rt.active_hitbox(cfg),
+        }
+    }
+}
+
+pub fn build_observation(
+    current: &FrameSnapshot,
+    delayed: &FrameSnapshot,
+    player_idx: usize,
+    mirror_p2: bool,
+    rules: &RulesConfig,
+    map: &MapConfig,
+) -> [f32; OBS_DIM] {
+    let mut obs = [0.0f32; OBS_DIM];
+    let opp_idx = 1 - player_idx;
+    let do_mirror = mirror_p2 && player_idx == 1;
+
+    let map_x = |x: f32| if do_mirror { map.width - x } else { x };
+    let map_vx = |vx: f32| if do_mirror { -vx } else { vx };
+    let map_face = |f: f32| if do_mirror { -f } else { f };
+
+    let me = &current.fighters[player_idx];
+    let opp = &delayed.fighters[opp_idx];
+
+    let me_x = map_x(me.x);
+    let opp_x = map_x(opp.x);
+
+    // 0..4 Global
+    let time_rem = rules.round_time_frames.saturating_sub(current.frame) as f32;
+    obs[0] = time_rem / (rules.round_time_frames as f32).max(1.0);
+    obs[1] = (rules.obs_delay_frames as f32) / 60.0;
+    obs[2] = (opp_x - me_x) / map.width;
+    obs[3] = (opp.y - me.y) / 300.0;
+
+    // Helper to pack 28 fighter floats
+    let pack_fighter = |out: &mut [f32], f: &FighterSnapshot| {
+        out[0] = map_x(f.x) / map.width;
+        out[1] = f.y / 300.0;
+        out[2] = map_vx(f.vx) / 25.0;
+        out[3] = f.vy / 25.0;
+        out[4] = map_face(f.facing);
+        out[5] = f.hp / f.max_hp.max(1.0);
+        out[6] = f.stamina / rules.max_stamina.max(1.0);
+        out[7] = if f.stamina_overload { 1.0 } else { 0.0 };
+        out[8] = f.qi / rules.max_qi.max(1.0);
+        out[9] = if f.can_ghost_step { 1.0 } else { 0.0 };
+        out[10] = if f.can_escape { 1.0 } else { 0.0 };
+        out[11] = (f.escape_cd as f32) / (rules.escape_cooldown_frames as f32).max(1.0);
+        out[12] = if f.on_ground { 1.0 } else { 0.0 };
+        out[13] = (f.jumps_left as f32) / 2.0;
+        out[14] = (f.state as f32) / 14.0;
+        out[15] = (f.state_frame as f32).min(60.0) / 60.0;
+        out[16] = (f.stun_remaining as f32).min(40.0) / 40.0;
+        out[17] = (f.invuln_frames as f32).min(20.0) / 20.0;
+        out[18] = if f.in_counter_window { 1.0 } else { 0.0 };
+        out[19] = (f.current_move_id as f32) / 18.0;
+        out[20] = (f.move_remaining_frames as f32).min(50.0) / 50.0;
+        out[21] = if f.move_has_hit_or_blocked { 1.0 } else { 0.0 };
+        out[22] = (f.combo_hits_taken as f32) / (rules.combo_max_hits as f32).max(1.0);
+        out[23] = (f.combo_stun_meter / rules.combo_max_stun_meter.max(1.0)).min(1.0);
+        if f.roster_index < 4 {
+            out[24 + f.roster_index] = 1.0;
+        }
+    };
+
+    pack_fighter(&mut obs[4..32], me);
+    pack_fighter(&mut obs[32..60], opp);
+
+    // Collect projectiles: own from current frame, opponent's from delayed frame!
+    let mut visible_projs: Vec<(u8, f32, &ProjectileSnapshot)> = Vec::new();
+    for p in &delayed.projectiles {
+        if p.owner == opp_idx {
+            let px = map_x(p.x);
+            let dist = ((px - me_x).powi(2) + (p.y - me.y).powi(2)).sqrt();
+            visible_projs.push((0, dist, p)); // Priority 0 = enemy threats first
+        }
+    }
+    for p in &current.projectiles {
+        if p.owner == player_idx {
+            let px = map_x(p.x);
+            let dist = ((px - me_x).powi(2) + (p.y - me.y).powi(2)).sqrt();
+            visible_projs.push((1, dist, p));
+        }
+    }
+    visible_projs.sort_by(|a, b| {
+        a.0.cmp(&b.0)
+            .then_with(|| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
+    });
+
+    for (slot, (_, _, p)) in visible_projs.iter().take(MAX_OBS_PROJECTILES).enumerate() {
+        let base = 60 + slot * 6;
+        let px = map_x(p.x);
+        obs[base] = 1.0;
+        obs[base + 1] = if p.owner == opp_idx { 1.0 } else { -1.0 };
+        obs[base + 2] = (px - me_x) / map.width;
+        obs[base + 3] = (p.y - me.y) / 300.0;
+        obs[base + 4] = map_vx(p.vx) / 25.0;
+        obs[base + 5] = p.vy / 25.0;
+    }
+
+    // Guarantee finite, bounded values matching Gymnasium Box(-2.0, 2.0)
+    for v in &mut obs {
+        if !v.is_finite() {
+            *v = 0.0;
+        } else {
+            *v = v.clamp(-2.0, 2.0);
+        }
+    }
+
+    obs
+}

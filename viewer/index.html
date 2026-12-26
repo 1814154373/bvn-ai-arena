@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>BVN AI Arena — 观战与回放中心</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --panel: #111827;
+    --border: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #38bdf8;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --ok: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: radial-gradient(circle at top, #131c31 0%, var(--bg) 65%);
+    color: var(--text);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 16px;
+    gap: 12px;
+  }
+  header {
+    width: 100%;
+    max-width: 1240px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(17, 24, 39, 0.9);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 16px;
+  }
+  header h1 {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .badge {
+    font-size: 11px;
+    background: rgba(56, 189, 248, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+    padding: 2px 8px;
+    border-radius: 999px;
+  }
+  .toolbar {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  button, label.file-btn, select {
+    background: #1f2937;
+    color: var(--text);
+    border: 1px solid #374151;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover, label.file-btn:hover { background: #374151; border-color: var(--accent); }
+  button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+  button.primary:hover { background: #0369a1; }
+  input[type="file"] { display: none; }
+
+  .stage-wrap {
+    width: 100%;
+    max-width: 1240px;
+    position: relative;
+    background: #060911;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  }
+  canvas {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .drop-overlay {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background: rgba(9, 13, 22, 0.88);
+    gap: 10px;
+    text-align: center;
+    padding: 24px;
+  }
+  .drop-overlay.hidden { display: none; }
+  .drop-overlay p { color: var(--muted); font-size: 14px; max-width: 540px; line-height: 1.6; }
+
+  .controls {
+    width: 100%;
+    max-width: 1240px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .timeline-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  input[type="range"] { flex: 1; accent-color: var(--accent); cursor: pointer; }
+  .ctrl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .toggles { display: flex; gap: 14px; font-size: 13px; color: var(--muted); align-items: center; }
+  .toggles label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+
+  .stats-grid {
+    width: 100%;
+    max-width: 1240px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 12px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 13px;
+  }
+  .card h3 { font-size: 13px; color: var(--accent); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .kv { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.04); }
+  .kv span:first-child { color: var(--muted); }
+  .events-log { max-height: 125px; overflow-y: auto; font-family: Consolas, monospace; font-size: 12px; color: #cbd5e1; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>
+      BVN AI Arena 观战中心
+      <span class="badge" id="ruleBadge">sports_v1 · 60 FPS · 0.25s 延迟</span>
+    </h1>
+    <div class="toolbar">
+      <label class="file-btn primary" for="fileInput">加载 .replay.json 录像</label>
+      <input id="fileInput" type="file" accept=".json" />
+      <span id="metaTitle" style="font-size:13px;color:var(--muted)">未加载录像</span>
+    </div>
+  </header>
+
+  <div class="stage-wrap" id="dropZone">
+    <canvas id="arenaCanvas" width="1200" height="620"></canvas>
+    <div class="drop-overlay" id="dropOverlay">
+      <h2 style="font-size:20px;">拖拽 <code>.replay.json</code> 到此处，或点击右上角加载</h2>
+      <p>
+        使用命令行生成对战录像：<br/>
+        <code>uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto --replay results/demo.replay.json</code><br/>
+        支持空格暂停/播放、方向键逐帧步进、Hitbox/Hurtbox 与 0.25s 延迟残影可视化。
+      </p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="timeline-row">
+      <span id="frameLabel" style="font-family:Consolas,monospace;font-size:13px;min-width:115px;">Frame 0 / 0</span>
+      <input id="scrubber" type="range" min="0" max="0" value="0" />
+      <span id="timeLabel" style="font-family:Consolas,monospace;font-size:13px;min-width:58px;text-align:right;">0.00s</span>
+    </div>
+    <div class="ctrl-row">
+      <div class="toolbar">
+        <button id="btnPlay" class="primary">播放 (Space)</button>
+        <button id="btnPrev">← 上一帧</button>
+        <button id="btnNext">下一帧 →</button>
+        <button id="btnReset">重置</button>
+        <select id="speedSelect">
+          <option value="0.25">0.25x 慢放</option>
+          <option value="0.5">0.5x</option>
+          <option value="1" selected>1.0x 原速 (60FPS)</option>
+          <option value="2">2.0x</option>
+        </select>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="chkBoxes" checked /> Hitbox / Hurtbox</label>
+        <label><input type="checkbox" id="chkDelayGhost" checked /> 0.25s 延迟残影 (15f前)</label>
+        <label><input type="checkbox" id="chkLabels" checked /> 状态与招式标签</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats-grid">
+    <div class="card">
+      <h3 id="p1CardTitle">P1 数据</h3>
+      <div id="p1Stats"></div>
+    </div>
+    <div class="card">
+      <h3>关键战斗事件流</h3>
+      <div class="events-log" id="eventsLog">等待加载录像...</div>
+    </div>
+    <div class="card">
+      <h3 id="p2CardTitle">P2 数据</h3>
+      <div id="p2Stats"></div>
+    </div>
+  </div>
+
+<script>
+const STATE_NAMES = [
+  "IDLE","WALK","JUMP","DASH","GUARD","ATTACK","HITSTUN",
+  "BLOCKSTUN","GUARD_BREAK","KNOCKDOWN","WAKEUP","SUBSTITUTION","REIATSU_BURST","GHOST_STEP"
+];
+const ACTION_NAMES = [
+  "NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ",
+  "U","SU","WU","THROW","I","WI","SI","GHOST","ESCAPE"
+];
+
+let replay = null;
+let curFrame = 0;
+let playing = false;
+let speed = 1.0;
+let lastTs = 0;
+let accum = 0;
+let eventHistory = [];
+
+const canvas = document.getElementById("arenaCanvas");
+const ctx = canvas.getContext("2d");
+const scrubber = document.getElementById("scrubber");
+const frameLabel = document.getElementById("frameLabel");
+const timeLabel = document.getElementById("timeLabel");
+const dropOverlay = document.getElementById("dropOverlay");
+
+function loadReplayObj(data) {
+  replay = data;
+  curFrame = 0;
+  playing = true;
+  accum = 0;
+  eventHistory = [];
+  for (const fr of replay.frames) {
+    if (fr.events && fr.events.length) {
+      eventHistory.push({ frame: fr.frame, events: fr.events });
+    }
+  }
+  scrubber.max = Math.max(0, replay.frames.length - 1);
+  scrubber.value = 0;
+  dropOverlay.classList.add("hidden");
+  document.getElementById("btnPlay").textContent = "暂停 (Space)";
+  document.getElementById("ruleBadge").textContent =
+    `${replay.ruleset_id} · ${replay.fps} FPS · ${(replay.obs_delay_frames / replay.fps * 1000).toFixed(0)}ms (${replay.obs_delay_frames}f) 延迟`;
+  document.getElementById("metaTitle").textContent =
+    `P1 ${replay.p1.bot_name} [${replay.p1.name}] vs P2 ${replay.p2.bot_name} [${replay.p2.name}] · Seed ${replay.seed}`;
+  renderStaticStats();
+  draw();
+}
+
+function renderStaticStats() {
+  const s = replay.stats;
+  const winTxt = s.winner === 0 ? "平局" : (s.winner === 1 ? `P1 胜 (${s.finish_reason})` : `P2 胜 (${s.finish_reason})`);
+  document.getElementById("p1CardTitle").textContent = `P1 · ${replay.p1.bot_name} (${replay.p1.name})`;
+  document.getElementById("p2CardTitle").textContent = `P2 · ${replay.p2.bot_name} (${replay.p2.name})`;
+  document.getElementById("p1Stats").innerHTML = [
+    ["总输出伤害", s.p1_damage_dealt.toFixed(0)],
+    ["命中 / 最高连段", `${s.p1_hits_landed} / ${s.p1_max_combo} Hits`],
+    ["防御 / 破防对手", `${s.p1_blocks} / ${s.p1_guard_breaks}`],
+    ["幽步 / 灵替 / 防反", `${s.p1_ghost_steps} / ${s.p1_escapes} / ${s.p1_counters}`],
+    ["对局结果", winTxt]
+  ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+
+  document.getElementById("p2Stats").innerHTML = [
+    ["总输出伤害", s.p2_damage_dealt.toFixed(0)],
+    ["命中 / 最高连段", `${s.p2_hits_landed} / ${s.p2_max_combo} Hits`],
+    ["防御 / 破防对手", `${s.p2_blocks} / ${s.p2_guard_breaks}`],
+    ["幽步 / 灵替 / 防反", `${s.p2_ghost_steps} / ${s.p2_escapes} / ${s.p2_counters}`],
+    ["总时长", `${s.total_frames} 帧 (${(s.total_frames / replay.fps).toFixed(1)}s)`]
+  ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
+}
+
+function worldToCanvasY(wy) {
+  return 545 - wy * 0.92;
+}
+
+function drawFighter(f, meta, isDelayedGhost = false) {
+  const x = f.x;
+  const y = worldToCanvasY(f.y);
+  const h = (f.hurtbox.y2 - f.hurtbox.y1) * 0.92;
+  const w = f.hurtbox.x2 - f.hurtbox.x1;
+
+  ctx.save();
+  if (isDelayedGhost) {
+    ctx.globalAlpha = 0.25;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = meta.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x - w / 2, y - h, w, h);
+    ctx.fillStyle = meta.color;
+    ctx.font = "10px Consolas";
+    ctx.fillText(`-${replay.obs_delay_frames}f`, x - 12, y - h - 4);
+    ctx.restore();
+    return;
+  }
+
+  // Invulnerability / Counter / Stun visual rings
+  if (f.invuln_frames > 0) {
+    ctx.globalAlpha = 0.65;
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y - h * 0.5, w * 0.8, h * 0.58, 0, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (f.in_counter_window) {
+    ctx.strokeStyle = "#818cf8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(x, y - h * 0.5, 58, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (f.state === 12) { // Reiatsu Burst shockwave
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(x, y - h * 0.5, 145, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  // Body silhouette
+  const bodyColor = f.state === 6 ? "#ef4444" : (f.state === 8 ? "#f59e0b" : meta.color);
+  ctx.fillStyle = bodyColor;
+  ctx.beginPath();
+  ctx.roundRect(x - w * 0.36, y - h * 0.72, w * 0.72, h * 0.54, 8);
+  ctx.fill();
+
+  // Head
+  ctx.beginPath();
+  ctx.arc(x, y - h * 0.85, 13, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Facing eye/visor
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(x + f.facing * 4 - 2, y - h * 0.88, 6, 4);
+
+  // Legs
+  ctx.strokeStyle = meta.accent_color || "#1e293b";
+  ctx.lineWidth = 6;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y - h * 0.18);
+  ctx.lineTo(x - 11, y - 2);
+  ctx.moveTo(x + 7, y - h * 0.18);
+  ctx.lineTo(x + 11, y - 2);
+  ctx.stroke();
+
+  // Guard arc
+  if (f.state === 4 || f.state === 7) {
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    const ang = f.facing > 0 ? 0 : Math.PI;
+    ctx.arc(x, y - h * 0.5, 42, ang - 1.0, ang + 1.0);
+    ctx.stroke();
+  }
+
+  // Hurtbox & Active Hitbox debug overlay
+  if (document.getElementById("chkBoxes").checked) {
+    ctx.strokeStyle = "rgba(34, 197, 94, 0.75)";
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(
+      f.hurtbox.x1,
+      worldToCanvasY(f.hurtbox.y2),
+      f.hurtbox.x2 - f.hurtbox.x1,
+      (f.hurtbox.y2 - f.hurtbox.y1) * 0.92
+    );
+    if (f.hitbox) {
+      ctx.fillStyle = "rgba(239, 68, 68, 0.28)";
+      ctx.strokeStyle = "rgba(239, 68, 68, 0.95)";
+      ctx.lineWidth = 2;
+      const hx = f.hitbox.x1;
+      const hy = worldToCanvasY(f.hitbox.y2);
+      const hw = f.hitbox.x2 - f.hitbox.x1;
+      const hh = (f.hitbox.y2 - f.hitbox.y1) * 0.92;
+      ctx.fillRect(hx, hy, hw, hh);
+      ctx.strokeRect(hx, hy, hw, hh);
+    }
+  }
+
+  // Labels above head
+  if (document.getElementById("chkLabels").checked) {
+    ctx.font = "11px Consolas, monospace";
+    ctx.textAlign = "center";
+    const stName = STATE_NAMES[f.state] || f.state;
+    const tag = f.current_move_name ? `${f.current_move_name} (${f.state_frame}f)` : stName;
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillText(tag, x, y - h - 10);
+    if (f.stun_remaining > 0) {
+      ctx.fillStyle = "#fbbf24";
+      ctx.fillText(`STUN ${f.stun_remaining}f`, x, y - h - 24);
+    }
+    if (f.combo_hits_taken >= 2) {
+      ctx.fillStyle = "#f43f5e";
+      ctx.font = "bold 14px Segoe UI";
+      ctx.fillText(`${f.combo_hits_taken} HITS!`, x, y - h - 40);
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawHUD(fr) {
+  const f1 = fr.fighters[0];
+  const f2 = fr.fighters[1];
+  const m1 = replay.p1;
+  const m2 = replay.p2;
+
+  // Top HUD bar backdrop
+  ctx.fillStyle = "rgba(9, 13, 22, 0.85)";
+  ctx.fillRect(0, 0, 1200, 108);
+
+  // Timer center
+  const maxFrames = replay.round_time_frames || 3600;
+  const remFrames = Math.max(0, maxFrames - fr.frame);
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = "bold 28px Consolas, monospace";
+  ctx.textAlign = "center";
+  ctx.fillText((remFrames / replay.fps).toFixed(1), 600, 44);
+  ctx.fillStyle = "#94a3b8";
+  ctx.font = "11px Consolas";
+  ctx.fillText(`DELAY ${replay.obs_delay_frames}f (0.25s)`, 600, 62);
+
+  // Helper to draw side bars
+  const drawSide = (f, meta, isLeft) => {
+    const barW = 470;
+    const x0 = isLeft ? 40 : 1200 - 40 - barW;
+
+    // Names & faction
+    ctx.textAlign = isLeft ? "left" : "right";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "bold 14px Segoe UI";
+    const factionLabel = meta.faction === "bleach" ? "灵爆" : "替身";
+    const title = `${meta.bot_name} · ${meta.name} [${factionLabel}]`;
+    ctx.fillText(title, isLeft ? x0 : x0 + barW, 22);
+
+    // HP Bar
+    const hpRatio = Math.max(0, Math.min(1, f.hp / meta.max_hp));
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(x0, 29, barW, 20);
+    ctx.fillStyle = hpRatio > 0.3 ? "#22c55e" : "#ef4444";
+    if (isLeft) ctx.fillRect(x0, 29, barW * hpRatio, 20);
+    else ctx.fillRect(x0 + barW * (1 - hpRatio), 29, barW * hpRatio, 20);
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 12px Consolas";
+    ctx.fillText(`${Math.ceil(f.hp)} / ${meta.max_hp}`, isLeft ? x0 + 6 : x0 + barW - 6, 43);
+
+    // Stamina Bar + <30 Overload marker
+    const stRatio = Math.max(0, Math.min(1, f.stamina / 100));
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(x0, 55, barW, 11);
+    const pulse = f.stamina_overload && (Math.floor(fr.frame / 6) % 2 === 0);
+    ctx.fillStyle = f.stamina_overload ? (pulse ? "#ef4444" : "#f97316") : "#eab308";
+    if (isLeft) ctx.fillRect(x0, 55, barW * stRatio, 11);
+    else ctx.fillRect(x0 + barW * (1 - stRatio), 55, barW * stRatio, 11);
+    // 30% overload threshold tick
+    const ovTickX = isLeft ? x0 + barW * 0.3 : x0 + barW * 0.7;
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(ovTickX, 54, 1.5, 13);
+
+    // Qi Bar (3 bars = 300) + 60% Ghost-Step tick on first bar!
+    const qiRatio = Math.max(0, Math.min(1, f.qi / 300));
+    ctx.fillStyle = "#1e293b";
+    ctx.fillRect(x0, 72, barW, 12);
+    ctx.fillStyle = f.qi >= 300 ? "#a855f7" : (f.qi >= 100 ? "#38bdf8" : "#0284c7");
+    if (isLeft) ctx.fillRect(x0, 72, barW * qiRatio, 12);
+    else ctx.fillRect(x0 + barW * (1 - qiRatio), 72, barW * qiRatio, 12);
+
+    // Bar separators at 100 & 200 + 60 Qi Ghost Step marker!
+    ctx.fillStyle = "#090d16";
+    ctx.fillRect(x0 + barW / 3, 72, 2, 12);
+    ctx.fillRect(x0 + (barW * 2) / 3, 72, 2, 12);
+    const ghostTickX = isLeft ? x0 + barW * (60 / 300) : x0 + barW * (1 - 60 / 300);
+    ctx.fillStyle = "#fde047";
+    ctx.fillRect(ghostTickX, 70, 2, 16);
+
+    // Action & cooldown line
+    ctx.fillStyle = "#94a3b8";
+    ctx.font = "11px Consolas";
+    const actName = ACTION_NAMES[f.last_action] || f.last_action;
+    const escTxt = f.escape_cd > 0 ? `灵替CD:${(f.escape_cd / 60).toFixed(1)}s` : "灵替就绪";
+    const ovTxt = f.stamina_overload ? " [耐力过载]" : "";
+    ctx.fillText(`输入:${actName} | 气:${Math.floor(f.qi)} | ${escTxt}${ovTxt}`, isLeft ? x0 : x0 + barW, 99);
+  };
+
+  drawSide(f1, m1, true);
+  drawSide(f2, m2, false);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, 1200, 620);
+
+  // Arena sky gradient
+  const grad = ctx.createLinearGradient(0, 108, 0, 620);
+  grad.addColorStop(0, "#0f172a");
+  grad.addColorStop(1, "#1e293b");
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1200, 620);
+
+  if (!replay || !replay.frames.length) return;
+  const fr = replay.frames[curFrame];
+  const delayIdx = Math.max(0, curFrame - replay.obs_delay_frames);
+  const delayedFr = replay.frames[delayIdx];
+
+  // Subtle grid
+  ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
+  ctx.lineWidth = 1;
+  for (let gx = 0; gx <= 1200; gx += 100) {
+    ctx.beginPath(); ctx.moveTo(gx, 108); ctx.lineTo(gx, 545); ctx.stroke();
+  }
+
+  // Floor
+  ctx.fillStyle = "#334155";
+  ctx.fillRect(0, 545, 1200, 75);
+  ctx.fillStyle = "#475569";
+  ctx.fillRect(0, 545, 1200, 4);
+
+  // Platforms
+  for (const plat of replay.map.platforms) {
+    const py = worldToCanvasY(plat.y);
+    ctx.fillStyle = "#475569";
+    ctx.fillRect(plat.x_min, py, plat.x_max - plat.x_min, 10);
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(plat.x_min, py, plat.x_max - plat.x_min, 2);
+  }
+
+  // Optional 0.25s Delayed Ghosts
+  if (document.getElementById("chkDelayGhost").checked && replay.obs_delay_frames > 0) {
+    drawFighter(delayedFr.fighters[0], replay.p1, true);
+    drawFighter(delayedFr.fighters[1], replay.p2, true);
+  }
+
+  // Fighters
+  drawFighter(fr.fighters[0], replay.p1, false);
+  drawFighter(fr.fighters[1], replay.p2, false);
+
+  // Projectiles
+  for (const p of fr.projectiles) {
+    const py = worldToCanvasY(p.y);
+    ctx.save();
+    ctx.fillStyle = p.color || "#38bdf8";
+    ctx.shadowColor = p.color || "#38bdf8";
+    ctx.shadowBlur = p.is_super ? 18 : 8;
+    ctx.beginPath();
+    ctx.roundRect(p.x - p.w / 2, py - (p.h * 0.92) / 2, p.w, p.h * 0.92, 8);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // HUD
+  drawHUD(fr);
+
+  // Update scrubber & events list
+  scrubber.value = curFrame;
+  frameLabel.textContent = `Frame ${fr.frame} / ${replay.frames.length - 1}`;
+  timeLabel.textContent = `${(fr.frame / replay.fps).toFixed(2)}s`;
+
+  const recentEvents = eventHistory.filter(e => e.frame <= fr.frame).slice(-8).reverse();
+  document.getElementById("eventsLog").innerHTML = recentEvents.length
+    ? recentEvents.map(e => `[${String(e.frame).padStart(4,"0")}f] ${e.events.join(", ")}`).join("<br/>")
+    : "暂无特殊战斗事件";
+}
+
+function tick(ts) {
+  if (playing && replay && replay.frames.length > 0) {
+    if (!lastTs) lastTs = ts;
+    const dt = (ts - lastTs) / 1000;
+    lastTs = ts;
+    accum += dt * replay.fps * speed;
+    const step = Math.floor(accum);
+    if (step > 0) {
+      accum -= step;
+      curFrame = Math.min(replay.frames.length - 1, curFrame + step);
+      if (curFrame >= replay.frames.length - 1) {
+        playing = false;
+        document.getElementById("btnPlay").textContent = "重播 (Space)";
+      }
+      draw();
+    }
+  } else {
+    lastTs = ts;
+  }
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+// Controls
+document.getElementById("btnPlay").onclick = () => {
+  if (!replay) return;
+  if (curFrame >= replay.frames.length - 1) curFrame = 0;
+  playing = !playing;
+  document.getElementById("btnPlay").textContent = playing ? "暂停 (Space)" : "播放 (Space)";
+};
+document.getElementById("btnPrev").onclick = () => {
+  if (!replay) return;
+  playing = false;
+  curFrame = Math.max(0, curFrame - 1);
+  document.getElementById("btnPlay").textContent = "播放 (Space)";
+  draw();
+};
+document.getElementById("btnNext").onclick = () => {
+  if (!replay) return;
+  playing = false;
+  curFrame = Math.min(replay.frames.length - 1, curFrame + 1);
+  document.getElementById("btnPlay").textContent = "播放 (Space)";
+  draw();
+};
+document.getElementById("btnReset").onclick = () => {
+  if (!replay) return;
+  curFrame = 0;
+  playing = false;
+  document.getElementById("btnPlay").textContent = "播放 (Space)";
+  draw();
+};
+document.getElementById("speedSelect").onchange = (e) => { speed = parseFloat(e.target.value); };
+scrubber.oninput = (e) => {
+  if (!replay) return;
+  curFrame = parseInt(e.target.value, 10);
+  draw();
+};
+["chkBoxes", "chkDelayGhost", "chkLabels"].forEach(id => {
+  document.getElementById(id).onchange = () => draw();
+});
+window.addEventListener("keydown", (e) => {
+  if (!replay) return;
+  if (e.code === "Space") { e.preventDefault(); document.getElementById("btnPlay").click(); }
+  if (e.code === "ArrowLeft") { e.preventDefault(); document.getElementById("btnPrev").click(); }
+  if (e.code === "ArrowRight") { e.preventDefault(); document.getElementById("btnNext").click(); }
+});
+
+// File upload & Drag-and-drop
+function readReplayFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    try { loadReplayObj(JSON.parse(reader.result)); }
+    catch (err) { alert("无效的录像 JSON 文件: " + err); }
+  };
+  reader.readAsText(file, "utf-8");
+}
+document.getElementById("fileInput").onchange = (e) => {
+  if (e.target.files[0]) readReplayFile(e.target.files[0]);
+};
+const dz = document.getElementById("dropZone");
+dz.ondragover = (e) => { e.preventDefault(); };
+dz.ondrop = (e) => {
+  e.preventDefault();
+  if (e.dataTransfer.files[0]) readReplayFile(e.dataTransfer.files[0]);
+};
+
+// Optional URL parameter ?replay=path/to/file.replay.json
+const urlReplay = new URLSearchParams(window.location.search).get("replay");
+if (urlReplay) {
+  fetch(urlReplay).then(r => r.json()).then(loadReplayObj).catch(console.error);
+}
+</script>
+</body>
+</html>

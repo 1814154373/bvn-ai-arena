@@ -1,0 +1,21 @@
+{
+  "map_id": "standard_arena",
+  "name": "Standard Competitive Stage",
+  "width": 1200.0,
+  "floor_y": 0.0,
+  "ceiling_y": 540.0,
+  "spawn_p1_x": 360.0,
+  "spawn_p2_x": 840.0,
+  "platforms": [
+    {
+      "x_min": 210.0,
+      "x_max": 470.0,
+      "y": 145.0
+    },
+    {
+      "x_min": 730.0,
+      "x_max": 990.0,
+      "y": 145.0
+    }
+  ]
+}

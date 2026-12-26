@@ -1,0 +1,340 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .env import BvnVecEnv
+
+
+class TrainingBudgetExhausted(RuntimeError):
+    """Raised when an agent attempts to step past its official env-step or wall-time budget."""
+
+
+def compute_file_sha256(path: str | Path) -> str:
+    h = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def compute_ruleset_fingerprint(data_dir: str | Path | None = None) -> str:
+    d = Path(data_dir) if data_dir else default_data_dir()
+    h = hashlib.sha256()
+    paths = [d / "rules" / "sports_v1.json", d / "maps" / "standard_arena.json"] + [
+        d / "fighters" / f"{fid}.json" for fid in ROSTER
+    ]
+    for p in paths:
+        h.update(p.name.encode("utf-8"))
+        h.update(p.read_bytes())
+    return h.hexdigest()[:16]
+
+
+def verify_training_receipt(
+    bot_spec: str,
+    *,
+    max_env_steps: int = 10_000_000,
+    max_wall_sec: float = 1800.0,
+    expected_obs_delay: int = DEFAULT_OBS_DELAY_FRAMES,
+    data_dir: str | Path | None = None,
+    wall_grace_sec: float = 2.0,
+) -> dict[str, Any]:
+    """Strictly verify a Pure-RL submission's training_receipt.json against official contest rules.
+
+    Checks:
+      1. Receipt exists and has valid schema version.
+      2. total_env_steps > 0 and <= max_env_steps.
+      3. wall_seconds >= 0 and <= max_wall_sec + wall_grace_sec.
+      4. ruleset_fingerprint matches current data/ rules + map + 4 fighter configs.
+      5. obs_delay_frames matches expected_obs_delay (default 15 = 0.25s).
+      6. model_sha256 matches the actual ONNX model file referenced by the submission.
+    """
+    if not math.isfinite(max_wall_sec) or max_wall_sec <= 0:
+        raise ValueError("max_wall_sec must be positive and finite")
+    if not math.isfinite(wall_grace_sec) or wall_grace_sec < 0:
+        raise ValueError("wall_grace_sec must be nonnegative and finite")
+    if bot_spec.startswith("builtin:"):
+        raise ValueError(f"Built-in bot '{bot_spec}' cannot supply a pure_rl training receipt")
+
+    p = Path(bot_spec)
+    if p.is_dir():
+        sub_dir = p
+        manifest_path = sub_dir / "manifest.json"
+        if not manifest_path.is_file():
+            raise ValueError(f"Missing manifest.json in pure_rl submission '{sub_dir}'")
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("type") != "onnx" or not manifest.get("model_path"):
+            raise ValueError(f"manifest.json in '{sub_dir}' must declare type='onnx' and model_path")
+        model_path = sub_dir / manifest["model_path"]
+    elif p.suffix == ".onnx" and p.is_file():
+        sub_dir = p.parent
+        model_path = p
+    else:
+        raise ValueError(f"pure_rl submission '{bot_spec}' must be an ONNX directory or .onnx file")
+
+    if not model_path.is_file():
+        raise ValueError(f"Missing ONNX model file '{model_path}'")
+
+    receipt_path = sub_dir / "training_receipt.json"
+    if not receipt_path.is_file():
+        raise ValueError(
+            f"Missing required training_receipt.json in '{sub_dir}'. "
+            "Pure-RL entrants must train with BudgetedVecEnv and submit training_receipt.json."
+        )
+
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"Corrupted training_receipt.json in '{sub_dir}': {exc}") from exc
+
+    if receipt.get("receipt_version") != "bvn_training_receipt_v1":
+        raise ValueError(
+            f"Invalid receipt_version={receipt.get('receipt_version')!r} in '{receipt_path}'"
+        )
+
+    steps = receipt.get("total_env_steps")
+    if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0:
+        raise ValueError(f"Invalid total_env_steps={steps!r} in '{receipt_path}'")
+    if steps > max_env_steps:
+        raise ValueError(
+            f"Training step budget exceeded: {steps:,} > allowed {max_env_steps:,} ({receipt_path})"
+        )
+
+    wall = receipt.get("wall_seconds")
+    if (
+        not isinstance(wall, (int, float))
+        or isinstance(wall, bool)
+        or (isinstance(wall, float) and not math.isfinite(wall))
+        or wall < 0
+    ):
+        raise ValueError(f"Invalid wall_seconds={wall!r} in '{receipt_path}'")
+    if wall > max_wall_sec + wall_grace_sec:
+        raise ValueError(
+            f"Training wall-time budget exceeded: {wall}s > allowed {max_wall_sec:.1f}s ({receipt_path})"
+        )
+
+    expected_fp = compute_ruleset_fingerprint(data_dir)
+    actual_fp = receipt.get("ruleset_fingerprint")
+    if actual_fp != expected_fp:
+        raise ValueError(
+            f"Ruleset fingerprint mismatch in '{receipt_path}': "
+            f"got {actual_fp!r}, expected {expected_fp!r}"
+        )
+
+    obs_delay = receipt.get("obs_delay_frames")
+    if obs_delay != expected_obs_delay:
+        raise ValueError(
+            f"Observation delay mismatch in '{receipt_path}': "
+            f"got {obs_delay!r}, expected {expected_obs_delay}"
+        )
+
+    recorded_sha = receipt.get("model_sha256")
+    if not isinstance(recorded_sha, str) or len(recorded_sha) != 64:
+        raise ValueError(
+            f"Missing or malformed model_sha256 in '{receipt_path}' (must bind receipt to policy.onnx)"
+        )
+    actual_sha = compute_file_sha256(model_path)
+    if recorded_sha.lower() != actual_sha.lower():
+        raise ValueError(
+            f"Model SHA-256 mismatch in '{sub_dir}': receipt has {recorded_sha[:12]}..., "
+            f"but '{model_path.name}' hashes to {actual_sha[:12]}..."
+        )
+
+    return receipt
+
+
+class BudgetedVecEnv:
+    """Official budget-enforced vectorized training environment.
+
+    Enforces hard ceilings on total environment steps (`max_env_steps`) and wall-clock time
+    (`max_wall_sec`), records training history, and issues an auditable `training_receipt.json`
+    bound cryptographically to both the ruleset configs and the exported ONNX model.
+    """
+
+    def __init__(
+        self,
+        num_envs: int = 32,
+        max_env_steps: int = 10_000_000,
+        max_wall_sec: float = 1800.0,
+        matchups: list[tuple[str, str]] | None = None,
+        data_dir: str | Path | None = None,
+        obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
+        base_seed: int = 1,
+        log_interval_steps: int = 100_000,
+    ) -> None:
+        if not math.isfinite(max_wall_sec) or max_wall_sec <= 0:
+            raise ValueError("max_wall_sec must be positive and finite")
+        self.vec = BvnVecEnv(
+            num_envs=num_envs,
+            matchups=matchups,
+            data_dir=data_dir,
+            obs_delay_frames=obs_delay_frames,
+            mirror_p2=True,
+            auto_reset=True,
+            base_seed=base_seed,
+        )
+        self.max_env_steps = int(max_env_steps)
+        self.max_wall_sec = float(max_wall_sec)
+        self.base_seed = int(base_seed)
+        self.obs_delay_frames = int(obs_delay_frames)
+        self.ruleset_fingerprint = compute_ruleset_fingerprint(data_dir)
+        self.log_interval_steps = max(1, int(log_interval_steps))
+
+        self.start_time = time.perf_counter()
+        self._frozen_wall_sec: float | None = None
+        self.total_env_steps = 0
+        self.total_episodes = 0
+        self.p1_wins = 0
+        self.p2_wins = 0
+        self.draws = 0
+        self._window_ep = 0
+        self._window_p1_wins = 0
+        self._next_log_step = self.log_interval_steps
+        self.curve: list[dict[str, Any]] = []
+
+    @property
+    def num_envs(self) -> int:
+        return self.vec.num_envs
+
+    @property
+    def matchups(self) -> list[tuple[str, str]]:
+        return self.vec.matchups
+
+    @property
+    def wall_seconds(self) -> float:
+        if self._frozen_wall_sec is not None:
+            return self._frozen_wall_sec
+        return time.perf_counter() - self.start_time
+
+    def freeze_clock(self) -> float:
+        """End training permanently before export. Repeated calls return the same elapsed time."""
+        if self._frozen_wall_sec is None:
+            self._frozen_wall_sec = time.perf_counter() - self.start_time
+        return self._frozen_wall_sec
+
+    @property
+    def remaining_steps(self) -> int:
+        if self._frozen_wall_sec is not None:
+            return 0
+        return max(0, self.max_env_steps - self.total_env_steps)
+
+    @property
+    def budget_exhausted(self) -> bool:
+        return self.remaining_steps < self.num_envs or self.wall_seconds >= self.max_wall_sec
+
+    def reset_all(self, base_seed: int | None = None) -> tuple[np.ndarray, np.ndarray]:
+        s = self.base_seed if base_seed is None else int(base_seed)
+        return self.vec.reset_all(base_seed=s)
+
+    def action_masks_all(self) -> tuple[np.ndarray, np.ndarray]:
+        return self.vec.action_masks_all()
+
+    def step_batch(
+        self, actions_p1: np.ndarray | list[int], actions_p2: np.ndarray | list[int]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        if self._frozen_wall_sec is not None:
+            raise TrainingBudgetExhausted("Training already finalized")
+        if self.total_env_steps + self.num_envs > self.max_env_steps:
+            self.freeze_clock()
+            raise TrainingBudgetExhausted(
+                f"Step budget exceeded: {self.total_env_steps} + {self.num_envs} > {self.max_env_steps}"
+            )
+        elapsed = self.wall_seconds
+        if elapsed >= self.max_wall_sec:
+            self.freeze_clock()
+            raise TrainingBudgetExhausted(
+                f"Wall-time budget exceeded: {elapsed:.2f}s >= {self.max_wall_sec:.2f}s"
+            )
+
+        o1, o2, dones, winners, dmg1, dmg2 = self.vec.step_batch(actions_p1, actions_p2)
+        self.total_env_steps += self.num_envs
+
+        done_cnt = int(np.sum(dones))
+        if done_cnt > 0:
+            w1 = int(np.sum(dones & (winners == 1)))
+            w2 = int(np.sum(dones & (winners == 2)))
+            dr = done_cnt - w1 - w2
+            self.total_episodes += done_cnt
+            self.p1_wins += w1
+            self.p2_wins += w2
+            self.draws += dr
+            self._window_ep += done_cnt
+            self._window_p1_wins += w1
+
+        if self.total_env_steps >= self._next_log_step:
+            self.curve.append(
+                {
+                    "env_steps": self.total_env_steps,
+                    "wall_sec": round(self.wall_seconds, 2),
+                    "episodes": self._window_ep,
+                    "p1_win_rate": round(
+                        self._window_p1_wins / max(1, self._window_ep) * 100.0, 2
+                    ),
+                }
+            )
+            self._window_ep = 0
+            self._window_p1_wins = 0
+            self._next_log_step += self.log_interval_steps
+
+        return o1, o2, dones, winners, dmg1, dmg2
+
+    def build_receipt(
+        self,
+        bot_name: str,
+        model_path: str | Path | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Take a progress snapshot without stopping the training clock."""
+        wall = self.wall_seconds
+        payload: dict[str, Any] = {
+            "receipt_version": "bvn_training_receipt_v1",
+            "bot_name": bot_name,
+            "ruleset_id": "sports_v1",
+            "ruleset_fingerprint": self.ruleset_fingerprint,
+            "obs_delay_frames": self.obs_delay_frames,
+            "seed": self.base_seed,
+            "num_envs": self.num_envs,
+            "max_env_steps": self.max_env_steps,
+            "max_wall_sec": self.max_wall_sec,
+            "total_env_steps": self.total_env_steps,
+            "wall_seconds": round(wall, 2),
+            "total_episodes": self.total_episodes,
+            "p1_wins": self.p1_wins,
+            "p2_wins": self.p2_wins,
+            "draws": self.draws,
+            "curve": [point.copy() for point in self.curve],
+        }
+        if model_path is not None and Path(model_path).is_file():
+            payload["model_file"] = Path(model_path).name
+            payload["model_sha256"] = compute_file_sha256(model_path)
+        if extra_meta:
+            payload["meta"] = extra_meta
+        return payload
+
+    def save_receipt(
+        self,
+        out_dir: str | Path,
+        bot_name: str,
+        model_path: str | Path | None = None,
+        extra_meta: dict[str, Any] | None = None,
+    ) -> Path:
+        """Finalize training and write the receipt. Use build_receipt for progress snapshots."""
+        self.freeze_clock()
+        p = Path(out_dir) / "training_receipt.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(
+            json.dumps(
+                self.build_receipt(bot_name, model_path=model_path, extra_meta=extra_meta),
+                indent=2,
+                ensure_ascii=False,
+            ),
+            encoding="utf-8",
+        )
+        return p

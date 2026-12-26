@@ -1,0 +1,47 @@
+# Python & virtual environments
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+.pytest_cache/
+
+# Rust build artifacts
+target/
+Cargo.lock
+
+# Generated tournament outputs & checkpoints
+results/
+*.pt
+*.onnx
+*.replay.json
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+
+# Machine-private browser session, credentials, caches and build products
+*.exe.WebView2/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.exe
+*.dll
+*.pdb
+*.whl
+*.zip
+*.log
+# Locally installed third-party presentation assets are not part of the core.
+viewer/assets/
+# Local-only asset tools; one carries an absolute private workspace path.
+scripts/extract_bvn_assets.py
+scripts/extract_bvn_fighters.py
+# Reproducible source and the project's concrete, runnable tournament baseline.
+!crates/bvn-core/Cargo.lock
+!crates/bvn-desktop/Cargo.lock
+!submissions/ppo_gru_baseline/policy.onnx

@@ -1,0 +1,42 @@
+[build-system]
+requires = ["maturin>=1.7,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "bvn-ai-arena"
+version = "0.1.0"
+description = "BVN-inspired deterministic 2D fighting game benchmark & AI Agent RL tournament arena"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "gymnasium>=1.0",
+    "torch>=2.7",
+    "onnx>=1.17",
+    "onnxscript>=0.2",
+    "onnxruntime>=1.20",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+    "maturin>=1.7",
+]
+
+[project.scripts]
+bvn-arena = "bvn_arena.cli:main"
+
+[tool.maturin]
+manifest-path = "crates/bvn-core/Cargo.toml"
+python-source = "python"
+module-name = "bvn_arena._bvn_core"
+features = ["python"]
+
+[[tool.uv.index]]
+name = "pytorch-cu128"
+url = "https://download.pytorch.org/whl/cu128"
+explicit = true
+
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cu128", marker = "sys_platform == 'win32' or sys_platform == 'linux'" },
+]

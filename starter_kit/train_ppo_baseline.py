@@ -1,0 +1,668 @@
+"""Reproducible Masked-PPO (MLP / 16-frame TBPTT GRU) Trainer for BVN AI Arena.
+
+Key properties:
+  - Full deterministic seeding (Python random, NumPy, PyTorch CPU & CUDA)
+  - Uses official `BudgetedVecEnv` with graceful budget-exhaustion handling:
+    hitting `max_env_steps`, `max_wall_sec`, or Ctrl-C NEVER loses the model and always
+    exports the latest complete weights (`policy.pt`, `policy.onnx`, `manifest.json`)
+    plus an auditable `training_receipt.json` bound to `policy.onnx` via SHA-256.
+  - Zero-leak legal `action_mask` during sampling, PPO loss, and ONNX inference
+  - Real Truncated BPTT (`--seq-len 16`) for `--arch gru` with per-frame episode-boundary
+    hidden-state resets, tailored for the 15-frame (250ms) opponent observation delay
+  - Dynamic per-episode opponent sampling across L1/SpamAttack/SpamRanged/L2/L3 +
+    historical self-play checkpoint pool.
+
+Examples:
+    uv run python starter_kit/train_ppo_baseline.py --name ppo_gru_baseline --arch gru --total-steps 400000
+    uv run python starter_kit/train_ppo_baseline.py --name ppo_mlp_baseline --arch mlp --total-steps 400000
+"""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import random
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+import torch.nn as nn
+from torch.distributions import Categorical
+
+from bvn_arena import (
+    DEFAULT_OBS_DELAY_FRAMES,
+    NUM_ACTIONS,
+    OBS_DIM,
+    OBS_INDEX,
+    BudgetedVecEnv,
+    TrainingBudgetExhausted,
+    create_baseline_bot,
+)
+
+
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+class MlpActorCritic(nn.Module):
+    def __init__(self, obs_dim: int = OBS_DIM, num_actions: int = NUM_ACTIONS, hidden: int = 256) -> None:
+        super().__init__()
+        self.backbone = nn.Sequential(
+            nn.Linear(obs_dim, hidden),
+            nn.LayerNorm(hidden),
+            nn.Tanh(),
+            nn.Linear(hidden, hidden),
+            nn.LayerNorm(hidden),
+            nn.Tanh(),
+        )
+        self.actor = nn.Linear(hidden, num_actions)
+        self.critic = nn.Linear(hidden, 1)
+
+    def forward(
+        self, x: torch.Tensor, h: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor | None]:
+        feat = self.backbone(x)
+        return self.actor(feat), self.critic(feat).squeeze(-1), h
+
+
+class GruActorCritic(nn.Module):
+    """Recurrent GRU Actor-Critic supporting both single-step rollout and TBPTT sequence training."""
+
+    def __init__(self, obs_dim: int = OBS_DIM, num_actions: int = NUM_ACTIONS, hidden: int = 192) -> None:
+        super().__init__()
+        self.hidden_size = hidden
+        self.encoder = nn.Sequential(
+            nn.Linear(obs_dim, hidden),
+            nn.LayerNorm(hidden),
+            nn.Tanh(),
+        )
+        self.gru = nn.GRU(hidden, hidden, batch_first=True)
+        self.actor = nn.Linear(hidden, num_actions)
+        self.critic = nn.Linear(hidden, 1)
+
+    def init_hidden(self, batch_size: int, device: torch.device) -> torch.Tensor:
+        return torch.zeros(1, batch_size, self.hidden_size, device=device, dtype=torch.float32)
+
+    def forward(
+        self, x: torch.Tensor, h: torch.Tensor | None = None
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+        if h is None:
+            h = self.init_hidden(x.shape[0], x.device)
+        enc = self.encoder(x).unsqueeze(1)  # (B, 1, H)
+        out, h_next = self.gru(enc, h)
+        feat = out.squeeze(1)
+        return self.actor(feat), self.critic(feat).squeeze(-1), h_next
+
+    def forward_sequence(
+        self,
+        obs_seq: torch.Tensor,
+        done_seq: torch.Tensor,
+        h_init: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Unroll GRU across L consecutive steps with episode-boundary hidden resets (TBPTT).
+
+        Args:
+            obs_seq:  (B, L, OBS_DIM)
+            done_seq: (B, L) float32 where 1.0 indicates episode terminated after step t
+            h_init:   (1, B, H) hidden state entering step 0
+        Returns:
+            logits_seq: (B, L, NUM_ACTIONS), values_seq: (B, L)
+        """
+        bsz, seq_len, _ = obs_seq.shape
+        h = h_init
+        logits_steps: list[torch.Tensor] = []
+        values_steps: list[torch.Tensor] = []
+        for t in range(seq_len):
+            logits_t, val_t, h_next = self.forward(obs_seq[:, t], h)
+            logits_steps.append(logits_t)
+            values_steps.append(val_t)
+            reset_mask = (done_seq[:, t] > 0.5).view(1, bsz, 1)
+            h = h_next.masked_fill(reset_mask, 0.0)
+        return torch.stack(logits_steps, dim=1), torch.stack(values_steps, dim=1)
+
+
+def apply_action_mask(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
+    return logits.masked_fill(~mask, -1e9)
+
+
+def compute_shaped_reward(
+    obs_p1: np.ndarray,
+    dmg_p1: np.ndarray,
+    dmg_p2: np.ndarray,
+    dones: np.ndarray,
+    winners: np.ndarray,
+) -> np.ndarray:
+    rew = (dmg_p1 - dmg_p2) / 100.0
+    dist = np.abs(obs_p1[:, OBS_INDEX["rel_dx"]])
+    rew -= 0.0005 * np.clip(dist - 0.35, 0.0, 1.0)
+    win_bonus = np.where(dones & (winners == 1), 3.0, 0.0)
+    loss_pen = np.where(dones & (winners == 2), -3.0, 0.0)
+    return (rew + win_bonus + loss_pen).astype(np.float32)
+
+
+def export_onnx_submission(
+    model: nn.Module,
+    arch: str,
+    out_dir: Path,
+    bot_name: str,
+    hidden: int,
+    deterministic: bool,
+) -> Path:
+    cpu_model = copy.deepcopy(model).cpu().eval()
+    onnx_path = out_dir / "policy.onnx"
+
+    if arch == "gru":
+        assert isinstance(cpu_model, GruActorCritic)
+
+        class GruActorOnnx(nn.Module):
+            def __init__(self, m: GruActorCritic) -> None:
+                super().__init__()
+                self.encoder = m.encoder
+                self.gru = m.gru
+                self.actor = m.actor
+
+            def forward(self, obs: torch.Tensor, h_in: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+                enc = self.encoder(obs).unsqueeze(1)
+                out, h_out = self.gru(enc, h_in)
+                return self.actor(out.squeeze(1)), h_out
+
+        wrapper = GruActorOnnx(cpu_model).eval()
+        dummy_obs = torch.zeros(1, OBS_DIM, dtype=torch.float32)
+        dummy_h = torch.zeros(1, 1, hidden, dtype=torch.float32)
+        torch.onnx.export(
+            wrapper,
+            (dummy_obs, dummy_h),
+            str(onnx_path),
+            input_names=["obs", "h_in"],
+            output_names=["logits", "h_out"],
+            verbose=False,
+            external_data=False,
+        )
+    else:
+        assert isinstance(cpu_model, MlpActorCritic)
+
+        class MlpActorOnnx(nn.Module):
+            def __init__(self, m: MlpActorCritic) -> None:
+                super().__init__()
+                self.backbone = m.backbone
+                self.actor = m.actor
+
+            def forward(self, obs: torch.Tensor) -> torch.Tensor:
+                return self.actor(self.backbone(obs))
+
+        wrapper = MlpActorOnnx(cpu_model).eval()
+        dummy_obs = torch.zeros(1, OBS_DIM, dtype=torch.float32)
+        torch.onnx.export(
+            wrapper,
+            (dummy_obs,),
+            str(onnx_path),
+            input_names=["obs"],
+            output_names=["logits"],
+            verbose=False,
+            external_data=False,
+        )
+
+    (out_dir / "manifest.json").write_text(
+        json.dumps(
+            {
+                "name": bot_name,
+                "type": "onnx",
+                "model_path": "policy.onnx",
+                "deterministic": deterministic,
+                "mask_invalid_actions": True,
+                "arch": arch,
+            },
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    return onnx_path
+
+
+def _ppo_update_mlp(
+    model: MlpActorCritic,
+    optimizer: torch.optim.Optimizer,
+    obs_buf: np.ndarray,
+    mask_buf: np.ndarray,
+    act_buf: np.ndarray,
+    logp_buf: np.ndarray,
+    adv: np.ndarray,
+    ret: np.ndarray,
+    device: torch.device,
+    args: argparse.Namespace,
+) -> None:
+    b_obs = torch.from_numpy(obs_buf.reshape(-1, OBS_DIM)).to(device)
+    b_mask = torch.from_numpy(mask_buf.reshape(-1, NUM_ACTIONS)).to(device)
+    b_act = torch.from_numpy(act_buf.reshape(-1)).to(device)
+    b_logp = torch.from_numpy(logp_buf.reshape(-1)).to(device)
+    b_adv = torch.from_numpy(adv.reshape(-1)).to(device)
+    b_ret = torch.from_numpy(ret.reshape(-1)).to(device)
+    b_adv = (b_adv - b_adv.mean()) / (b_adv.std() + 1e-8)
+
+    n_samples = b_obs.shape[0]
+    mb_size = max(64, n_samples // args.num_minibatches)
+    for _ in range(args.ppo_epochs):
+        perm = torch.randperm(n_samples, device=device)
+        for start in range(0, n_samples, mb_size):
+            idx = perm[start : start + mb_size]
+            logits, values, _ = model(b_obs[idx])
+            dist = Categorical(logits=apply_action_mask(logits, b_mask[idx]))
+            new_logp = dist.log_prob(b_act[idx])
+            entropy = dist.entropy().mean()
+
+            ratio = torch.exp(new_logp - b_logp[idx])
+            surr1 = ratio * b_adv[idx]
+            surr2 = torch.clamp(ratio, 1.0 - args.clip_coef, 1.0 + args.clip_coef) * b_adv[idx]
+            pg_loss = -torch.min(surr1, surr2).mean()
+            v_loss = 0.5 * ((values - b_ret[idx]) ** 2).mean()
+            loss = pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
+
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 0.5)
+            optimizer.step()
+
+
+def _ppo_update_gru_tbptt(
+    model: GruActorCritic,
+    optimizer: torch.optim.Optimizer,
+    obs_buf: np.ndarray,
+    mask_buf: np.ndarray,
+    act_buf: np.ndarray,
+    logp_buf: np.ndarray,
+    done_buf: np.ndarray,
+    h_buf: np.ndarray,
+    adv: np.ndarray,
+    ret: np.ndarray,
+    device: torch.device,
+    args: argparse.Namespace,
+) -> bool:
+    """Truncated BPTT across consecutive sequences of length `args.seq_len` (default 16 frames)."""
+    t_total, n_envs = act_buf.shape
+    seq_len = max(2, int(args.seq_len))
+    n_chunks = t_total // seq_len
+    if n_chunks <= 0:
+        return False
+    t_use = n_chunks * seq_len
+    n_seqs = n_chunks * n_envs
+
+    def to_seqs(arr: np.ndarray) -> torch.Tensor:
+        trimmed = arr[:t_use]
+        tail_shape = trimmed.shape[2:]
+        reshaped = trimmed.reshape(n_chunks, seq_len, n_envs, *tail_shape)
+        # (n_chunks, n_envs, seq_len, ...) -> (n_seqs, seq_len, ...)
+        transposed = np.swapaxes(reshaped, 1, 2).reshape(n_seqs, seq_len, *tail_shape)
+        return torch.from_numpy(np.ascontiguousarray(transposed)).to(device)
+
+    s_obs = to_seqs(obs_buf)
+    s_mask = to_seqs(mask_buf)
+    s_act = to_seqs(act_buf)
+    s_logp = to_seqs(logp_buf)
+    s_done = to_seqs(done_buf)
+    s_adv = to_seqs(adv)
+    s_ret = to_seqs(ret)
+    s_adv = (s_adv - s_adv.mean()) / (s_adv.std() + 1e-8)
+
+    # Initial hidden state at step 0 of every chunk: (n_chunks, n_envs, H) -> (n_seqs, H)
+    h_starts = h_buf[:t_use:seq_len].reshape(n_seqs, args.hidden)
+    s_h0 = torch.from_numpy(np.ascontiguousarray(h_starts)).to(device)
+
+    mb_seqs = max(8, n_seqs // args.num_minibatches)
+    for _ in range(args.ppo_epochs):
+        perm = torch.randperm(n_seqs, device=device)
+        for start in range(0, n_seqs, mb_seqs):
+            idx = perm[start : start + mb_seqs]
+            logits_seq, vals_seq = model.forward_sequence(
+                s_obs[idx], s_done[idx], s_h0[idx].unsqueeze(0)
+            )
+            dist = Categorical(logits=apply_action_mask(logits_seq, s_mask[idx]))
+            new_logp = dist.log_prob(s_act[idx])
+            entropy = dist.entropy().mean()
+
+            ratio = torch.exp(new_logp - s_logp[idx])
+            surr1 = ratio * s_adv[idx]
+            surr2 = torch.clamp(ratio, 1.0 - args.clip_coef, 1.0 + args.clip_coef) * s_adv[idx]
+            pg_loss = -torch.min(surr1, surr2).mean()
+            v_loss = 0.5 * ((vals_seq - s_ret[idx]) ** 2).mean()
+            loss = pg_loss + args.vf_coef * v_loss - args.ent_coef * entropy
+
+            optimizer.zero_grad()
+            loss.backward()
+            nn.utils.clip_grad_norm_(model.parameters(), 0.5)
+            optimizer.step()
+    return True
+
+
+def train(args: argparse.Namespace) -> Path:
+    seed_everything(args.seed)
+    rng = np.random.default_rng(args.seed)
+    device = torch.device("cuda" if (torch.cuda.is_available() and not args.cpu) else "cpu")
+
+    if args.num_envs <= 0 or args.total_steps < args.num_envs:
+        raise ValueError("Require --total-steps >= --num-envs > 0 for one full batch")
+    max_steps = (args.total_steps // args.num_envs) * args.num_envs
+
+    out_dir = Path(args.out_dir) / args.name
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    print(
+        f"[PPO] Training '{args.name}' ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
+        f"on {device} | envs={args.num_envs} | budget={max_steps:,} steps / {args.max_wall_sec:.1f}s "
+        f"| delay={args.delay}f | seed={args.seed}"
+    )
+
+    env = BudgetedVecEnv(
+        num_envs=args.num_envs,
+        max_env_steps=max_steps,
+        max_wall_sec=args.max_wall_sec,
+        obs_delay_frames=args.delay,
+        base_seed=args.seed,
+        log_interval_steps=max(args.num_envs * 32, max_steps // 10),
+    )
+    obs_p1, obs_p2 = env.reset_all(base_seed=args.seed)
+    mask_p1, mask_p2 = env.action_masks_all()
+
+    if args.arch == "gru":
+        model: nn.Module = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+    else:
+        model = MlpActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+
+    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
+
+    # Keep the latest complete weights so timeout / interrupt NEVER loses training progress
+    last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    completed_updates = 0
+    stop_reason = "completed"
+
+    scripted_pool_names = ["L1", "L1_SPAM_ATTACK", "L1_SPAM_RANGED", "L2", "L3"]
+    sp_history: list[dict[str, torch.Tensor]] = [copy.deepcopy(last_complete_state)]
+    sp_model: nn.Module = (
+        GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+        if args.arch == "gru"
+        else MlpActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+    )
+    sp_model.load_state_dict(sp_history[-1])
+    sp_model.eval()
+
+    env_opp_mode: list[str] = []
+    env_scripted_bots: list[Any] = []
+    for idx in range(args.num_envs):
+        if rng.random() < 0.45:
+            env_opp_mode.append("selfplay")
+            env_scripted_bots.append(None)
+        else:
+            lvl = scripted_pool_names[int(rng.integers(0, len(scripted_pool_names)))]
+            b = create_baseline_bot(lvl)
+            f1, f2 = env.matchups[idx]
+            b.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31 - 1)))
+            env_opp_mode.append("scripted")
+            env_scripted_bots.append(b)
+
+    h_p1 = model.init_hidden(args.num_envs, device) if isinstance(model, GruActorCritic) else None
+    h_p2 = sp_model.init_hidden(args.num_envs, device) if isinstance(sp_model, GruActorCritic) else None
+
+    t_start = time.perf_counter()
+    update = 0
+
+    try:
+        while env.remaining_steps >= args.num_envs and not env.budget_exhausted:
+            update += 1
+            steps_this_rollout = min(args.rollout_len, env.remaining_steps // args.num_envs)
+            if steps_this_rollout <= 0:
+                break
+
+            if update % 6 == 0:
+                sp_history.append(copy.deepcopy(last_complete_state))
+                if len(sp_history) > 8:
+                    sp_history.pop(0)
+                chosen_ckpt = sp_history[int(rng.integers(0, len(sp_history)))]
+                sp_model.load_state_dict(chosen_ckpt)
+                sp_model.eval()
+
+            obs_buf = np.zeros((steps_this_rollout, args.num_envs, OBS_DIM), dtype=np.float32)
+            mask_buf = np.zeros((steps_this_rollout, args.num_envs, NUM_ACTIONS), dtype=bool)
+            act_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.int64)
+            logp_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
+            rew_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
+            done_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
+            val_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
+            h_buf = (
+                np.zeros((steps_this_rollout, args.num_envs, args.hidden), dtype=np.float32)
+                if args.arch == "gru"
+                else None
+            )
+
+            recent_ep = 0
+            recent_w = 0
+            collected_t = 0
+            hit_budget_mid_rollout = False
+
+            for t in range(steps_this_rollout):
+                if env.budget_exhausted:
+                    hit_budget_mid_rollout = True
+                    stop_reason = "wall_or_step_budget_reached"
+                    break
+
+                obs_buf[t] = obs_p1
+                mask_buf[t] = mask_p1
+                if h_buf is not None and h_p1 is not None:
+                    h_buf[t] = h_p1.squeeze(0).detach().cpu().numpy()
+
+                with torch.no_grad():
+                    o1_t = torch.from_numpy(obs_p1).to(device)
+                    m1_t = torch.from_numpy(mask_p1).to(device)
+                    logits1, vals1, h_p1_next = model(o1_t, h_p1)
+                    dist1 = Categorical(logits=apply_action_mask(logits1, m1_t))
+                    a1_t = dist1.sample()
+                    logp1_t = dist1.log_prob(a1_t)
+
+                    o2_t = torch.from_numpy(obs_p2).to(device)
+                    m2_t = torch.from_numpy(mask_p2).to(device)
+                    logits2, _, h_p2_next = sp_model(o2_t, h_p2)
+                    a2_sp = Categorical(logits=apply_action_mask(logits2, m2_t)).sample().cpu().numpy()
+
+                    a2 = a2_sp.astype(np.uint8)
+                    for idx in range(args.num_envs):
+                        if env_opp_mode[idx] == "scripted":
+                            a2[idx] = env_scripted_bots[idx].act(obs_p2[idx])
+
+                a1_np = a1_t.cpu().numpy()
+                act_buf[t] = a1_np
+                logp_buf[t] = logp1_t.cpu().numpy()
+                val_buf[t] = vals1.cpu().numpy()
+
+                try:
+                    next_o1, next_o2, dones, winners, dmg1, dmg2 = env.step_batch(a1_np, a2)
+                except TrainingBudgetExhausted as exc:
+                    hit_budget_mid_rollout = True
+                    stop_reason = f"budget_exhausted({exc})"
+                    break
+
+                next_m1, next_m2 = env.action_masks_all()
+                rew_buf[t] = compute_shaped_reward(next_o1, dmg1, dmg2, dones, winners)
+                done_buf[t] = dones.astype(np.float32)
+                collected_t = t + 1
+
+                if h_p1_next is not None:
+                    done_mask_t = torch.from_numpy(dones).to(device).view(1, args.num_envs, 1)
+                    h_p1 = h_p1_next.masked_fill(done_mask_t, 0.0)
+                if h_p2_next is not None:
+                    done_mask_t = torch.from_numpy(dones).to(device).view(1, args.num_envs, 1)
+                    h_p2 = h_p2_next.masked_fill(done_mask_t, 0.0)
+
+                for idx in range(args.num_envs):
+                    if dones[idx]:
+                        recent_ep += 1
+                        if winners[idx] == 1:
+                            recent_w += 1
+                        if rng.random() < 0.45:
+                            env_opp_mode[idx] = "selfplay"
+                            env_scripted_bots[idx] = None
+                        else:
+                            lvl = scripted_pool_names[int(rng.integers(0, len(scripted_pool_names)))]
+                            b = create_baseline_bot(lvl)
+                            f1, f2 = env.matchups[idx]
+                            b.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31 - 1)))
+                            env_opp_mode[idx] = "scripted"
+                            env_scripted_bots[idx] = b
+
+                obs_p1, obs_p2 = next_o1, next_o2
+                mask_p1, mask_p2 = next_m1, next_m2
+
+            if collected_t == 0:
+                break
+
+            # Perform PPO update only when wall budget still has room (or if no update completed yet)
+            if not hit_budget_mid_rollout or (completed_updates == 0 and collected_t >= args.seq_len):
+                with torch.no_grad():
+                    _, next_val, _ = model(torch.from_numpy(obs_p1).to(device), h_p1)
+                    next_val_np = next_val.cpu().numpy()
+
+                r_slice = rew_buf[:collected_t]
+                d_slice = done_buf[:collected_t]
+                v_slice = val_buf[:collected_t]
+
+                adv = np.zeros_like(r_slice)
+                last_gae = np.zeros(args.num_envs, dtype=np.float32)
+                for t in reversed(range(collected_t)):
+                    non_terminal = 1.0 - d_slice[t]
+                    next_v = next_val_np if t == collected_t - 1 else v_slice[t + 1]
+                    delta = r_slice[t] + args.gamma * next_v * non_terminal - v_slice[t]
+                    last_gae = delta + args.gamma * args.gae_lambda * non_terminal * last_gae
+                    adv[t] = last_gae
+                ret = adv + v_slice
+
+                updated = True
+                if isinstance(model, GruActorCritic):
+                    assert h_buf is not None
+                    updated = _ppo_update_gru_tbptt(
+                        model,
+                        optimizer,
+                        obs_buf[:collected_t],
+                        mask_buf[:collected_t],
+                        act_buf[:collected_t],
+                        logp_buf[:collected_t],
+                        d_slice,
+                        h_buf[:collected_t],
+                        adv,
+                        ret,
+                        device,
+                        args,
+                    )
+                else:
+                    assert isinstance(model, MlpActorCritic)
+                    _ppo_update_mlp(
+                        model,
+                        optimizer,
+                        obs_buf[:collected_t],
+                        mask_buf[:collected_t],
+                        act_buf[:collected_t],
+                        logp_buf[:collected_t],
+                        adv,
+                        ret,
+                        device,
+                        args,
+                    )
+
+                if updated:
+                    completed_updates += 1
+                    last_complete_state = {
+                        k: v.detach().cpu().clone() for k, v in model.state_dict().items()
+                    }
+                    if args.checkpoint_interval > 0 and completed_updates % args.checkpoint_interval == 0:
+                        torch.save(last_complete_state, out_dir / "checkpoint_latest.pt")
+
+            if update % 6 == 0 or hit_budget_mid_rollout or env.remaining_steps < args.num_envs:
+                elapsed = time.perf_counter() - t_start
+                sps = env.total_env_steps / max(elapsed, 1e-6)
+                wr = (recent_w / recent_ep * 100.0) if recent_ep > 0 else 0.0
+                print(
+                    f"  Update {update:4d} (done={completed_updates:3d}) | "
+                    f"steps={env.total_env_steps:9,d}/{max_steps:,d} | "
+                    f"SPS={sps:8,.0f} | ep={recent_ep:4d} | P1_WR={wr:5.1f}%"
+                )
+
+            if hit_budget_mid_rollout:
+                break
+    except (TrainingBudgetExhausted, KeyboardInterrupt) as exc:
+        stop_reason = f"graceful_stop({exc})"
+        print(f"[PPO] Stopping cleanly: {stop_reason}")
+    finally:
+        # Freeze training wall clock BEFORE ONNX serialization, restore last complete weights, and always save!
+        env.freeze_clock()
+        model.load_state_dict(last_complete_state)
+        torch.save(last_complete_state, out_dir / "policy.pt")
+        onnx_path = export_onnx_submission(
+            model=model,
+            arch=args.arch,
+            out_dir=out_dir,
+            bot_name=args.name,
+            hidden=args.hidden,
+            deterministic=args.deterministic_eval,
+        )
+        receipt_path = env.save_receipt(
+            out_dir,
+            bot_name=args.name,
+            model_path=onnx_path,
+            extra_meta={
+                "algorithm": (
+                    f"Masked-PPO ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
+                    "+ Dynamic Pool & Historical Self-Play"
+                ),
+                "hidden": args.hidden,
+                "seq_len": args.seq_len if args.arch == "gru" else 1,
+                "lr": args.lr,
+                "completed_updates": completed_updates,
+                "stop_reason": stop_reason,
+            },
+        )
+        print(
+            f"[PPO] Saved compliant submission to: {out_dir.resolve()} "
+            f"(updates={completed_updates}, steps={env.total_env_steps:,}, "
+            f"wall={env.wall_seconds:.2f}s, receipt={receipt_path.name})"
+        )
+
+    return out_dir
+
+
+def main() -> None:
+    # Keep the parent process's encoding while tolerating unencodable log characters.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="backslashreplace")
+    p = argparse.ArgumentParser(description="Train a Masked-PPO (MLP/TBPTT-GRU) bot for BVN AI Arena")
+    p.add_argument("--name", type=str, default="ppo_gru_baseline")
+    p.add_argument("--arch", choices=("mlp", "gru"), default="gru")
+    p.add_argument("--seq-len", type=int, default=16, help="TBPTT sequence length for GRU training")
+    p.add_argument("--out-dir", type=str, default="submissions")
+    p.add_argument("--num-envs", type=int, default=64)
+    p.add_argument("--rollout-len", type=int, default=128)
+    p.add_argument("--total-steps", type=int, default=400_000)
+    p.add_argument("--max-wall-sec", type=float, default=1800.0)
+    p.add_argument("--checkpoint-interval", type=int, default=10)
+    p.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
+    p.add_argument("--hidden", type=int, default=192)
+    p.add_argument("--lr", type=float, default=3e-4)
+    p.add_argument("--gamma", type=float, default=0.99)
+    p.add_argument("--gae-lambda", type=float, default=0.95)
+    p.add_argument("--clip-coef", type=float, default=0.2)
+    p.add_argument("--vf-coef", type=float, default=0.5)
+    p.add_argument("--ent-coef", type=float, default=0.015)
+    p.add_argument("--ppo-epochs", type=int, default=4)
+    p.add_argument("--num-minibatches", type=int, default=8)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--deterministic-eval", action="store_true")
+    p.add_argument("--cpu", action="store_true")
+    args = p.parse_args()
+    train(args)
+
+
+if __name__ == "__main__":
+    main()

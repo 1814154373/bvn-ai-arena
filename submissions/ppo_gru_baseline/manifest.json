@@ -1,0 +1,8 @@
+{
+  "name": "ppo_gru_baseline",
+  "type": "onnx",
+  "model_path": "policy.onnx",
+  "deterministic": false,
+  "mask_invalid_actions": true,
+  "arch": "gru"
+}

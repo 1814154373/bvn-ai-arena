@@ -1,0 +1,727 @@
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import threading
+import time
+import urllib.parse
+import uuid
+import webbrowser
+from collections import OrderedDict
+from datetime import datetime
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from typing import Any
+
+from .arena import TournamentRunner, _fighter_max_hp_map
+from .bot_api import SandboxedBotWrapper, load_bot_from_spec
+from .budget import verify_training_receipt
+from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .env import BvnDualEnv
+
+BUILTIN_SPECS = [
+    ("L3_Tactical", "builtin:L3", "内置战术基准（会连段/幽步/灵替/防反/拉扯）"),
+    ("L2_Aggressive", "builtin:L2", "内置进攻基准（主动贴身连击与必杀）"),
+    ("L1_SpamAttack", "builtin:L1_SPAM_ATTACK", "退化照妖镜（全程近身连打普攻）"),
+    ("L1_SpamRanged", "builtin:L1_SPAM_RANGED", "退化照妖镜（全程释放远程技能）"),
+    ("L1_Random", "builtin:L1", "随机动作基准"),
+]
+
+
+def _project_root() -> Path:
+    return default_data_dir().parent
+
+
+def _base_bot_name(name: str) -> str:
+    return re.sub(r"#\d+$", "", name)
+
+
+class ArenaHubService:
+    """Backend data & replay service powering both the native desktop .exe and browser dashboard."""
+
+    def __init__(self, project_root: Path | None = None) -> None:
+        self.root = (project_root or _project_root()).resolve()
+        self.data_dir = self.root / "data"
+        self.submissions_dir = self.root / "submissions"
+        self.results_dir = self.root / "results"
+        self.viewer_dir = self.root / "viewer"
+        self.max_hp_map = _fighter_max_hp_map(self.data_dir)
+
+        self._replay_cache: OrderedDict[str, str] = OrderedDict()
+        self._cache_lock = threading.Lock()
+        self._jobs: dict[str, dict[str, Any]] = {}
+        self._jobs_lock = threading.Lock()
+
+    def _bot_spec_lookup(self) -> dict[str, str]:
+        mapping: dict[str, str] = {name: spec for name, spec, _ in BUILTIN_SPECS}
+        if self.submissions_dir.is_dir():
+            for child in sorted(self.submissions_dir.iterdir()):
+                if not child.is_dir():
+                    continue
+                rel = f"submissions/{child.name}"
+                mapping[child.name] = rel
+                manifest_p = child / "manifest.json"
+                if manifest_p.is_file():
+                    try:
+                        m = json.loads(manifest_p.read_text(encoding="utf-8"))
+                        if m.get("name"):
+                            mapping[str(m["name"])] = rel
+                    except Exception:
+                        pass
+        return mapping
+
+    def _normalize_tournament_payload(self, t_id: str, raw: dict[str, Any]) -> dict[str, Any]:
+        spec_map = self._bot_spec_lookup()
+        for ent in raw.get("entrants", []):
+            if ent.get("name") and ent.get("spec"):
+                spec_map[str(ent["name"])] = str(ent["spec"])
+
+        matches = raw.get("matches", [])
+        norm_matches: list[dict[str, Any]] = []
+        agg_extra: dict[str, dict[str, Any]] = {}
+
+        def get_extra(bname: str) -> dict[str, Any]:
+            if bname not in agg_extra:
+                agg_extra[bname] = {
+                    "games": 0,
+                    "ko_kills": 0,
+                    "ko_deaths": 0,
+                    "timeout_wins": 0,
+                    "dmg_sum": 0.0,
+                    "hp_lost_sum": 0.0,
+                    "hits_sum": 0,
+                    "blocks_sum": 0,
+                    "ghost_steps_sum": 0,
+                    "escapes_sum": 0,
+                    "counters_sum": 0,
+                    "guard_breaks_sum": 0,
+                }
+            return agg_extra[bname]
+
+        total_kos = 0
+        for idx, m in enumerate(matches):
+            mm = dict(m)
+            mm["match_index"] = idx
+            f1 = str(mm.get("p1_fighter", "ichigo"))
+            f2 = str(mm.get("p2_fighter", "naruto"))
+            mhp1 = self.max_hp_map.get(f1, 1000.0)
+            mhp2 = self.max_hp_map.get(f2, 1000.0)
+            p1_hp = float(mm.get("p1_hp", 0.0))
+            p2_hp = float(mm.get("p2_hp", 0.0))
+            mm.setdefault("p1_hp_lost", round(max(0.0, mhp1 - p1_hp), 1))
+            mm.setdefault("p2_hp_lost", round(max(0.0, mhp2 - p2_hp), 1))
+            mm.setdefault("p1_hp_rem_pct", round(p1_hp / mhp1 * 100.0, 1))
+            mm.setdefault("p2_hp_rem_pct", round(p2_hp / mhp2 * 100.0, 1))
+            reason = str(mm.get("finish_reason", ""))
+            winner = int(mm.get("winner", 0))
+            p1_ko = bool(mm.get("p1_ko_kill", (winner == 1 and reason == "ko") or reason == "double_ko"))
+            p2_ko = bool(mm.get("p2_ko_kill", (winner == 2 and reason == "ko") or reason == "double_ko"))
+            mm["p1_ko_kill"] = p1_ko
+            mm["p2_ko_kill"] = p2_ko
+            if p1_ko or p2_ko:
+                total_kos += int(p1_ko) + int(p2_ko)
+
+            p1_name = str(mm.get("p1_bot", "P1"))
+            p2_name = str(mm.get("p2_bot", "P2"))
+            if not mm.get("p1_bot_spec"):
+                mm["p1_bot_spec"] = spec_map.get(p1_name) or spec_map.get(_base_bot_name(p1_name))
+            if not mm.get("p2_bot_spec"):
+                mm["p2_bot_spec"] = spec_map.get(p2_name) or spec_map.get(_base_bot_name(p2_name))
+
+            for bname, ko_k, ko_d, dmg, hp_l, side in (
+                (p1_name, p1_ko, p2_ko, float(mm.get("p1_damage_dealt", 0.0)), float(mm["p1_hp_lost"]), 1),
+                (p2_name, p2_ko, p1_ko, float(mm.get("p2_damage_dealt", 0.0)), float(mm["p2_hp_lost"]), 2),
+            ):
+                ex = get_extra(bname)
+                ex["games"] += 1
+                ex["ko_kills"] += int(ko_k)
+                ex["ko_deaths"] += int(ko_d)
+                if winner == side and reason == "timeout":
+                    ex["timeout_wins"] += 1
+                ex["dmg_sum"] += dmg
+                ex["hp_lost_sum"] += hp_l
+                ex["hits_sum"] += int(mm.get(f"p{side}_hits_landed", 0))
+                ex["blocks_sum"] += int(mm.get(f"p{side}_blocks", 0))
+                ex["ghost_steps_sum"] += int(mm.get(f"p{side}_ghost_steps", 0))
+                ex["escapes_sum"] += int(mm.get(f"p{side}_escapes", 0))
+                ex["counters_sum"] += int(mm.get(f"p{side}_counters", 0))
+                ex["guard_breaks_sum"] += int(mm.get(f"p{side}_guard_breaks", 0))
+
+            norm_matches.append(mm)
+
+        lb_out: list[dict[str, Any]] = []
+        for row in raw.get("leaderboard", []):
+            r = dict(row)
+            bname = str(r.get("bot", ""))
+            ex = agg_extra.get(bname, {})
+            g = max(1, int(ex.get("games", r.get("wins", 0) + r.get("losses", 0) + r.get("draws", 0))))
+            r.setdefault("score_rate", r.get("win_rate", 0.0))
+            r.setdefault("bt_elo", r.get("elo", 1500.0))
+            r.setdefault("ko_kills", ex.get("ko_kills", 0))
+            r.setdefault("ko_deaths", ex.get("ko_deaths", 0))
+            r.setdefault("kd_ratio", round(r["ko_kills"] / max(1, r["ko_deaths"]), 2))
+            r.setdefault("timeout_wins", ex.get("timeout_wins", 0))
+            r.setdefault("total_damage_dealt", round(ex.get("dmg_sum", 0.0), 1))
+            r.setdefault("total_hp_lost", round(ex.get("hp_lost_sum", 0.0), 1))
+            r.setdefault("avg_hp_lost", round(ex.get("hp_lost_sum", 0.0) / g, 1))
+            r.setdefault("net_hp_diff", round(float(r.get("avg_damage", 0.0)) - float(r["avg_hp_lost"]), 1))
+            r.setdefault("total_ghost_steps", ex.get("ghost_steps_sum", 0))
+            r.setdefault("total_escapes", ex.get("escapes_sum", 0))
+            r.setdefault("total_counters", ex.get("counters_sum", 0))
+            r.setdefault("total_guard_breaks", ex.get("guard_breaks_sum", 0))
+            r.setdefault("p99_latency_ms", r.get("avg_latency_ms", 0.0))
+            r.setdefault("weakest_fighter_wr", 0.0)
+            r.setdefault("per_fighter_wr", {})
+            r["spec"] = spec_map.get(bname) or spec_map.get(_base_bot_name(bname))
+            lb_out.append(r)
+
+        out = dict(raw)
+        out["id"] = t_id
+        out["total_ko_kills"] = total_kos
+        out["ko_rate"] = round(total_kos / max(1, len(norm_matches)) * 100.0, 1)
+        out["leaderboard"] = lb_out
+        out["matches"] = norm_matches
+        return out
+
+    def list_tournaments(self) -> dict[str, Any]:
+        tournaments: list[dict[str, Any]] = []
+        if self.results_dir.is_dir():
+            for child in self.results_dir.iterdir():
+                if not child.is_dir():
+                    continue
+                lb_file = child / "leaderboard.json"
+                if not lb_file.is_file():
+                    continue
+                try:
+                    raw = json.loads(lb_file.read_text(encoding="utf-8"))
+                    norm = self._normalize_tournament_payload(child.name, raw)
+                    lb = norm.get("leaderboard", [])
+                    champ = lb[0]["bot"] if lb else "—"
+                    champ_wr = lb[0]["score_rate"] if lb else 0.0
+                    mtime = lb_file.stat().st_mtime
+                    tournaments.append(
+                        {
+                            "id": child.name,
+                            "mtime": mtime,
+                            "updated_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
+                            "track": norm.get("track", "open"),
+                            "obs_delay_frames": norm.get("obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES),
+                            "entrants_count": len(lb),
+                            "total_matches": norm.get("total_matches", len(norm.get("matches", []))),
+                            "total_ko_kills": norm.get("total_ko_kills", 0),
+                            "ko_rate": norm.get("ko_rate", 0.0),
+                            "champion": champ,
+                            "champion_score_rate": champ_wr,
+                        }
+                    )
+                except Exception:
+                    continue
+        tournaments.sort(key=lambda x: x["mtime"], reverse=True)
+
+        standalone_replays: list[dict[str, Any]] = []
+        if self.results_dir.is_dir():
+            for rp in sorted(self.results_dir.glob("*.replay.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+                standalone_replays.append(
+                    {
+                        "name": rp.name,
+                        "replay_path": str(rp.relative_to(self.root)).replace("\\", "/"),
+                        "updated_at": datetime.fromtimestamp(rp.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
+                    }
+                )
+        return {"tournaments": tournaments, "standalone_replays": standalone_replays}
+
+    def get_tournament(self, t_id: str) -> dict[str, Any]:
+        safe_id = Path(t_id).name
+        lb_file = self.results_dir / safe_id / "leaderboard.json"
+        if not lb_file.is_file():
+            raise FileNotFoundError(f"Tournament '{safe_id}' not found")
+        raw = json.loads(lb_file.read_text(encoding="utf-8"))
+        return self._normalize_tournament_payload(safe_id, raw)
+
+    def list_bots(self) -> dict[str, Any]:
+        # Aggregate career stats across all stored tournaments
+        career: dict[str, dict[str, Any]] = {}
+
+        def get_career(base_name: str) -> dict[str, Any]:
+            if base_name not in career:
+                career[base_name] = {
+                    "tournaments": set(),
+                    "games": 0,
+                    "wins": 0,
+                    "losses": 0,
+                    "draws": 0,
+                    "ko_kills": 0,
+                    "ko_deaths": 0,
+                    "timeout_wins": 0,
+                    "total_damage_dealt": 0.0,
+                    "total_hp_lost": 0.0,
+                    "best_combo": 0,
+                    "total_ghost_steps": 0,
+                    "total_escapes": 0,
+                    "total_counters": 0,
+                    "total_guard_breaks": 0,
+                    "fighter_scores": {f: [] for f in ROSTER},
+                    "recent_matches": [],
+                }
+            return career[base_name]
+
+        if self.results_dir.is_dir():
+            for child in sorted(self.results_dir.iterdir()):
+                lb_file = child / "leaderboard.json"
+                if not lb_file.is_file():
+                    continue
+                try:
+                    t_data = self._normalize_tournament_payload(
+                        child.name, json.loads(lb_file.read_text(encoding="utf-8"))
+                    )
+                except Exception:
+                    continue
+                for m in t_data["matches"]:
+                    winner = int(m.get("winner", 0))
+                    reason = str(m.get("finish_reason", ""))
+                    for side, opp_side in ((1, 2), (2, 1)):
+                        bname = _base_bot_name(str(m.get(f"p{side}_bot", "")))
+                        c = get_career(bname)
+                        c["tournaments"].add(child.name)
+                        c["games"] += 1
+                        if winner == 0:
+                            c["draws"] += 1
+                            sc = 0.5
+                        elif winner == side:
+                            c["wins"] += 1
+                            sc = 1.0
+                            if reason == "timeout":
+                                c["timeout_wins"] += 1
+                        else:
+                            c["losses"] += 1
+                            sc = 0.0
+                        c["ko_kills"] += int(bool(m.get(f"p{side}_ko_kill", False)))
+                        c["ko_deaths"] += int(bool(m.get(f"p{opp_side}_ko_kill", False)))
+                        c["total_damage_dealt"] += float(m.get(f"p{side}_damage_dealt", 0.0))
+                        c["total_hp_lost"] += float(m.get(f"p{side}_hp_lost", 0.0))
+                        c["best_combo"] = max(c["best_combo"], int(m.get(f"p{side}_max_combo", 0)))
+                        c["total_ghost_steps"] += int(m.get(f"p{side}_ghost_steps", 0))
+                        c["total_escapes"] += int(m.get(f"p{side}_escapes", 0))
+                        c["total_counters"] += int(m.get(f"p{side}_counters", 0))
+                        c["total_guard_breaks"] += int(m.get(f"p{side}_guard_breaks", 0))
+                        fid = str(m.get(f"p{side}_fighter", ""))
+                        if fid in c["fighter_scores"]:
+                            c["fighter_scores"][fid].append(sc)
+
+        def pack_career(name: str) -> dict[str, Any]:
+            c = career.get(name)
+            if not c or c["games"] == 0:
+                return {
+                    "tournaments_played": 0,
+                    "games": 0,
+                    "wins": 0,
+                    "losses": 0,
+                    "draws": 0,
+                    "score_rate": 0.0,
+                    "ko_kills": 0,
+                    "ko_deaths": 0,
+                    "kd_ratio": 0.0,
+                    "timeout_wins": 0,
+                    "total_damage_dealt": 0.0,
+                    "total_hp_lost": 0.0,
+                    "avg_damage": 0.0,
+                    "avg_hp_lost": 0.0,
+                    "net_hp_diff": 0.0,
+                    "best_combo": 0,
+                    "total_ghost_steps": 0,
+                    "total_escapes": 0,
+                    "total_counters": 0,
+                    "total_guard_breaks": 0,
+                    "per_fighter_wr": {f: 0.0 for f in ROSTER},
+                }
+            g = c["games"]
+            avg_dmg = c["total_damage_dealt"] / g
+            avg_lost = c["total_hp_lost"] / g
+            per_f = {
+                f: round(sum(v) / len(v) * 100.0, 1) if v else 0.0
+                for f, v in c["fighter_scores"].items()
+            }
+            return {
+                "tournaments_played": len(c["tournaments"]),
+                "games": g,
+                "wins": c["wins"],
+                "losses": c["losses"],
+                "draws": c["draws"],
+                "score_rate": round((c["wins"] + 0.5 * c["draws"]) / g * 100.0, 1),
+                "ko_kills": c["ko_kills"],
+                "ko_deaths": c["ko_deaths"],
+                "kd_ratio": round(c["ko_kills"] / max(1, c["ko_deaths"]), 2),
+                "timeout_wins": c["timeout_wins"],
+                "total_damage_dealt": round(c["total_damage_dealt"], 1),
+                "total_hp_lost": round(c["total_hp_lost"], 1),
+                "avg_damage": round(avg_dmg, 1),
+                "avg_hp_lost": round(avg_lost, 1),
+                "net_hp_diff": round(avg_dmg - avg_lost, 1),
+                "best_combo": c["best_combo"],
+                "total_ghost_steps": c["total_ghost_steps"],
+                "total_escapes": c["total_escapes"],
+                "total_counters": c["total_counters"],
+                "total_guard_breaks": c["total_guard_breaks"],
+                "per_fighter_wr": per_f,
+            }
+
+        submissions: list[dict[str, Any]] = []
+        if self.submissions_dir.is_dir():
+            for child in sorted(self.submissions_dir.iterdir()):
+                if not child.is_dir():
+                    continue
+                rel_spec = f"submissions/{child.name}"
+                manifest: dict[str, Any] = {}
+                if (child / "manifest.json").is_file():
+                    try:
+                        manifest = json.loads((child / "manifest.json").read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+                receipt: dict[str, Any] = {}
+                if (child / "training_receipt.json").is_file():
+                    try:
+                        receipt = json.loads((child / "training_receipt.json").read_text(encoding="utf-8"))
+                    except Exception:
+                        pass
+                notes_md = ""
+                for nf in ("NOTES.md", "README.md"):
+                    if (child / nf).is_file():
+                        notes_md = (child / nf).read_text(encoding="utf-8", errors="replace")
+                        break
+
+                is_onnx = manifest.get("type") == "onnx"
+                receipt_valid = False
+                receipt_msg = "非 ONNX 提交（开放赛道）"
+                if is_onnx:
+                    try:
+                        verify_training_receipt(
+                            str(child),
+                            max_env_steps=1_000_000_000,
+                            max_wall_sec=3600.0,
+                            data_dir=self.data_dir,
+                        )
+                        receipt_valid = True
+                        receipt_msg = "纯 RL 凭证 & SHA-256 校验通过"
+                    except ValueError as exc:
+                        receipt_msg = str(exc)
+
+                bot_name = str(manifest.get("name") or child.name)
+                submissions.append(
+                    {
+                        "id": child.name,
+                        "name": bot_name,
+                        "spec": rel_spec,
+                        "kind": "submission",
+                        "track": "pure_rl" if is_onnx else "open",
+                        "arch": str(manifest.get("arch") or ("onnx" if is_onnx else "python")),
+                        "receipt_valid": receipt_valid,
+                        "receipt_message": receipt_msg,
+                        "training_env_steps": receipt.get("total_env_steps"),
+                        "training_wall_sec": receipt.get("wall_seconds"),
+                        "training_curve": receipt.get("curve", []),
+                        "training_meta": receipt.get("meta", {}),
+                        "notes_md": notes_md,
+                        "career": pack_career(bot_name),
+                    }
+                )
+
+        builtins: list[dict[str, Any]] = []
+        for bname, spec, desc in BUILTIN_SPECS:
+            builtins.append(
+                {
+                    "id": bname,
+                    "name": bname,
+                    "spec": spec,
+                    "kind": "builtin",
+                    "track": "open",
+                    "arch": "scripted",
+                    "receipt_valid": False,
+                    "receipt_message": desc,
+                    "training_env_steps": None,
+                    "training_wall_sec": None,
+                    "training_curve": [],
+                    "training_meta": {},
+                    "notes_md": f"### {bname}\n\n{desc}",
+                    "career": pack_career(bname),
+                }
+            )
+
+        return {"submissions": submissions, "builtins": builtins}
+
+    def get_or_generate_replay(self, req: dict[str, Any]) -> str:
+        # 1. Try existing replay file if provided
+        rp = req.get("replay_path")
+        if rp:
+            candidate = Path(rp)
+            if not candidate.is_absolute():
+                candidate = (self.root / candidate).resolve()
+            else:
+                candidate = candidate.resolve()
+            if str(candidate).startswith(str(self.root)) and candidate.is_file():
+                return candidate.read_text(encoding="utf-8")
+
+        # 2. Deterministic on-demand replay generation (~50ms in Rust!)
+        p1_spec = str(req.get("p1_spec") or "")
+        p2_spec = str(req.get("p2_spec") or "")
+        if not p1_spec or not p2_spec:
+            raise ValueError("Missing p1_spec / p2_spec to reconstruct replay")
+        p1_f = str(req.get("p1_fighter", "ichigo"))
+        p2_f = str(req.get("p2_fighter", "naruto"))
+        seed = int(req.get("seed", 1))
+        delay = int(req.get("obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES))
+        p1_label = req.get("p1_label")
+        p2_label = req.get("p2_label")
+
+        cache_key = f"{p1_spec}|{p2_spec}|{p1_f}|{p2_f}|{seed}|{delay}"
+        with self._cache_lock:
+            if cache_key in self._replay_cache:
+                self._replay_cache.move_to_end(cache_key)
+                return self._replay_cache[cache_key]
+
+        b1 = load_bot_from_spec(self._resolve_spec(p1_spec))
+        b2 = load_bot_from_spec(self._resolve_spec(p2_spec))
+        w1 = SandboxedBotWrapper(b1, display_name=str(p1_label or b1.name))
+        w2 = SandboxedBotWrapper(b2, display_name=str(p2_label or b2.name))
+
+        env = BvnDualEnv(
+            p1_fighter=p1_f,
+            p2_fighter=p2_f,
+            data_dir=self.data_dir,
+            obs_delay_frames=delay,
+            mirror_p2=True,
+            record_replay=True,
+            seed=seed,
+        )
+        o1, o2 = env.reset(seed=seed)
+        w1.reset(p1_f, p2_f, side=0, seed=seed)
+        w2.reset(p2_f, p1_f, side=1, seed=seed)
+
+        done = False
+        while not done and not w1.disqualified and not w2.disqualified:
+            m1, m2 = env.action_masks()
+            a1 = w1.act(o1, m1)
+            a2 = w2.act(o2, m2)
+            o1, o2, _, _, done, _ = env.step(a1, a2)
+
+        replay_json = env.export_replay_json(w1.name, w2.name)
+        with self._cache_lock:
+            self._replay_cache[cache_key] = replay_json
+            if len(self._replay_cache) > 32:
+                self._replay_cache.popitem(last=False)
+        return replay_json
+
+    def _resolve_spec(self, spec: str) -> str:
+        if spec.startswith("builtin:"):
+            return spec
+        p = Path(spec)
+        if p.is_absolute():
+            return str(p)
+        return str((self.root / p).resolve())
+
+    def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
+        bots = [str(b) for b in req.get("bots", [])]
+        if len(bots) < 2:
+            raise ValueError("请至少选择 2 个参赛 Bot")
+        name_raw = str(req.get("name") or f"cup_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
+        safe_name = re.sub(r"[^a-zA-Z0-9_\-\u4e00-\u9fff]+", "_", name_raw).strip("_") or "cup_run"
+        seeds = max(1, min(10, int(req.get("seeds", 1))))
+        track = str(req.get("track", "open"))
+        fighters = tuple(req.get("fighters") or ROSTER)
+        max_env_steps = int(req.get("max_env_steps", 1_000_000_000))
+        max_wall_sec = float(req.get("max_wall_sec", 3600.0))
+
+        job_id = uuid.uuid4().hex[:10]
+        job = {
+            "job_id": job_id,
+            "tournament_id": safe_name,
+            "status": "running",
+            "started_at": time.time(),
+            "error": None,
+        }
+        with self._jobs_lock:
+            self._jobs[job_id] = job
+
+        def _worker() -> None:
+            try:
+                resolved_bots = [self._resolve_spec(b) for b in bots]
+                runner = TournamentRunner(
+                    bots=resolved_bots,
+                    fighters=fighters,
+                    seeds_per_pair=seeds,
+                    track=track,
+                    max_env_steps=max_env_steps,
+                    max_wall_sec=max_wall_sec,
+                    isolated=True,
+                    output_dir=self.results_dir / safe_name,
+                    save_replays=6,
+                    data_dir=self.data_dir,
+                )
+                runner.run()
+                with self._jobs_lock:
+                    self._jobs[job_id]["status"] = "done"
+                    self._jobs[job_id]["finished_at"] = time.time()
+            except Exception as exc:
+                with self._jobs_lock:
+                    self._jobs[job_id]["status"] = "error"
+                    self._jobs[job_id]["error"] = str(exc)
+
+        threading.Thread(target=_worker, daemon=True).start()
+        return job
+
+    def get_job_status(self, job_id: str) -> dict[str, Any]:
+        with self._jobs_lock:
+            job = self._jobs.get(job_id)
+            if not job:
+                raise KeyError(f"Unknown job_id: {job_id}")
+            return dict(job)
+
+
+def make_handler(service: ArenaHubService):
+    class DashboardHandler(BaseHTTPRequestHandler):
+        def log_message(self, fmt: str, *args: Any) -> None:
+            pass  # keep desktop stderr quiet
+
+        def _send_bytes(
+            self,
+            code: int,
+            body: bytes,
+            content_type: str,
+            cache_control: str = "no-store",
+        ) -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", cache_control)
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _send_json(self, code: int, obj: Any) -> None:
+            body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+            self._send_bytes(code, body, "application/json; charset=utf-8")
+
+        def _read_json_body(self) -> dict[str, Any]:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            return json.loads(raw.decode("utf-8"))
+
+        def do_GET(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            try:
+                if path in ("/", "/index.html", "/dashboard.html"):
+                    html_path = service.viewer_dir / "dashboard.html"
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        html_path.read_bytes(),
+                        "text/html; charset=utf-8",
+                    )
+                    return
+                if path.startswith("/assets/"):
+                    rel = urllib.parse.unquote(path[len("/assets/"):]).lstrip("/")
+                    assets_root = (service.viewer_dir / "assets").resolve()
+                    target = (assets_root / rel).resolve()
+                    try:
+                        target.relative_to(assets_root)
+                    except ValueError:
+                        self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden asset path"})
+                        return
+                    if not target.is_file():
+                        self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Asset not found: {rel}"})
+                        return
+                    ext = target.suffix.lower()
+                    ctype = {
+                        ".png": "image/png",
+                        ".jpg": "image/jpeg",
+                        ".jpeg": "image/jpeg",
+                        ".mp3": "audio/mpeg",
+                        ".wav": "audio/wav",
+                        ".json": "application/json; charset=utf-8",
+                    }.get(ext, "application/octet-stream")
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        target.read_bytes(),
+                        ctype,
+                        cache_control="public, max-age=3600",
+                    )
+                    return
+                if path == "/api/health":
+                    self._send_json(
+                        HTTPStatus.OK,
+                        {"ok": True, "project_root": str(service.root), "roster": list(ROSTER)},
+                    )
+                    return
+                if path == "/api/bots":
+                    self._send_json(HTTPStatus.OK, service.list_bots())
+                    return
+                if path == "/api/tournaments":
+                    self._send_json(HTTPStatus.OK, service.list_tournaments())
+                    return
+                if path.startswith("/api/tournaments/"):
+                    t_id = urllib.parse.unquote(path.split("/api/tournaments/", 1)[1])
+                    self._send_json(HTTPStatus.OK, service.get_tournament(t_id))
+                    return
+                if path.startswith("/api/tournament/status/"):
+                    job_id = urllib.parse.unquote(path.split("/api/tournament/status/", 1)[1])
+                    self._send_json(HTTPStatus.OK, service.get_job_status(job_id))
+                    return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Not found: {path}"})
+            except FileNotFoundError as exc:
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+
+        def do_POST(self) -> None:
+            parsed = urllib.parse.urlparse(self.path)
+            path = parsed.path
+            try:
+                body = self._read_json_body()
+                if path in ("/api/replay", "/api/exhibition"):
+                    replay_json = service.get_or_generate_replay(body)
+                    self._send_bytes(
+                        HTTPStatus.OK,
+                        replay_json.encode("utf-8"),
+                        "application/json; charset=utf-8",
+                    )
+                    return
+                if path == "/api/tournament/run":
+                    job = service.start_tournament_job(body)
+                    self._send_json(HTTPStatus.OK, job)
+                    return
+                self._send_json(HTTPStatus.NOT_FOUND, {"error": f"Not found: {path}"})
+            except ValueError as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+            except Exception as exc:
+                self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+
+    return DashboardHandler
+
+
+def run_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
+    service = ArenaHubService()
+    server = ThreadingHTTPServer((host, port), make_handler(service))
+    actual_port = server.server_address[1]
+    url = f"http://{host}:{actual_port}/"
+    print(f"[BVN AI Arena Hub] Listening at {url}", flush=True)
+    if open_browser:
+        webbrowser.open(url)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description="BVN AI Arena Local Esports Hub Server")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--open", action="store_true")
+    args = p.parse_args()
+    run_server(host=args.host, port=args.port, open_browser=args.open)
+
+
+if __name__ == "__main__":
+    main()

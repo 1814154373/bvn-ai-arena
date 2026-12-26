@@ -1,0 +1,89 @@
+{
+  "receipt_version": "bvn_training_receipt_v1",
+  "bot_name": "ppo_gru_baseline",
+  "ruleset_id": "sports_v1",
+  "ruleset_fingerprint": "9265097065fa4483",
+  "obs_delay_frames": 15,
+  "seed": 42,
+  "num_envs": 64,
+  "max_env_steps": 299968,
+  "max_wall_sec": 1800.0,
+  "total_env_steps": 299968,
+  "wall_seconds": 59.69,
+  "total_episodes": 212,
+  "p1_wins": 130,
+  "p2_wins": 82,
+  "draws": 0,
+  "curve": [
+    {
+      "env_steps": 30016,
+      "wall_sec": 15.11,
+      "episodes": 4,
+      "p1_win_rate": 25.0
+    },
+    {
+      "env_steps": 60032,
+      "wall_sec": 20.07,
+      "episodes": 22,
+      "p1_win_rate": 27.27
+    },
+    {
+      "env_steps": 90048,
+      "wall_sec": 24.6,
+      "episodes": 19,
+      "p1_win_rate": 52.63
+    },
+    {
+      "env_steps": 120000,
+      "wall_sec": 29.56,
+      "episodes": 13,
+      "p1_win_rate": 46.15
+    },
+    {
+      "env_steps": 150016,
+      "wall_sec": 34.61,
+      "episodes": 22,
+      "p1_win_rate": 50.0
+    },
+    {
+      "env_steps": 180032,
+      "wall_sec": 38.83,
+      "episodes": 20,
+      "p1_win_rate": 60.0
+    },
+    {
+      "env_steps": 209984,
+      "wall_sec": 43.98,
+      "episodes": 27,
+      "p1_win_rate": 85.19
+    },
+    {
+      "env_steps": 240000,
+      "wall_sec": 49.5,
+      "episodes": 31,
+      "p1_win_rate": 80.65
+    },
+    {
+      "env_steps": 270016,
+      "wall_sec": 53.91,
+      "episodes": 24,
+      "p1_win_rate": 70.83
+    },
+    {
+      "env_steps": 299968,
+      "wall_sec": 58.94,
+      "episodes": 30,
+      "p1_win_rate": 63.33
+    }
+  ],
+  "model_file": "policy.onnx",
+  "model_sha256": "8cfbae12ef8d857dd68ea841472e8c1c5a33232dca17742771a5334870625fbf",
+  "meta": {
+    "algorithm": "Masked-PPO (gru, seq_len=16) + Dynamic Pool & Historical Self-Play",
+    "hidden": 192,
+    "seq_len": 16,
+    "lr": 0.0003,
+    "completed_updates": 37,
+    "stop_reason": "completed"
+  }
+}

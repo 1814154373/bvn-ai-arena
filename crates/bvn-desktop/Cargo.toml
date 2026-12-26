@@ -1,0 +1,18 @@
+[package]
+name = "bvn-desktop"
+version = "0.1.0"
+edition = "2021"
+description = "Native Windows WebView2 desktop client for BVN AI Arena"
+
+[[bin]]
+name = "bvn_ai_arena"
+path = "src/main.rs"
+
+[dependencies]
+tao = "0.33"
+wry = "0.51"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true
