@@ -148,7 +148,15 @@ def test_canonical_json_kernel_binding_and_unlimited_receipt(tmp_path):
     path.write_text(json.dumps(cfg))
     assert fp != compute_ruleset_fingerprint(data)
     sub = tmp_path / "submission"
-    shutil.copytree(default_data_dir().parent / "submissions" / "smoke_gru_v2", sub)
+    # Exercise receipt metadata independently of generated training artifacts.
+    sub.mkdir()
+    (sub / "manifest.json").write_text(json.dumps({"type": "onnx", "model_path": "policy.onnx"}))
+    model = sub / "policy.onnx"
+    model.write_bytes(b"receipt parser fixture only")
+    audit = BudgetedVecEnv(num_envs=1)
+    audit.reset_all()
+    audit.step_batch([0], [0])
+    audit.save_receipt(sub, "receipt-parser", model)
     receipt = json.loads((sub / "training_receipt.json").read_text())
     receipt.update(total_env_steps=2_000_000_000, wall_seconds=7200)
     (sub / "training_receipt.json").write_text(json.dumps(receipt))

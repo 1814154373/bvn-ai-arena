@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import argparse
 import copy
+import hashlib
+import platform
+from importlib.metadata import version
 import json
 import random
 import sys
@@ -31,6 +34,10 @@ from bvn_arena import (
     load_bot_from_spec,
     SandboxedBotWrapper,
 )
+
+
+from bvn_arena.bot_api import submission_identity
+from bvn_arena.budget import compute_file_sha256
 
 
 def seed_everything(seed: int) -> None:
@@ -391,13 +398,22 @@ def train(args: argparse.Namespace) -> Path:
     sp_model.load_state_dict(sp_history[-1])
     sp_model.eval()
 
+    checkpoint_sha = None
     if args.opponent_checkpoint:
-        sp_model.load_state_dict(torch.load(args.opponent_checkpoint, map_location=device, weights_only=True))
+        with Path(args.opponent_checkpoint).open("rb") as checkpoint:
+            checkpoint_sha = hashlib.file_digest(checkpoint, "sha256").hexdigest()
+            checkpoint.seek(0)
+            sp_model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
         if not args.opponent:
             pool = ["selfplay"]
 
+    opponent_artifacts = {spec: submission_identity(spec) for spec in set(pool) if spec != "selfplay"}
+    opponent_draws = {spec: 0 for spec in pool}
+    history_choices = []
+
     def sample_opponent(idx):
         spec = pool[int(rng.integers(len(pool)))]
+        opponent_draws[spec] += 1
         if spec == "selfplay":
             return None
         bot = SandboxedBotWrapper(load_bot_from_spec(spec), timeout_ms=float("inf"))
@@ -425,8 +441,11 @@ def train(args: argparse.Namespace) -> Path:
                 sp_history.append(copy.deepcopy(last_complete_state))
                 if len(sp_history) > 8:
                     sp_history.pop(0)
-                chosen_ckpt = sp_history[int(rng.integers(0, len(sp_history)))]
-                sp_model.load_state_dict(chosen_ckpt)
+                slot = int(rng.integers(len(sp_history)))
+                history_choices.append({"update": update, "pool_index": slot})
+                sp_model.load_state_dict(sp_history[slot])
+                if h_p2 is not None:
+                    h_p2.zero_()
                 sp_model.eval()
 
             obs_buf = np.zeros((steps_this_rollout, args.num_envs, OBS_DIM), dtype=np.float32)
@@ -624,6 +643,14 @@ def train(args: argparse.Namespace) -> Path:
             "policy_changed": policy_changed,
             "training_args": vars(args),
             "opponent_pool": pool,
+            "opponent_artifacts": opponent_artifacts,
+            "opponent_draws": opponent_draws,
+            "opponent_checkpoint_sha256": checkpoint_sha,
+            "selfplay_history_choices": history_choices,
+            "trainer_sha256": compute_file_sha256(__file__),
+            "software": {name: version(name) for name in ("numpy", "torch", "onnx", "onnxruntime")},
+            "device": str(device),
+            "hardware": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine(),
             "matchups": env.matchups,
             "through_export_seconds": time.perf_counter() - started,
             "stop_reason": stop_reason,

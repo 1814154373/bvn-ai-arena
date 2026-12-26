@@ -19,7 +19,7 @@ def run(root):
     (root / "viewer").mkdir()
     for page in ("dashboard.html", "index.html"):
         shutil.copyfile(source / "viewer" / page, root / "viewer" / page)
-    shutil.copytree(source / "submissions" / "smoke_gru_v2", root / "submissions" / "smoke_gru_v2")
+    shutil.copytree(source / "submissions" / "ppo_gru_baseline", root / "submissions" / "ppo_gru_baseline")
     svc = ArenaHubService(root)
     cup = svc.results_dir / "browser-fixture"
     res = TournamentRunner(["builtin:L2", "builtin:L3"], fighters=("ichigo",), output_dir=cup).run()
@@ -49,7 +49,7 @@ def run(root):
             page.locator("#btnReset").click()
             print("PASS archive, original replay, speed, frame controls and hitboxes")
             page.locator("[data-tab=bots]").click()
-            expect(page.locator("#botListScroll")).to_contain_text("smoke_gru_v2")
+            expect(page.locator("#botListScroll")).to_contain_text("ppo_gru_baseline")
             page.locator("[data-tab=play]").click()
             page.locator("#exP1Bot").select_option("builtin:L2")
             page.locator("#exP2Bot").select_option("builtin:L3")
