@@ -10,17 +10,33 @@
 
 ---
 
+## 源码、规则与历史结果
+
+- 原始私有基线提交：`8f7073f98f8092622a77c2e749b9c42ab873d3e0`。核对报告在 [docs/机制核对.md](docs/机制核对.md)（审计原件，不等同于已实现列表）；修复实现及其证据边界见 [docs/mechanics-repair.md](docs/mechanics-repair.md)。
+- 现有 `submissions/ppo_gru_baseline/policy.onnx` 与训练收据属于原始竞技机制的历史基准；规则修订不会自动使其成为重新训练好的新版本策略。旧模型保留，用新规则正式比较需统一重新训练、验证并组织新比赛。纯 RL 赛道校验会核对训练收据中的规则指纹，新规则下旧收据不能作为合规参赛依据；保留旧收据原样，不手工改写或绕过校验。
+- 已有比赛和录像原样保留在本机 `results/`，固定动作录像可供回顾；规则修订后同种子/同模型重新生成的比赛不能与旧成绩混记，也不能声称等价复现旧比赛。新比赛请使用新输出目录，记录引擎提交、规则和角色配置版本，正式榜单须同版本同预算。历史结果与模型对照使用原始基线源码。
+- [源码基线和本机媒体边界](docs/源码基线.md)：Git 仓库不分发原作图集、音频、原游戏、历史录像、训练检查点、桌面 EXE 或环境缓存；本机合法持有素材可以继续用于观战。这不影响无头竞技机制和安全测试。
+
 ## 快速开始
 
 ### 1. 安装依赖并编译 Rust 内核
 
 ```powershell
-# 同步完整环境（自动安装 PyTorch CUDA 12.8、ONNXRuntime 并编译 Rust 扩展）
-uv sync
+# 同步依赖与项目（现有 uv.lock 锁定；Windows/Linux 使用 PyTorch CUDA 12.8 索引）
+uv sync --locked
 
-# 如修改了 Rust 内核代码需重新编译 release 扩展：
-# .\scripts\build_core.ps1
+# 修改 Rust 内核后，Windows 重新编译并更新 PyO3 release 扩展：
+.\scripts\build_core.ps1
+
+# 包括机制测试、比赛公平性及本地 HTTP 安全；本地第三方视觉/声音资产不属于必要依赖。
+uv run --no-sync pytest -q
+# 如已安装 Node.js，额外验证真实观战 JS 动画解析（不依赖原版资产）：
+node tests/test_dashboard_animation.js
 ```
+
+安装环境：Python 3.11+、Rust/Cargo、uv；Windows 需 MSVC C++ 工具链及 Windows SDK。本仓库原始 `.cargo/config.toml` 固定开发机 MSVC/SDK 路径；其他 Windows 环境先将路径调整到实际安装位置（保留版本锁）。如不需桌面界面，核心也可直接使用 maturin 重新构建（`uv run --no-sync maturin develop --release`）。
+
+媒体可选：没有 `viewer/assets/` 时，测试会明确跳过本地图集/音效完整性项目；独立的 HTTP 安全测试仍使用自建临时数据验证有效静态文件、缺失文件与路径穿越。不得因此把未测试的素材报作通过。本文 [原始基线说明](docs/源码基线.md) 也列出未上传内容。
 
 ### 2. 跑一次吞吐量压测与单局对战录像
 
@@ -51,3 +67,19 @@ uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto -
    ```powershell
    uv run bvn-arena tournament --bots builtin:L2 builtin:L3 submissions/agent_a submissions/agent_b --out results/cup_01
    ```
+
+
+### 5. 本地桌面与后台服务
+
+桌面是 Rust/Wry WebView2 壳，启动同一 Python 后端，无须复制虚拟环境或预编译扩展到 GitHub：
+
+```powershell
+# 编译桌面壳（仅 Windows，需 Edge WebView2 Runtime）。
+.\scripts\build_desktop.ps1
+# 从项目根运行刚生成的桌面应用。
+& ".\BVN AI Arena.exe"
+# 或只启动后台并访问浏览器观战界面（不同时启动两个入口）。
+uv run --no-sync python -m bvn_arena.dashboard_server --host 127.0.0.1 --port 8765
+```
+
+浏览器地址为 http://127.0.0.1:8765/。用 `/api/health` 检查后端存活，并通过界面生成对战回放验证当前内核；退出桌面会停止其自行启动的后台。仅在本机回环地址使用该服务，不作为对公网开放的赛事后端。新 Rust 机制代码需先重编译 Python 扩展，不能只靠源码修改或重建外壳来证明生效。

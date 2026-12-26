@@ -3,6 +3,9 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
+fn default_ghost_scales() -> [f32; 3] { [0.7, 0.4, 0.0] }
+fn one_frame() -> u32 { 1 }
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RulesConfig {
     pub ruleset_id: String,
@@ -16,6 +19,14 @@ pub struct RulesConfig {
     pub allow_bankai: bool,
     pub allow_assist: bool,
     pub allow_ghost_step: bool,
+    #[serde(default)]
+    pub training_mode: bool,
+    #[serde(default = "default_ghost_scales")]
+    pub ghost_chain_damage_scales: [f32; 3],
+    #[serde(default = "one_frame")]
+    pub guard_startup_frames: u32,
+    #[serde(default = "one_frame")]
+    pub guard_release_frames: u32,
     pub allow_special_escape: bool,
     pub infinite_combo_protection: bool,
     pub initial_qi: f32,
@@ -105,6 +116,9 @@ pub struct ProjectileSpec {
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
     pub breaks_guard: bool,
+    /// Explicit strong-break class: ordinary guard-breaking strikes only lock their own hit.
+    #[serde(default)]
+    pub strong_guard_break: bool,
     pub is_knockdown: bool,
     pub no_escape: bool,
     pub is_super: bool,
@@ -136,6 +150,9 @@ pub struct MoveSpec {
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
     pub breaks_guard: bool,
+    /// Explicit strong-break class: ordinary guard-breaking strikes only lock their own hit.
+    #[serde(default)]
+    pub strong_guard_break: bool,
     pub is_throw: bool,
     pub is_knockdown: bool,
     pub no_escape: bool,

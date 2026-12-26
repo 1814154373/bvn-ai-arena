@@ -1733,6 +1733,17 @@ const MOVE_TOTAL_FRAMES = {
   skill_down: 22, skill_up: 24, skill_ranged: 24, skill_special: 30,
   throw: 20, bisha: 36, bisha_up: 38, bisha_super: 46,
 };
+// Engine move IDs need not equal the names in a locally installed atlas.
+const MOVE_ANIMATION_ALIASES = {
+  z_attack_4: "attack_3",
+  air_attack: "attack_air",
+  ranged: "skill_ranged",
+  air_ranged: "skill_ranged",
+  skill_special_down: "skill_special",
+  skill_special_up: "skill_special",
+  counter_chidori: "skill_special",
+  air_bisha: "bisha",
+};
 const BISHA_CALLOUTS = {
   ichigo: { bisha: "月牙天冲!", bisha_up: "上段月牙!", bisha_super: "真·月牙天冲!!" },
   naruto: { bisha: "螺旋丸!", bisha_up: "大玉螺旋丸!", bisha_super: "风遁·螺旋手里剑!!" },
@@ -2247,6 +2258,15 @@ function pickAnimAndFrame(f, meta, globalFrame, isWinnerEnd) {
   else if (f.state === 12) key = "bisha";
 
   let seq = atlas.anims[key];
+  // Prefer a dedicated sequence when present; otherwise reuse the existing animation
+  // for that move type instead of accidentally rendering an unknown engine ID as idle.
+  if ((!seq || !seq.length) && f.state === 5) {
+    const alias = MOVE_ANIMATION_ALIASES[key];
+    if (alias && atlas.anims[alias]?.length) {
+      key = alias;
+      seq = atlas.anims[key];
+    }
+  }
   if (!seq || !seq.length) {
     if (key.startsWith("attack")) seq = atlas.anims.attack_1;
     else if (key.startsWith("skill")) seq = atlas.anims.skill_special || atlas.anims.skill_ranged || atlas.anims.attack_2;
@@ -2266,7 +2286,11 @@ function pickAnimAndFrame(f, meta, globalFrame, isWinnerEnd) {
   } else if (key === "win") {
     idx = Math.min(seq.length - 1, Math.max(0, Math.floor((curFrame - (replay.frames.length - 36)) / 2)));
   } else if (f.state === 5) {
-    const estTotal = MOVE_TOTAL_FRAMES[key] || 20;
+    // New and existing replays contain the actual remaining frames. Unlike visual
+    // aliases, this preserves each character/phase's exact mechanical timing.
+    const recordedTotal = Number.isFinite(f.move_remaining_frames) && f.move_remaining_frames >= 0
+      ? f.state_frame + f.move_remaining_frames : 0;
+    const estTotal = recordedTotal > 0 ? recordedTotal : (MOVE_TOTAL_FRAMES[key] || 20);
     const progress = Math.min(0.999, f.state_frame / estTotal);
     idx = Math.min(seq.length - 1, Math.floor(progress * seq.length));
   } else {

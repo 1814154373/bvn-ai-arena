@@ -127,6 +127,18 @@ pub struct FighterRuntime {
     pub stun_remaining: u32,
     pub invuln_frames: u32,
     pub current_move_idx: Option<usize>,
+    /// Unique per fighter and reset; missiles retain this ID after a move ends.
+    pub cast_id: u64,
+    pub melee_contact: bool,
+    pub blocked_by_cast: Option<u64>,
+    pub skill_casts_taken: Vec<(usize, u64)>,
+    pub ghost_chain_count: u32,
+    pub combo_escape_locked: bool,
+    pub knockdown_protected: bool,
+    pub guard_release_left: u32,
+    pub ghost_dash_window: u8,
+    pub guard_side: f32,
+    pub ghost_landing_lag: bool,
     pub move_has_hit: bool,
     pub move_was_blocked: bool,
     pub last_hit_frame: u32,
@@ -170,6 +182,17 @@ impl FighterRuntime {
             stun_remaining: 0,
             invuln_frames: 0,
             current_move_idx: None,
+            cast_id: 0,
+            melee_contact: false,
+            blocked_by_cast: None,
+            skill_casts_taken: Vec::with_capacity(8),
+            ghost_chain_count: 0,
+            combo_escape_locked: false,
+            knockdown_protected: false,
+            guard_release_left: 0,
+            ghost_dash_window: 0,
+            guard_side: 0.0,
+            ghost_landing_lag: false,
             move_has_hit: false,
             move_was_blocked: false,
             last_hit_frame: 0,
@@ -257,6 +280,7 @@ impl FighterRuntime {
         rules.allow_special_escape
             && self.state == FighterStateKind::Hitstun
             && !self.hit_no_escape
+            && !self.combo_escape_locked
             && self.escape_cd == 0
             && self.stamina >= rules.escape_stamina_cost
     }
@@ -266,6 +290,8 @@ impl FighterRuntime {
 pub struct ProjectileRuntime {
     pub id: u32,
     pub owner: usize, // 0 or 1
+    pub source_move: usize,
+    pub source_cast: u64,
     pub x: f32,
     pub y: f32,
     pub vx: f32,
@@ -282,6 +308,7 @@ pub struct ProjectileRuntime {
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
     pub breaks_guard: bool,
+    pub strong_guard_break: bool,
     pub is_knockdown: bool,
     pub no_escape: bool,
     pub is_super: bool,
@@ -320,6 +347,14 @@ pub struct FighterSnapshot {
     pub in_counter_window: bool,
     pub current_move_id: i32,
     pub current_move_name: String,
+    #[serde(default)]
+    pub cast_id: u64,
+    #[serde(default)]
+    pub ghost_chain_count: u32,
+    #[serde(default)]
+    pub combo_escape_locked: bool,
+    #[serde(default)]
+    pub knockdown_protected: bool,
     pub move_remaining_frames: u32,
     pub move_has_hit_or_blocked: bool,
     pub can_ghost_step: bool,
@@ -393,6 +428,10 @@ impl FighterSnapshot {
             in_counter_window: rt.in_counter_window(cfg),
             current_move_id: move_id,
             current_move_name: move_name,
+            cast_id: rt.cast_id,
+            ghost_chain_count: rt.ghost_chain_count,
+            combo_escape_locked: rt.combo_escape_locked,
+            knockdown_protected: rt.knockdown_protected,
             move_remaining_frames: move_rem,
             move_has_hit_or_blocked: rt.move_has_hit || rt.move_was_blocked,
             can_ghost_step: rt.can_ghost_step(rules),

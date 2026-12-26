@@ -663,15 +663,16 @@ def test_dashboard_hub_service_telemetry_and_on_demand_replay(tmp_path: Path) ->
     assert rep["stats"]["p1_damage_dealt"] >= 0.0
 
 
-def test_bvn_assets_manifest_and_static_serving_security() -> None:
-    """Verify authentic BVN maps, portraits, pixel-art fighters, VFX, and audio serve cleanly and block traversal."""
+def test_bvn_local_assets_manifest() -> None:
+    """Verify locally installed, optional presentation assets; fail on an incomplete asset tree."""
     import threading
-    import urllib.error
     import urllib.request
     from http.server import ThreadingHTTPServer
     from bvn_arena.dashboard_server import ArenaHubService, make_handler
 
     svc = ArenaHubService()
+    if not (svc.viewer_dir / "assets").is_dir():
+        pytest.skip("Optional local presentation assets not distributed with the source repository")
     server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc))
     port = server.server_address[1]
     t = threading.Thread(target=server.serve_forever, daemon=True)
@@ -693,10 +694,51 @@ def test_bvn_assets_manifest_and_static_serving_security() -> None:
                 assert r.status == 200 and r.read(4) == b"\x89PNG"
         with urllib.request.urlopen(f"{base}/assets/audio/sfx/ko.mp3", timeout=5) as r:
             assert r.status == 200 and len(r.read()) > 1000
-        # Ensure directory traversal outside viewer/assets/ is rejected (403)
-        with pytest.raises(urllib.error.HTTPError) as exc:
-            urllib.request.urlopen(f"{base}/assets/..%2F..%2Fpyproject.toml", timeout=5)
-        assert exc.value.code == 403
     finally:
         server.shutdown()
         server.server_close()
+        t.join(timeout=5)
+
+
+def test_bvn_static_serving_security_without_media(tmp_path: Path) -> None:
+    """Exercise the actual HTTP route with our own fixture, even in a clean clone without original media."""
+    import shutil
+    import threading
+    import urllib.error
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+    from bvn_arena.dashboard_server import ArenaHubService, make_handler
+
+    shutil.copytree(default_data_dir(), tmp_path / "data")
+    assets = tmp_path / "viewer" / "assets"
+    assets.mkdir(parents=True)
+    (assets / "fixture.json").write_text('{"fixture": true}', encoding="utf-8")
+    (tmp_path / "outside.txt").write_text("outside the public asset root", encoding="utf-8")
+    svc = ArenaHubService(project_root=tmp_path)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc))
+    port = server.server_address[1]
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    try:
+        base = f"http://127.0.0.1:{port}"
+        with urllib.request.urlopen(f"{base}/assets/fixture.json", timeout=5) as r:
+            assert r.status == 200 and json.loads(r.read()) == {"fixture": True}
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/assets/missing.png", timeout=5)
+        assert exc.value.code == 404
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/assets/..%2F..%2Foutside.txt", timeout=5)
+        assert exc.value.code == 403
+        # The directory-wide ignore does not weaken the route's security guarantees.
+        # A second check with no actual asset tree exercises the source-only clone case.
+        svc.viewer_dir = tmp_path / "absent_viewer"
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/assets/..%2F..%2Foutside.txt", timeout=5)
+        assert exc.value.code == 403
+        with pytest.raises(urllib.error.HTTPError) as exc:
+            urllib.request.urlopen(f"{base}/assets/fixture.json", timeout=5)
+        assert exc.value.code == 404
+    finally:
+        server.shutdown()
+        server.server_close()
+        t.join(timeout=5)

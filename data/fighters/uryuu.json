@@ -140,7 +140,7 @@
       "move_vy": 2.0,
       "move_start_frame": 4,
       "move_end_frame": 9,
-      "hitbox": { "ox": 42.0, "oy": 38.0, "w": 66.0, "h": 52.0 },
+      "hitbox": null,
       "damage": 44.0,
       "hitstun": 17,
       "blockstun": 10,
@@ -162,7 +162,32 @@
       "cancel_on_hit": ["air_ranged", "air_bisha"],
       "cancel_on_block": ["air_ranged"],
       "cancel_window": [7, 15],
-      "projectiles": []
+      "projectiles": [
+        {
+          "spawn_frame": 6,
+          "ox": 42.0,
+          "oy": 38.0,
+          "w": 52.0,
+          "h": 18.0,
+          "vx": 19.0,
+          "vy": 0.0,
+          "ttl": 55,
+          "damage": 44.0,
+          "hitstun": 17,
+          "blockstun": 10,
+          "guard_damage": 11.0,
+          "knockback_x": 7.5,
+          "knockback_y": 3.0,
+          "qi_gain_hit": 9.0,
+          "qi_gain_block": 4.0,
+          "breaks_guard": false,
+          "is_knockdown": false,
+          "no_escape": false,
+          "is_super": false,
+          "piercing": false,
+          "color": "#38bdf8"
+        }
+      ]
     },
     "skill_down": {
       "id": "skill_down",
