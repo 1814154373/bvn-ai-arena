@@ -1303,9 +1303,7 @@ function jumpToBotMatches(botName) {
 function renderTournOverview() {
   const t = activeTourn;
   if (!t) return;
-  const leaders = t.leaderboard.filter(r => r.rank === 1);
-  const champ = {...t.leaderboard[0], bot: leaders.map(r => r.bot).join("、")};
-  if (t.series && !t.series.some(r => r.winner)) champ.bot = "未决";
+  const champ = {...t.leaderboard[0], bot: t.champion};
 
   document.getElementById("tournKpis").innerHTML = `
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span><span class="pill warn">Elo ${champ?.bt_elo || 1500}</span></div><div class="kpi-v" style="color:var(--gold);">${escHtml(champ?.bot || "—")}</div><div class="kpi-s">总积分率 ${champ?.score_rate || 0}%</div></div>
@@ -1342,7 +1340,7 @@ function renderTournOverview() {
       <tbody>
         ${lb.map((r, i) => `
           <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches('${r.bot.replace(/'/g, "\\'")}')">
-            <td><span class="rank-badge ${i < 3 ? "r" + (i + 1) : ""}">${i + 1}</span></td>
+            <td><span class="rank-badge ${r.rank <= 3 ? "r" + r.rank : ""}">${r.rank}</span></td>
             <td><strong>${escHtml(r.bot)}</strong></td>
             <td class="muted">${r.wins}-${r.losses}-${r.draws}</td>
             <td class="num">
@@ -1966,11 +1964,7 @@ async function watchTournamentMatch(matchIndex) {
   bvnAudio.ensureCtx();
   showToast("正在加载 60 FPS 录像...");
   await watchReplay({
-    replay_path: m.replay_path, archived: true,
-    p1_spec: m.p1_bot_spec, p2_spec: m.p2_bot_spec,
-    p1_fighter: m.p1_fighter, p2_fighter: m.p2_fighter,
-    seed: m.seed, obs_delay_frames: activeTourn.obs_delay_frames ?? 15,
-    p1_label: m.p1_bot, p2_label: m.p2_bot,
+    tournament_id: activeTourn.id, match_index: matchIndex, archived: true,
   });
 }
 

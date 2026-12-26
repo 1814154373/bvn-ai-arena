@@ -5,6 +5,7 @@ from pathlib import Path
 
 from . import _bvn_core
 from .budget import compute_ruleset_fingerprint
+from .constants import competition_rules
 from .env import BvnDualEnv
 
 
@@ -24,24 +25,39 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
                      replay["obs_delay_frames"], replay["mirror_p2"], True, replay["seed"])
     env.reset(replay["seed"])
     done = False
+    last_damage_frame = 0
     for pair in actions:
         if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < 19 for a in pair):
             raise ValueError("Invalid input sequence or input after terminal frame")
-        _, _, _, _, done, _ = env.step(*pair)
+        _, _, _, _, done, info = env.step(*pair)
+        if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
+            last_damage_frame = info["frame"]
     rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
     if frames != rebuilt["frames"]:
         raise ValueError("Archived frames differ from deterministic simulation")
     stats, verdict = replay["stats"], replay["adjudication"]
     reason, winner = verdict["reason"], verdict["winner"]
+    p1_dq, p2_dq = verdict["p1_dq"], verdict["p2_dq"]
+    if type(winner) is not int or type(p1_dq) is not bool or type(p2_dq) is not bool:
+        raise ValueError("Invalid recorded verdict")
     if done:
-        if (winner, reason) != (rebuilt["stats"]["winner"], rebuilt["stats"]["finish_reason"]):
+        if p1_dq or p2_dq or (winner, reason) != (rebuilt["stats"]["winner"], rebuilt["stats"]["finish_reason"]):
             raise ValueError("Native game result differs from adjudication")
-    elif verdict["p1_dq"] or verdict["p2_dq"]:
-        expected = 0 if verdict["p1_dq"] and verdict["p2_dq"] else (2 if verdict["p1_dq"] else 1)
-        if winner != expected or not reason.startswith(("p1_dq(", "p2_dq(", "double_dq(")):
+    elif p1_dq or p2_dq:
+        r1, r2 = verdict["p1"]["reason"], verdict["p2"]["reason"]
+        if p1_dq and p2_dq:
+            expected = (0, f"double_dq({r1}; {r2})")
+        elif p1_dq:
+            expected = (2, f"p1_dq({r1})")
+        else:
+            expected = (1, f"p2_dq({r2})")
+        if (winner, reason) != expected or bool(r1) != p1_dq or bool(r2) != p2_dq:
             raise ValueError("Invalid recorded forfeit")
     elif winner != 0 or reason not in {"technical_abort_no_damage", "technical_abort_operator"}:
         raise ValueError("Unfinished simulation requires a recorded technical abort or forfeit")
+    elif reason == "technical_abort_no_damage":
+        if len(actions) - last_damage_frame != competition_rules(data_dir)["stall_watchdog_frames"]:
+            raise ValueError("Invalid recorded no-damage watchdog interval")
     expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
     if stats != expected_stats:
         raise ValueError("Archived stats differ from adjudicated simulation")

@@ -1,18 +1,18 @@
 # BVN AI Arena — 参赛 AI Agent 技术规格书 (`SPEC.md`)
 
-本规格书面向所有参赛 AI Agent 与强化学习开发者，完整定义 **BVN AI Arena (`sports_v1`)** 的规则、观测空间、动作空间、角色数据与 Bot 交付契约。
+本规格书面向所有参赛 AI Agent 与强化学习开发者，完整定义 **BVN AI Arena (`sports_v2`)** 的规则、观测空间、动作空间、角色数据与 Bot 交付契约。
 
 ---
 
 ## 1. 比赛核心规则 (`data/rules/sports_v1.json`)
 
-- **仿真频率**：严格确定性 **60 FPS**（单局最长 60 秒 = `3600` 帧）。
+- **仿真频率**：确定性 **60 FPS**，正式单局无倒计时，时间特征 `obs[0]` 恒为 1。无伤害看门狗只会产生技术中止。
 - **0.25 秒拟真反应延迟（内核强制执行）**：
   - `obs_delay_frames = 15`（`250 ms`）。
   - 自身状态与己方飞行道具为 **0 帧无延迟**；**对手状态与敌方飞行道具强制延迟 15 帧**。
   - 短起手技（5~12 帧）不可纯靠视觉反应瞬防，必须结合距离立回、预判与节奏博弈。
 - **核心资源**：
-  - **HP**：100% 血量（一护 1000 / 鸣人 980 / 佐助 980 / 雨龙 930），击倒归零或超时血量百分比高者胜。
+  - **HP**：每局重置为角色配置基础 HP 的 **200%**。一方 HP 归零判 KO；同帧双方归零为双 KO。禁止按时间或剩余血量决胜。
   - **耐力（Stamina, `0..100`）**：瞬步消耗 `18`，防御受击削耐（耐力归零触发 **38 帧破防僵直**）；耐力 `< 30` 进入 **耐力过载**，恢复速率减半（`0.36/f -> 0.18/f`）；跳跃/防御/攻击/受击期间不回耐。
   - **气（Qi, `0..300`）**：满 3 格气；1 格（`100`）放普通/对空/空中必杀，3 格（`300`）放超必杀；**`>= 60` 气量刻度线**可触发幽步。
 - **高阶竞技机制**：
@@ -45,7 +45,7 @@
 
 | 索引范围 | 含义 | 延迟 |
 |---|---|---|
-| `0..3` | `[剩余时间比, 延迟秒数, rel_dx/1200, rel_dy/300]` | `rel_dx/dy` 使用延迟后对手坐标 |
+| `0..3` | `[无限时为 1, 延迟秒数, rel_dx/1200, rel_dy/300]` | `rel_dx/dy` 使用延迟后对手坐标 |
 | `4..31` | **己方 28 维状态**：`x, y, vx, vy, facing, hp%, stam%, overload, qi%, can_ghost, can_escape, escape_cd%, on_ground, jumps_left/2, state/14, state_frame/60, stun_rem/40, invuln/20, in_counter, move_id/18, move_rem/50, move_connected, combo_taken/10, combo_meter/180, fighter_onehot[4]` | **0 帧无延迟** |
 | `32..59` | **对手 28 维状态**（同上结构） | **延迟 15 帧 (0.25s)** |
 | `60..83` | **场上 4 个最近飞行道具槽位**（每槽 6 维：`[active, is_enemy(+1/-1), rel_dx/1200, rel_dy/300, vx/25, vy/25]`），敌方威胁优先排序 | 己方 0 帧 / **敌方延迟 15 帧** |
@@ -98,7 +98,9 @@
 ### 5.2 进程隔离与严格裁判规则
 - 所有校验（`validate`）与正式赛（`tournament`）默认在**独立子进程（`SubprocessBotRunner`）**中运行每个 Bot，对 `load / reset / act` 施加硬超时看门狗，死循环卡死或崩溃仅终止该选手进程并判负。
 - **严禁非法动作**：返回非整数、`bool` 或越界动作（`<0` 或 `>=19`）不再兜底，**出现 1 次即判校验失败或当场判负**。
-- 正式锦标赛采用 **4×4=16 全角色组合 × 同角色同种子互换 Bot**（每种子 32 局/对，正式 `--seeds 5` 为 160 局/对），主排名按**总积分率**，辅助指标为**置换不变 Bradley-Terry Elo**。
+- 每次 act 的 **250 ms 单步硬限**由父进程单调时钟测量，从发送开始到收到整条回复；超过即判该小局负。恰好等于边界有效。双方都要判罚，崩溃、断连、一次非法返回与超时均有记录。15 帧只表示仿真观察延迟。掩码用于表示当前可执行性，越界、布尔值和非整数属于协议非法。
+- 每对 Bot、每个种子有 16 个角色组合、32 场镜像 BO3；小局数由赛果决定。每个系列最多三小局，先到两胜；小局间交换侧别、角色跟随选手，并重置血量、资源和策略进程。镜像系列共享各小局种子，交换参赛者。单边弃权由对方赢该局；双 KO 无小局胜者；双边弃权、操作员中止或连续 3600 帧无伤害均不给胜分。系列未到两胜记未决。
+- 榜单使用已决系列的胜率和 Bradley–Terry Elo，分数与 Elo 同值并列；未决系列另列。单局伤害、HP、连段属于诊断项。操作员中止的赛事保留已有部分结果，冠军未决。
 
 ### 5.3 官方验收与开赛命令
 ```powershell
@@ -109,3 +111,20 @@ uv run bvn-arena validate submissions/<my_bot> --track pure_rl
 # 2. 公平全矩阵锦标赛（支持 --track pure_rl 统一管控与 --seeds 5 正式规模）
 uv run bvn-arena tournament --track pure_rl --seeds 5 --bots submissions/bot_a submissions/bot_b --out results/cup_01
 ```
+
+### 5.4 训练、复现与独立审核
+
+赛外训练没有统一次数、步数或墙钟上限。`--total-steps`、`--max-wall-sec`、显式 `--until-interrupt` 都是操作者为一次作业选的停止方式。先做小规模真实更新，再按资源扩展。以下命令从仓库根执行，输出名应为新名字。
+
+```sh
+uv run python -m bvn_arena.training_job --log-dir results/job_a -- python starter_kit/train_ppo_baseline.py --cpu --arch gru --hidden 16 --seq-len 4 --num-envs 4 --rollout-len 8 --total-steps 128 --seed 72 --opponent builtin:L2 --name agent_a
+uv run bvn-arena validate submissions/agent_a --track pure_rl
+uv run bvn-arena match --p1 submissions/agent_a --p2 builtin:L2 --seed 72 --replay results/check.replay.json
+uv run bvn-arena verify-replay results/check.replay.json
+```
+
+训练参考脚本可重复传入 `--opponent` 组成池，条目为内置 spec、自定义提交路径或 `selfplay`。以相同架构和 hidden 值、全新输出名，传入 `--opponent selfplay --opponent-checkpoint submissions/agent_a/policy.pt` 即可对冻结的历史自身模型训练。改变算法或网络时保留 84/19 参赛接口。开放赛道可用搜索、规划、规则或混合策略；纯 RL 由官方 ONNX 运行器执行导出策略。
+
+组织者保留训练命令、种子、模型及对手版本、依赖与硬件、真实更新记录及训练日志。外层 job.json 记录完整作业退出状态和耗时，训练收据另记环境步数与训练耗时。收据核对规则配置的规范 JSON 指纹、编译内核源码标识和模型 SHA-256。摘要支持版本核对；训练来源还需结合脚本、日志和独立复跑审核。历史版本的收据保留原样。
+
+每场正式小局在赛事目录保存压缩录像和摘要，榜单记录系列、小局和换边身份。使用归档按钮读取当时的文件；缺件或摘要不符时回报不可用。同一内核与配置下，verify-replay 依据保存的动作序列校验每帧和裁判结果。进程异常、外部中止和当时真实耗时以原始记录为依据。重新加载今天的同名 Bot、同一个种子重新交手属于新比赛。历史缺少版本或动作的录像仅用于观看。

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import gzip
+import hashlib
 import tempfile
 import json
 import re
@@ -186,6 +187,11 @@ class ArenaHubService:
         out["total_ko_kills"] = total_kos
         out["ko_rate"] = round(total_kos / max(1, len(norm_matches)) * 100.0, 1)
         out["leaderboard"] = lb_out
+        leaders = [row["bot"] for row in lb_out if row.get("rank") == 1]
+        final = raw.get("status") != "aborted" and (
+            "series" not in raw or any(item["winner"] for item in raw["series"])
+        )
+        out["champion"] = ("、".join(leaders) or "—") if final else "未决"
         out["matches"] = norm_matches
         return out
 
@@ -202,10 +208,7 @@ class ArenaHubService:
                     raw = json.loads(lb_file.read_text(encoding="utf-8"))
                     norm = self._normalize_tournament_payload(child.name, raw)
                     lb = norm.get("leaderboard", [])
-                    leaders = [r for r in lb if r.get("rank") == 1]
-                    champ = "、".join(r["bot"] for r in leaders) if leaders else "—"
-                    if norm.get("series") and not any(r["winner"] for r in norm["series"]):
-                        champ = "未决"
+                    champ = norm["champion"]
                     champ_wr = lb[0]["score_rate"] if lb else 0.0
                     mtime = lb_file.stat().st_mtime
                     tournaments.append(
@@ -461,6 +464,19 @@ class ArenaHubService:
 
     def get_or_generate_replay(self, req: dict[str, Any]) -> str:
         rp = req.get("replay_path")
+        expected_digest = None
+        if "tournament_id" in req:
+            tournament = self.get_tournament(str(req["tournament_id"]))
+            index = req.get("match_index")
+            if type(index) is not int or not 0 <= index < len(tournament["matches"]):
+                raise ValueError("Invalid archived match index")
+            record = tournament["matches"][index]
+            rp = record.get("replay_path")
+            if not rp:
+                raise ValueError("Original replay unavailable")
+            expected_digest = record.get("replay_sha256")
+            if "series" in tournament and not expected_digest:
+                raise ValueError("Missing official replay digest")
         if rp:
             candidate = (self.root / str(rp)).resolve()
             if not candidate.is_relative_to(self.results_dir.resolve()) or not candidate.name.endswith(
@@ -469,10 +485,10 @@ class ArenaHubService:
                 raise ValueError("Invalid replay path")
             if not candidate.is_file():
                 raise ValueError("Original replay unavailable")
-            if candidate.suffix == ".gz":
-                with gzip.open(candidate, "rt", encoding="utf-8") as stream:
-                    return stream.read()
-            return candidate.read_text(encoding="utf-8")
+            blob = candidate.read_bytes()
+            if expected_digest and hashlib.sha256(blob).hexdigest() != expected_digest:
+                raise ValueError("Official replay digest mismatch")
+            return (gzip.decompress(blob) if candidate.suffix == ".gz" else blob).decode("utf-8")
         if req.get("archived"):
             raise ValueError("Original replay unavailable")
         # Exhibitions use the same subprocess referee; never re-run an archived match.
