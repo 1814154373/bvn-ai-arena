@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import gzip
 import json
 import math
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
+from itertools import combinations, product
 
 import numpy as np
 
@@ -14,9 +16,11 @@ from .bot_api import (
     SandboxedBotWrapper,
     SubprocessBotRunner,
     load_bot_from_spec,
+    submission_identity,
 )
-from .budget import verify_training_receipt
-from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from . import _bvn_core
+from .budget import compute_file_sha256, compute_ruleset_fingerprint, verify_training_receipt
+from .constants import RULES, DECISION_TIMEOUT_MS, competition_rules, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
 from .env import BvnDualEnv
 
 
@@ -69,14 +73,30 @@ class MatchRecord:
     p1_bot_spec: str | None = None
     p2_bot_spec: str | None = None
     replay_path: str | None = None
+    series_id: int | None = None
+    round_number: int | None = None
+    replay_sha256: str | None = None
+
+
+@dataclass
+class SeriesResult:
+    series_id: int
+    p1_bot: str
+    p2_bot: str
+    seed: int
+    score: list[int]
+    winner: int
+    finish_reason: str
+    rounds: int
 
 
 def _fighter_max_hp_map(data_dir: str | Path | None) -> dict[str, float]:
     d = Path(data_dir) if data_dir else default_data_dir()
     out: dict[str, float] = {}
+    multiplier = competition_rules(d)["hp_multiplier"]
     for fid in ROSTER:
         cfg = json.loads((d / "fighters" / f"{fid}.json").read_text(encoding="utf-8"))
-        out[fid] = float(cfg["max_hp"])
+        out[fid] = float(cfg["max_hp"]) * multiplier
     return out
 
 
@@ -116,6 +136,8 @@ def _run_match_with_runners(
     max_hp_map: dict[str, float],
     p1_spec: str | None = None,
     p2_spec: str | None = None,
+    progress: Callable[[dict], None] | None = None,
+    abort: Callable[[], bool] | None = None,
 ) -> MatchRecord:
     env = BvnDualEnv(
         p1_fighter=p1_fighter,
@@ -149,7 +171,17 @@ def _run_match_with_runners(
             winner = 1
             reason = f"p2_dq({w2.disqualify_reason})"
 
+    last_damage_frame = 0
+    watchdog = competition_rules(data_dir)["stall_watchdog_frames"]
+    frame = 0
     while not done:
+        if progress and frame % 60 == 0:
+            progress({"frame": frame, "p1_bot": w1.name, "p2_bot": w2.name,
+                      "p1_fighter": p1_fighter, "p2_fighter": p2_fighter,
+                      "last_damage_frame": last_damage_frame, "seed": seed})
+        if abort and abort():
+            reason = "technical_abort_operator"
+            break
         m1, m2 = env.action_masks()
         a1 = w1.act(o1, m1)
         a2 = w2.act(o2, m2)
@@ -165,7 +197,14 @@ def _run_match_with_runners(
             winner = 1
             reason = f"p2_dq({w2.disqualify_reason})"
             break
-        o1, o2, _, _, done, _ = env.step(a1, a2)
+        o1, o2, _, _, done, info = env.step(a1, a2)
+        frame = info["frame"]
+        if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
+            last_damage_frame = info["frame"]
+        if not done and info["frame"] - last_damage_frame >= watchdog:
+            reason = "technical_abort_no_damage"
+            winner = 0
+            break
 
     st = env.stats()
     if not reason:
@@ -176,7 +215,24 @@ def _run_match_with_runners(
     if replay_output_path is not None:
         rp = Path(replay_output_path)
         rp.parent.mkdir(parents=True, exist_ok=True)
-        rp.write_text(env.export_replay_json(w1.name, w2.name), encoding="utf-8")
+        replay = json.loads(env.export_replay_json(w1.name, w2.name))
+        replay["stats"].update(winner=winner, finish_reason=reason)
+        replay["kernel_sha256"] = _bvn_core.KERNEL_SHA256
+        replay["ruleset_fingerprint"] = compute_ruleset_fingerprint(data_dir)
+        replay["adjudication"] = {"winner": winner, "reason": reason,
+                                  "p1_dq": w1.disqualified, "p2_dq": w2.disqualified}
+        for key, spec, runner in (("p1", p1_spec, w1), ("p2", p2_spec, w2)):
+            replay[key]["bot_spec"] = spec
+            replay[key]["artifact_sha256"] = (runner.artifact_sha256 if isinstance(runner, SubprocessBotRunner)
+                                               else submission_identity(spec))
+            replay["adjudication"][key] = {"reason": runner.disqualify_reason,
+                "decision_calls": runner.latency.calls, "timeouts": runner.latency.timeouts,
+                "illegal_actions": runner.latency.illegal_actions, "max_ms": runner.latency.max_ms}
+        if rp.suffix == ".gz":
+            with gzip.open(rp, "wt", encoding="utf-8", compresslevel=1) as stream:
+                json.dump(replay, stream, ensure_ascii=False, separators=(",", ":"))
+        else:
+            rp.write_text(json.dumps(replay, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
         saved_replay = str(rp)
 
     p1_hp = float(st["p1_hp"])
@@ -236,6 +292,7 @@ def _run_match_with_runners(
         p1_bot_spec=p1_spec,
         p2_bot_spec=p2_spec,
         replay_path=saved_replay,
+        replay_sha256=compute_file_sha256(saved_replay) if saved_replay else None,
     )
 
 
@@ -246,9 +303,9 @@ def play_match(
     p2_fighter: str = "naruto",
     seed: int = 1,
     obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
-    timeout_ms: float = 5.0,
+    timeout_ms: float = DECISION_TIMEOUT_MS,
     max_illegal_actions: int = 1,
-    isolated: bool = False,
+    isolated: bool | None = None,
     required_track: str = "open",
     record_replay: bool = False,
     replay_output_path: str | Path | None = None,
@@ -256,6 +313,13 @@ def play_match(
 ) -> MatchRecord:
     """Run a single 1v1 match. When `isolated=True` and specs are strings, runs each bot in its own OS process."""
     max_hp_map = _fighter_max_hp_map(data_dir)
+    if isolated is None:
+        isolated = isinstance(p1_bot, str) and isinstance(p2_bot, str)
+    if required_track == "pure_rl":
+        for entry in (p1_bot, p2_bot):
+            if not isinstance(entry, str):
+                raise ValueError("pure_rl requires an auditable submission path")
+            verify_training_receipt(entry, expected_obs_delay=obs_delay_frames, data_dir=data_dir)
     if isolated and isinstance(p1_bot, str) and isinstance(p2_bot, str):
         with (
             SubprocessBotRunner(
@@ -322,7 +386,7 @@ def play_match(
 
 def compute_bradley_terry_elo(
     bot_names: Sequence[str],
-    records: Sequence[MatchRecord],
+    records: Sequence[MatchRecord | SeriesResult],
     prior_strength: float = 0.25,
     iterations: int = 250,
 ) -> dict[str, float]:
@@ -335,6 +399,8 @@ def compute_bradley_terry_elo(
     games = [[0] * m for _ in range(m)]
 
     for r in records:
+        if r.winner not in (1, 2) and (isinstance(r, SeriesResult) or r.finish_reason != "double_ko"):
+            continue
         if r.p1_bot not in idx or r.p2_bot not in idx:
             continue
         i, j = idx[r.p1_bot], idx[r.p2_bot]
@@ -394,17 +460,21 @@ class TournamentRunner:
         fighters: tuple[str, ...] = ROSTER,
         seeds_per_pair: int = 1,
         obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
-        timeout_ms: float = 5.0,
+        timeout_ms: float = DECISION_TIMEOUT_MS,
         max_illegal_actions: int = 1,
         track: str = "open",
-        max_env_steps: int = 10_000_000,
-        max_wall_sec: float = 1800.0,
+        max_env_steps: int | None = None,
+        max_wall_sec: float | None = None,
         require_receipt: bool | None = None,
         isolated: bool | None = None,
         output_dir: str | Path | None = None,
         save_replays: int = 6,
         data_dir: str | Path | None = None,
     ) -> None:
+        if track not in {"pure_rl", "open"} or not fighters or len(bots) < 2 or any(f not in ROSTER for f in fighters):
+            raise ValueError("Tournament requires two entrants and valid track/fighters")
+        if obs_delay_frames != DEFAULT_OBS_DELAY_FRAMES or timeout_ms != DECISION_TIMEOUT_MS or max_illegal_actions != 1:
+            raise ValueError("Tournament observation delay, decision deadline and action sanction are fixed")
         self.raw_entrants = list(bots)
         self.fighters = tuple(fighters)
         self.seeds_per_pair = max(1, int(seeds_per_pair))
@@ -412,17 +482,17 @@ class TournamentRunner:
         self.timeout_ms = timeout_ms
         self.max_illegal_actions = max_illegal_actions
         self.track = track
-        self.max_env_steps = int(max_env_steps)
-        self.max_wall_sec = float(max_wall_sec)
-        self.require_receipt = (track == "pure_rl") if require_receipt is None else bool(require_receipt)
+        if max_env_steps is not None or max_wall_sec is not None:
+            raise ValueError("Training limits belong to a training job, not tournament admission")
+        self.require_receipt = track == "pure_rl" or bool(require_receipt)
         # Default to true OS subprocess isolation whenever all entrants are passed as specs (str)
         all_specs = all(isinstance(b, str) for b in self.raw_entrants)
         self.isolated = all_specs if isolated is None else (isolated and all_specs)
         self.output_dir = Path(output_dir) if output_dir else None
-        self.save_replays = save_replays
         self.data_dir = data_dir
 
-    def run(self) -> dict[str, Any]:
+    def run(self, progress: Callable[[dict], None] | None = None,
+            abort: Callable[[], bool] | None = None) -> dict[str, Any]:
         max_hp_map = _fighter_max_hp_map(self.data_dir)
         runners: list[SandboxedBotWrapper | SubprocessBotRunner] = []
         receipts: dict[str, dict[str, Any]] = {}
@@ -441,6 +511,7 @@ class TournamentRunner:
                         max_illegal_actions=self.max_illegal_actions,
                     )
                     if r.load_error is not None:
+                        r.close()
                         raise ValueError(
                             f"Entrant '{entry}' failed pre-tournament validation ({self.track}): {r.load_error}"
                         )
@@ -479,8 +550,6 @@ class TournamentRunner:
                         )
                     receipts[uname] = verify_training_receipt(
                         spec_str,
-                        max_env_steps=self.max_env_steps,
-                        max_wall_sec=self.max_wall_sec,
                         expected_obs_delay=self.obs_delay_frames,
                         data_dir=self.data_dir,
                     )
@@ -488,80 +557,91 @@ class TournamentRunner:
                     receipts[uname] = _read_training_receipt(spec_str)
 
             if self.output_dir:
+                if self.output_dir.exists() and any(self.output_dir.iterdir()):
+                    raise ValueError("Tournament output directory must be empty")
                 self.output_dir.mkdir(parents=True, exist_ok=True)
-                (self.output_dir / "replays").mkdir(parents=True, exist_ok=True)
+                (self.output_dir / "replays").mkdir()
 
-            # 3. Fair full-matrix schedule:
-            #    For every bot pair (A, B), every (f1, f2) in fighters x fighters (16 combos),
-            #    and every seed: play BOTH (A[f1] vs B[f2]) AND (B[f1] vs A[f2]) with identical
-            #    fighters, side positions, and seed!
+            # Each fixture has a mirrored series. Within a series each bot keeps
+            # its character and alternates side, including on the deciding round.
             records: list[MatchRecord] = []
-            replay_saved_count = 0
-            n = len(runners)
-
-            for i in range(n):
-                for j in range(i + 1, n):
-                    ra, rb = runners[i], runners[j]
-                    for f1_idx, f1 in enumerate(self.fighters):
-                        for f2_idx, f2 in enumerate(self.fighters):
-                            for s_idx in range(self.seeds_per_pair):
-                                # Seed depends ONLY on (f1, f2, s_idx) — order-independent!
-                                seed = 1000 + f1_idx * 100 + f2_idx * 10 + s_idx + 1
-
-                                rp1 = None
-                                if self.output_dir and replay_saved_count < self.save_replays and f1 != f2:
-                                    rp1 = (
-                                        self.output_dir
-                                        / "replays"
-                                        / f"{ra.name}_{f1}_vs_{rb.name}_{f2}_s{seed}.replay.json"
-                                    )
-                                    replay_saved_count += 1
-
-                                # Game 1: A on P1 with f1 vs B on P2 with f2
-                                records.append(
-                                    _run_match_with_runners(
-                                        ra,
-                                        rb,
-                                        p1_fighter=f1,
-                                        p2_fighter=f2,
-                                        seed=seed,
-                                        obs_delay_frames=self.obs_delay_frames,
-                                        record_replay=rp1 is not None,
-                                        replay_output_path=rp1,
-                                        data_dir=self.data_dir,
-                                        max_hp_map=max_hp_map,
-                                        p1_spec=spec_list[i],
-                                        p2_spec=spec_list[j],
-                                    )
-                                )
-                                # Game 2: Exact same (f1, f2, seed), swap ONLY Bot A <-> Bot B!
-                                records.append(
-                                    _run_match_with_runners(
-                                        rb,
-                                        ra,
-                                        p1_fighter=f1,
-                                        p2_fighter=f2,
-                                        seed=seed,
-                                        obs_delay_frames=self.obs_delay_frames,
-                                        record_replay=False,
-                                        replay_output_path=None,
-                                        data_dir=self.data_dir,
-                                        max_hp_map=max_hp_map,
-                                        p1_spec=spec_list[j],
-                                        p2_spec=spec_list[i],
-                                    )
-                                )
+            series: list[SeriesResult] = []
+            wins_needed = competition_rules(self.data_dir)["series_wins"]
+            fixtures = product(combinations(range(len(runners)), 2),
+                               enumerate(self.fighters), enumerate(self.fighters),
+                               range(self.seeds_per_pair), (False, True))
+            for (i, j), (ix, f1), (iy, f2), k, mirror in fixtures:
+                if abort and abort():
+                    break
+                seed = 1001 + ((ix * len(self.fighters) + iy) * self.seeds_per_pair + k) * (2 * wins_needed - 1)
+                first, second = (j, i) if mirror else (i, j)
+                sid = len(series) + 1
+                score = [0, 0]
+                reason = "unresolved"
+                for n in range(2 * wins_needed - 1):
+                    reverse = n % 2
+                    a, b = (second, first) if reverse else (first, second)
+                    fighters = (f2, f1) if reverse else (f1, f2)
+                    rp = (self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
+                          if self.output_dir else None)
+                    rec = _run_match_with_runners(
+                        runners[a], runners[b], *fighters, seed+n,
+                        self.obs_delay_frames, rp is not None, rp,
+                        self.data_dir, max_hp_map, spec_list[a], spec_list[b],
+                        progress=(lambda state: progress(dict(state, series_id=sid, round_number=n+1,
+                                                             series_score=list(score)))) if progress else None,
+                        abort=abort,
+                    )
+                    if rp is not None:
+                        rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
+                    rec.series_id, rec.round_number = sid, n + 1
+                    records.append(rec)
+                    if rec.winner in (1, 2):
+                        score[(rec.winner - 1) ^ reverse] += 1
+                    if max(score) == wins_needed:
+                        reason = "series_won"
+                        break
+                    if rec.finish_reason.startswith(("technical_abort", "double_dq")):
+                        reason = rec.finish_reason
+                        break
+                winner = score.index(wins_needed) + 1 if wins_needed in score else 0
+                series.append(SeriesResult(sid, unique_names[first], unique_names[second],
+                                           seed, score, winner, reason, n + 1))
 
             leaderboard = self._compute_leaderboard(unique_names, records, receipts)
-            h2h_matrix = self._compute_h2h_matrix(unique_names, records)
+            decided = [r for r in series if r.winner]
+            elo = compute_bradley_terry_elo(unique_names, decided)
+            for row in leaderboard:
+                name = row["bot"]
+                played = [r for r in series if name in (r.p1_bot, r.p2_bot)]
+                victories = sum((r.p1_bot if r.winner == 1 else r.p2_bot) == name for r in played if r.winner)
+                losses = sum(bool(r.winner) for r in played) - victories
+                row.update(round_wins=row["wins"], round_losses=row["losses"], round_draws=row["draws"],
+                           round_score_rate=row["score_rate"], wins=victories, losses=losses, draws=0,
+                           unresolved_series=len(played)-victories-losses,
+                           score_rate=round(100 * victories / max(1, victories+losses), 2),
+                           bt_elo=elo[name], elo=elo[name])
+                row["win_rate"] = row["score_rate"]
+            leaderboard.sort(key=lambda r: (-r["score_rate"], -r["bt_elo"], r["bot"]))
+            for index, row in enumerate(leaderboard):
+                tied = index and (row["score_rate"], row["bt_elo"]) == (
+                    leaderboard[index-1]["score_rate"], leaderboard[index-1]["bt_elo"])
+                row["rank"] = leaderboard[index-1]["rank"] if tied else index+1
+            h2h_matrix = self._compute_h2h_matrix(unique_names, decided)
             result = {
-                "ruleset": "sports_v1",
+                "ruleset": competition_rules(self.data_dir)["ruleset_id"],
+                "kernel_sha256": _bvn_core.KERNEL_SHA256,
+                "ruleset_fingerprint": compute_ruleset_fingerprint(self.data_dir),
+                "status": "aborted" if abort and abort() else "finished",
+                "total_series": len(series),
+                "series": [asdict(r) for r in series],
                 "track": self.track,
                 "isolated_processes": self.isolated,
+                "official": self.isolated,
                 "obs_delay_frames": self.obs_delay_frames,
                 "fighters": list(self.fighters),
                 "seeds_per_pair": self.seeds_per_pair,
-                "games_per_pair": len(self.fighters) * len(self.fighters) * 2 * self.seeds_per_pair,
+                "series_per_pair": len(self.fighters) * len(self.fighters) * 2 * self.seeds_per_pair,
                 "total_matches": len(records),
                 "entrants": [
                     {"name": uname, "spec": s} for uname, s in zip(unique_names, spec_list)
@@ -704,6 +784,8 @@ class TournamentRunner:
                 s["illegal_actions"] += ill_cnt
                 s["dq_count"] += int(dq_flag)
 
+                if r.winner == 0 and r.finish_reason != "double_ko":
+                    continue
                 if r.winner == 0:
                     sc = 0.5
                     s["draws"] += 1

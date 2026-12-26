@@ -1,20 +1,9 @@
 """Reproducible Masked-PPO (MLP / 16-frame TBPTT GRU) Trainer for BVN AI Arena.
 
-Key properties:
-  - Full deterministic seeding (Python random, NumPy, PyTorch CPU & CUDA)
-  - Uses official `BudgetedVecEnv` with graceful budget-exhaustion handling:
-    hitting `max_env_steps`, `max_wall_sec`, or Ctrl-C NEVER loses the model and always
-    exports the latest complete weights (`policy.pt`, `policy.onnx`, `manifest.json`)
-    plus an auditable `training_receipt.json` bound to `policy.onnx` via SHA-256.
-  - Zero-leak legal `action_mask` during sampling, PPO loss, and ONNX inference
-  - Real Truncated BPTT (`--seq-len 16`) for `--arch gru` with per-frame episode-boundary
-    hidden-state resets, tailored for the 15-frame (250ms) opponent observation delay
-  - Dynamic per-episode opponent sampling across L1/SpamAttack/SpamRanged/L2/L3 +
-    historical self-play checkpoint pool.
-
-Examples:
-    uv run python starter_kit/train_ppo_baseline.py --name ppo_gru_baseline --arch gru --total-steps 400000
-    uv run python starter_kit/train_ppo_baseline.py --name ppo_mlp_baseline --arch mlp --total-steps 400000
+Use an unused output name. A submission requires a completed optimizer update,
+finite weights, and a policy change. Local stopping conditions apply to this run.
+Pass repeated --opponent entries for a custom pool, or --opponent-checkpoint
+for a frozen historical opponent with matching architecture and hidden size.
 """
 
 from __future__ import annotations
@@ -39,7 +28,8 @@ from bvn_arena import (
     OBS_INDEX,
     BudgetedVecEnv,
     TrainingBudgetExhausted,
-    create_baseline_bot,
+    load_bot_from_spec,
+    SandboxedBotWrapper,
 )
 
 
@@ -244,7 +234,7 @@ def _ppo_update_mlp(
     b_logp = torch.from_numpy(logp_buf.reshape(-1)).to(device)
     b_adv = torch.from_numpy(adv.reshape(-1)).to(device)
     b_ret = torch.from_numpy(ret.reshape(-1)).to(device)
-    b_adv = (b_adv - b_adv.mean()) / (b_adv.std() + 1e-8)
+    b_adv = (b_adv - b_adv.mean()) / (b_adv.std(unbiased=False) + 1e-8)
 
     n_samples = b_obs.shape[0]
     mb_size = max(64, n_samples // args.num_minibatches)
@@ -308,7 +298,7 @@ def _ppo_update_gru_tbptt(
     s_done = to_seqs(done_buf)
     s_adv = to_seqs(adv)
     s_ret = to_seqs(ret)
-    s_adv = (s_adv - s_adv.mean()) / (s_adv.std() + 1e-8)
+    s_adv = (s_adv - s_adv.mean()) / (s_adv.std(unbiased=False) + 1e-8)
 
     # Initial hidden state at step 0 of every chunk: (n_chunks, n_envs, H) -> (n_seqs, H)
     h_starts = h_buf[:t_use:seq_len].reshape(n_seqs, args.hidden)
@@ -341,20 +331,27 @@ def _ppo_update_gru_tbptt(
 
 
 def train(args: argparse.Namespace) -> Path:
+    started = time.perf_counter()
     seed_everything(args.seed)
     rng = np.random.default_rng(args.seed)
     device = torch.device("cuda" if (torch.cuda.is_available() and not args.cpu) else "cpu")
 
-    if args.num_envs <= 0 or args.total_steps < args.num_envs:
+    if args.num_envs <= 0 or (args.total_steps is not None and args.total_steps < args.num_envs):
         raise ValueError("Require --total-steps >= --num-envs > 0 for one full batch")
-    max_steps = (args.total_steps // args.num_envs) * args.num_envs
+    max_steps = None if args.total_steps is None else (args.total_steps // args.num_envs) * args.num_envs
+    if max_steps is None and args.max_wall_sec is None and not args.until_interrupt:
+        raise ValueError("Choose --total-steps, --max-wall-sec, or explicit --until-interrupt")
 
     out_dir = Path(args.out_dir) / args.name
-    out_dir.mkdir(parents=True, exist_ok=True)
+    if args.ppo_epochs < 1 or args.num_minibatches < 1 or args.rollout_len < 1:
+        raise ValueError("PPO epochs, minibatches and rollout length must be positive")
+    if args.arch == "gru" and min(args.rollout_len, max_steps // args.num_envs if max_steps else args.rollout_len) < max(2, args.seq_len):
+        raise ValueError("Insufficient rollout to perform a GRU policy update")
+    out_dir.mkdir(parents=True, exist_ok=False)
 
     print(
         f"[PPO] Training '{args.name}' ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
-        f"on {device} | envs={args.num_envs} | budget={max_steps:,} steps / {args.max_wall_sec:.1f}s "
+        f"on {device} | envs={args.num_envs} | steps={max_steps} | wall limit={args.max_wall_sec} "
         f"| delay={args.delay}f | seed={args.seed}"
     )
 
@@ -364,7 +361,7 @@ def train(args: argparse.Namespace) -> Path:
         max_wall_sec=args.max_wall_sec,
         obs_delay_frames=args.delay,
         base_seed=args.seed,
-        log_interval_steps=max(args.num_envs * 32, max_steps // 10),
+        log_interval_steps=max(args.num_envs * 32, (max_steps // 10 if max_steps else 100_000)),
     )
     obs_p1, obs_p2 = env.reset_all(base_seed=args.seed)
     mask_p1, mask_p2 = env.action_masks_all()
@@ -378,10 +375,13 @@ def train(args: argparse.Namespace) -> Path:
 
     # Keep the latest complete weights so timeout / interrupt NEVER loses training progress
     last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+    initial_state = last_complete_state
     completed_updates = 0
     stop_reason = "completed"
 
-    scripted_pool_names = ["L1", "L1_SPAM_ATTACK", "L1_SPAM_RANGED", "L2", "L3"]
+    default_pool = ["selfplay", "selfplay", "selfplay", "selfplay",
+                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED", "builtin:L2", "builtin:L3"]
+    pool = args.opponent or default_pool
     sp_history: list[dict[str, torch.Tensor]] = [copy.deepcopy(last_complete_state)]
     sp_model: nn.Module = (
         GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
@@ -391,20 +391,23 @@ def train(args: argparse.Namespace) -> Path:
     sp_model.load_state_dict(sp_history[-1])
     sp_model.eval()
 
-    env_opp_mode: list[str] = []
-    env_scripted_bots: list[Any] = []
-    for idx in range(args.num_envs):
-        if rng.random() < 0.45:
-            env_opp_mode.append("selfplay")
-            env_scripted_bots.append(None)
-        else:
-            lvl = scripted_pool_names[int(rng.integers(0, len(scripted_pool_names)))]
-            b = create_baseline_bot(lvl)
-            f1, f2 = env.matchups[idx]
-            b.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31 - 1)))
-            env_opp_mode.append("scripted")
-            env_scripted_bots.append(b)
+    if args.opponent_checkpoint:
+        sp_model.load_state_dict(torch.load(args.opponent_checkpoint, map_location=device, weights_only=True))
+        if not args.opponent:
+            pool = ["selfplay"]
 
+    def sample_opponent(idx):
+        spec = pool[int(rng.integers(len(pool)))]
+        if spec == "selfplay":
+            return None
+        bot = SandboxedBotWrapper(load_bot_from_spec(spec), timeout_ms=float("inf"))
+        f1, f2 = env.matchups[idx]
+        bot.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31-1)))
+        if bot.disqualified:
+            raise ValueError(bot.disqualify_reason)
+        return bot
+
+    env_scripted_bots = [sample_opponent(idx) for idx in range(args.num_envs)]
     h_p1 = model.init_hidden(args.num_envs, device) if isinstance(model, GruActorCritic) else None
     h_p2 = sp_model.init_hidden(args.num_envs, device) if isinstance(sp_model, GruActorCritic) else None
 
@@ -414,11 +417,11 @@ def train(args: argparse.Namespace) -> Path:
     try:
         while env.remaining_steps >= args.num_envs and not env.budget_exhausted:
             update += 1
-            steps_this_rollout = min(args.rollout_len, env.remaining_steps // args.num_envs)
+            steps_this_rollout = args.rollout_len if max_steps is None else min(args.rollout_len, env.remaining_steps // args.num_envs)
             if steps_this_rollout <= 0:
                 break
 
-            if update % 6 == 0:
+            if update % 6 == 0 and not args.opponent_checkpoint:
                 sp_history.append(copy.deepcopy(last_complete_state))
                 if len(sp_history) > 8:
                     sp_history.pop(0)
@@ -470,8 +473,11 @@ def train(args: argparse.Namespace) -> Path:
 
                     a2 = a2_sp.astype(np.uint8)
                     for idx in range(args.num_envs):
-                        if env_opp_mode[idx] == "scripted":
-                            a2[idx] = env_scripted_bots[idx].act(obs_p2[idx])
+                        bot = env_scripted_bots[idx]
+                        if bot is not None:
+                            a2[idx] = bot.act(obs_p2[idx], mask_p2[idx])
+                            if bot.disqualified:
+                                raise ValueError(bot.disqualify_reason)
 
                 a1_np = a1_t.cpu().numpy()
                 act_buf[t] = a1_np
@@ -502,16 +508,7 @@ def train(args: argparse.Namespace) -> Path:
                         recent_ep += 1
                         if winners[idx] == 1:
                             recent_w += 1
-                        if rng.random() < 0.45:
-                            env_opp_mode[idx] = "selfplay"
-                            env_scripted_bots[idx] = None
-                        else:
-                            lvl = scripted_pool_names[int(rng.integers(0, len(scripted_pool_names)))]
-                            b = create_baseline_bot(lvl)
-                            f1, f2 = env.matchups[idx]
-                            b.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31 - 1)))
-                            env_opp_mode[idx] = "scripted"
-                            env_scripted_bots[idx] = b
+                        env_scripted_bots[idx] = sample_opponent(idx)
 
                 obs_p1, obs_p2 = next_o1, next_o2
                 mask_p1, mask_p2 = next_m1, next_m2
@@ -585,7 +582,7 @@ def train(args: argparse.Namespace) -> Path:
                 wr = (recent_w / recent_ep * 100.0) if recent_ep > 0 else 0.0
                 print(
                     f"  Update {update:4d} (done={completed_updates:3d}) | "
-                    f"steps={env.total_env_steps:9,d}/{max_steps:,d} | "
+                    f"steps={env.total_env_steps:9,d}/{max_steps} | "
                     f"SPS={sps:8,.0f} | ep={recent_ep:4d} | P1_WR={wr:5.1f}%"
                 )
 
@@ -594,40 +591,50 @@ def train(args: argparse.Namespace) -> Path:
     except (TrainingBudgetExhausted, KeyboardInterrupt) as exc:
         stop_reason = f"graceful_stop({exc})"
         print(f"[PPO] Stopping cleanly: {stop_reason}")
-    finally:
-        # Freeze training wall clock BEFORE ONNX serialization, restore last complete weights, and always save!
-        env.freeze_clock()
-        model.load_state_dict(last_complete_state)
-        torch.save(last_complete_state, out_dir / "policy.pt")
-        onnx_path = export_onnx_submission(
-            model=model,
-            arch=args.arch,
-            out_dir=out_dir,
-            bot_name=args.name,
-            hidden=args.hidden,
-            deterministic=args.deterministic_eval,
-        )
-        receipt_path = env.save_receipt(
-            out_dir,
-            bot_name=args.name,
-            model_path=onnx_path,
-            extra_meta={
-                "algorithm": (
-                    f"Masked-PPO ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
-                    "+ Dynamic Pool & Historical Self-Play"
-                ),
-                "hidden": args.hidden,
-                "seq_len": args.seq_len if args.arch == "gru" else 1,
-                "lr": args.lr,
-                "completed_updates": completed_updates,
-                "stop_reason": stop_reason,
-            },
-        )
-        print(
-            f"[PPO] Saved compliant submission to: {out_dir.resolve()} "
-            f"(updates={completed_updates}, steps={env.total_env_steps:,}, "
-            f"wall={env.wall_seconds:.2f}s, receipt={receipt_path.name})"
-        )
+    policy_changed = any(
+        not torch.equal(t, initial_state[key])
+        for key, t in last_complete_state.items() if not key.startswith("critic.")
+    )
+    if not completed_updates or not policy_changed or not all(torch.isfinite(t).all() for t in last_complete_state.values()):
+        raise RuntimeError("No completed finite PPO policy change; no submission exported")
+    env.freeze_clock()
+    model.load_state_dict(last_complete_state)
+    torch.save(last_complete_state, out_dir / "policy.pt")
+    onnx_path = export_onnx_submission(
+        model=model,
+        arch=args.arch,
+        out_dir=out_dir,
+        bot_name=args.name,
+        hidden=args.hidden,
+        deterministic=args.deterministic_eval,
+    )
+    receipt_path = env.save_receipt(
+        out_dir,
+        bot_name=args.name,
+        model_path=onnx_path,
+        extra_meta={
+            "algorithm": (
+                f"Masked-PPO ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
+                "+ Dynamic Pool & Historical Self-Play"
+            ),
+            "hidden": args.hidden,
+            "seq_len": args.seq_len if args.arch == "gru" else 1,
+            "lr": args.lr,
+            "completed_updates": completed_updates,
+            "policy_changed": policy_changed,
+            "training_args": vars(args),
+            "opponent_pool": pool,
+            "matchups": env.matchups,
+            "through_export_seconds": time.perf_counter() - started,
+            "stop_reason": stop_reason,
+        },
+    )
+    print(
+        f"[PPO] Exported submission for independent validation: {out_dir.resolve()} "
+        f"(updates={completed_updates}, steps={env.total_env_steps:,}, "
+        f"wall={env.wall_seconds:.2f}s, receipt={receipt_path.name})"
+    )
+
 
     return out_dir
 
@@ -638,14 +645,17 @@ def main() -> None:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
     p = argparse.ArgumentParser(description="Train a Masked-PPO (MLP/TBPTT-GRU) bot for BVN AI Arena")
-    p.add_argument("--name", type=str, default="ppo_gru_baseline")
+    p.add_argument("--name", type=str, default="ppo_gru_v2")
     p.add_argument("--arch", choices=("mlp", "gru"), default="gru")
     p.add_argument("--seq-len", type=int, default=16, help="TBPTT sequence length for GRU training")
     p.add_argument("--out-dir", type=str, default="submissions")
     p.add_argument("--num-envs", type=int, default=64)
     p.add_argument("--rollout-len", type=int, default=128)
-    p.add_argument("--total-steps", type=int, default=400_000)
-    p.add_argument("--max-wall-sec", type=float, default=1800.0)
+    p.add_argument("--total-steps", type=int, help="Optional stopping point for this job")
+    p.add_argument("--until-interrupt", action="store_true", help="Explicitly train until stopped")
+    p.add_argument("--max-wall-sec", type=float, default=None)
+    p.add_argument("--opponent", action="append", help="Repeat for each pool entry: builtin, submission path or selfplay")
+    p.add_argument("--opponent-checkpoint", help="Use a matching architecture policy.pt for the selfplay pool entry")
     p.add_argument("--checkpoint-interval", type=int, default=10)
     p.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
     p.add_argument("--hidden", type=int, default=192)

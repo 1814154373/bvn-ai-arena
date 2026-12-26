@@ -215,7 +215,10 @@ def test_identical_bots_strict_50_50_fairness_and_duplicate_names(tmp_path: Path
         save_replays=1,
     )
     res = runner.run()
-    assert res["total_matches"] == 16 * 2  # 4x4 fighter matrix x 2 bot swaps = 32
+    assert res["total_series"] == 16 * 2
+    assert res["total_matches"] == sum(s["rounds"] for s in res["series"])
+    assert all(2 <= s["rounds"] <= 3 and max(s["score"]) == 2 for s in res["series"])
+    assert len(list((tmp_path / "replays").glob("*.replay.json.gz"))) == res["total_matches"]
     lb = res["leaderboard"]
     assert len(lb) == 2, "Duplicate bot names must be auto-disambiguated, never merged"
     assert lb[0]["bot"] != lb[1]["bot"]
@@ -337,19 +340,20 @@ def test_budgeted_vec_env_exact_cap_and_receipt(tmp_path: Path) -> None:
     rp = benv.save_receipt(tmp_path, bot_name="test_bot")
     data = json.loads(rp.read_text(encoding="utf-8"))
     assert data["total_env_steps"] == 20
-    assert len(data["ruleset_fingerprint"]) == 16
+    assert len(data["ruleset_fingerprint"]) == 64
 
 
-def test_pytorch_cuda_and_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
-    """GPT Audit Regression #6: Verify RTX 5060 CUDA + Pure-RL ONNX support for
-    both Recurrent GRU (carried hidden state) and Frame-Stacking [1, K, 84] policies.
-    """
+def test_pytorch_cuda_matrix():
     torch = pytest.importorskip("torch")
-    pytest.importorskip("onnxruntime")
-
-    assert torch.cuda.is_available(), "Expected CUDA GPU (RTX 5060) to be available"
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA hardware unavailable")
     out_gpu = torch.randn(32, OBS_DIM, device="cuda") @ torch.randn(OBS_DIM, NUM_ACTIONS, device="cuda")
     assert out_gpu.shape == (32, NUM_ACTIONS) and torch.isfinite(out_gpu).all()
+
+
+def test_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
+    torch = pytest.importorskip("torch")
+    pytest.importorskip("onnxruntime")
 
     # A. Recurrent GRU ONNX policy: (obs [1, 84], h_in [1, 1, 32]) -> (logits [1, 19], h_out [1, 1, 32])
     class GruActor(torch.nn.Module):

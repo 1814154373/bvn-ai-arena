@@ -161,7 +161,7 @@
     </h1>
     <div class="toolbar">
       <label class="file-btn primary" for="fileInput">加载 .replay.json 录像</label>
-      <input id="fileInput" type="file" accept=".json" />
+      <input id="fileInput" type="file" accept=".json,.gz" />
       <span id="metaTitle" style="font-size:13px;color:var(--muted)">未加载录像</span>
     </div>
   </header>
@@ -270,7 +270,7 @@ function loadReplayObj(data) {
 
 function renderStaticStats() {
   const s = replay.stats;
-  const winTxt = s.winner === 0 ? "平局" : (s.winner === 1 ? `P1 胜 (${s.finish_reason})` : `P2 胜 (${s.finish_reason})`);
+  const winTxt = ![1, 2].includes(s.winner) ? (s.finish_reason === "double_ko" || s.finish_reason === "timeout" ? "平局" : "未决") : (s.winner === 1 ? `P1 胜 (${s.finish_reason})` : `P2 胜 (${s.finish_reason})`);
   document.getElementById("p1CardTitle").textContent = `P1 · ${replay.p1.bot_name} (${replay.p1.name})`;
   document.getElementById("p2CardTitle").textContent = `P2 · ${replay.p2.bot_name} (${replay.p2.name})`;
   document.getElementById("p1Stats").innerHTML = [
@@ -431,15 +431,15 @@ function drawHUD(fr) {
   ctx.fillRect(0, 0, 1200, 108);
 
   // Timer center
-  const maxFrames = replay.round_time_frames || 3600;
+  const maxFrames = replay.round_time_frames ?? 3600;
   const remFrames = Math.max(0, maxFrames - fr.frame);
   ctx.fillStyle = "#f8fafc";
   ctx.font = "bold 28px Consolas, monospace";
   ctx.textAlign = "center";
-  ctx.fillText((remFrames / replay.fps).toFixed(1), 600, 44);
+  ctx.fillText(maxFrames === 0 ? "∞" : (remFrames / replay.fps).toFixed(1), 600, 44);
   ctx.fillStyle = "#94a3b8";
   ctx.font = "11px Consolas";
-  ctx.fillText(`DELAY ${replay.obs_delay_frames}f (0.25s)`, 600, 62);
+  ctx.fillText(`DELAY ${replay.obs_delay_frames}f`, 600, 62);
 
   // Helper to draw side bars
   const drawSide = (f, meta, isLeft) => {
@@ -649,13 +649,19 @@ window.addEventListener("keydown", (e) => {
 });
 
 // File upload & Drag-and-drop
-function readReplayFile(file) {
-  const reader = new FileReader();
-  reader.onload = () => {
-    try { loadReplayObj(JSON.parse(reader.result)); }
-    catch (err) { alert("无效的录像 JSON 文件: " + err); }
-  };
-  reader.readAsText(file, "utf-8");
+async function readReplayFile(file) {
+  try {
+    const text = file.name.endsWith(".gz")
+      ? await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text()
+      : await file.text();
+    const data = JSON.parse(text);
+    if (!Array.isArray(data.frames) || !data.frames.length || !data.stats || !data.p1 || !data.p2) {
+      throw new Error("缺少录像帧或裁判数据");
+    }
+    loadReplayObj(data);
+  } catch (err) {
+    alert("无法读取录像：" + err.message);
+  }
 }
 document.getElementById("fileInput").onchange = (e) => {
   if (e.target.files[0]) readReplayFile(e.target.files[0]);

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import argparse
+import gzip
+import tempfile
 import json
 import re
 import threading
@@ -8,18 +10,15 @@ import time
 import urllib.parse
 import uuid
 import webbrowser
-from collections import OrderedDict
 from datetime import datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from .arena import TournamentRunner, _fighter_max_hp_map
-from .bot_api import SandboxedBotWrapper, load_bot_from_spec
+from .arena import TournamentRunner, _fighter_max_hp_map, play_match
 from .budget import verify_training_receipt
-from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
-from .env import BvnDualEnv
+from .constants import RULES, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
 
 BUILTIN_SPECS = [
     ("L3_Tactical", "builtin:L3", "内置战术基准（会连段/幽步/灵替/防反/拉扯）"),
@@ -49,10 +48,9 @@ class ArenaHubService:
         self.viewer_dir = self.root / "viewer"
         self.max_hp_map = _fighter_max_hp_map(self.data_dir)
 
-        self._replay_cache: OrderedDict[str, str] = OrderedDict()
-        self._cache_lock = threading.Lock()
         self._jobs: dict[str, dict[str, Any]] = {}
         self._jobs_lock = threading.Lock()
+        self._stops: dict[str, threading.Event] = {}
 
     def _bot_spec_lookup(self) -> dict[str, str]:
         mapping: dict[str, str] = {name: spec for name, spec, _ in BUILTIN_SPECS}
@@ -104,10 +102,16 @@ class ArenaHubService:
         for idx, m in enumerate(matches):
             mm = dict(m)
             mm["match_index"] = idx
+            if raw.get("series") is not None and mm.get("replay_path"):
+                mm["replay_path"] = str(Path("results") / t_id / mm["replay_path"])
+
             f1 = str(mm.get("p1_fighter", "ichigo"))
             f2 = str(mm.get("p2_fighter", "naruto"))
             mhp1 = self.max_hp_map.get(f1, 1000.0)
             mhp2 = self.max_hp_map.get(f2, 1000.0)
+            if raw.get("ruleset") != RULES["ruleset_id"]:
+                mhp1 /= RULES["hp_multiplier"]
+                mhp2 /= RULES["hp_multiplier"]
             p1_hp = float(mm.get("p1_hp", 0.0))
             p2_hp = float(mm.get("p2_hp", 0.0))
             mm.setdefault("p1_hp_lost", round(max(0.0, mhp1 - p1_hp), 1))
@@ -198,7 +202,10 @@ class ArenaHubService:
                     raw = json.loads(lb_file.read_text(encoding="utf-8"))
                     norm = self._normalize_tournament_payload(child.name, raw)
                     lb = norm.get("leaderboard", [])
-                    champ = lb[0]["bot"] if lb else "—"
+                    leaders = [r for r in lb if r.get("rank") == 1]
+                    champ = "、".join(r["bot"] for r in leaders) if leaders else "—"
+                    if norm.get("series") and not any(r["winner"] for r in norm["series"]):
+                        champ = "未决"
                     champ_wr = lb[0]["score_rate"] if lb else 0.0
                     mtime = lb_file.stat().st_mtime
                     tournaments.append(
@@ -278,7 +285,11 @@ class ArenaHubService:
                     )
                 except Exception:
                     continue
+                if t_data.get("ruleset") != RULES["ruleset_id"]:
+                    continue
                 for m in t_data["matches"]:
+                    if not m.get("winner") and m.get("finish_reason") != "double_ko":
+                        continue
                     winner = int(m.get("winner", 0))
                     reason = str(m.get("finish_reason", ""))
                     for side, opp_side in ((1, 2), (2, 1)):
@@ -398,8 +409,6 @@ class ArenaHubService:
                     try:
                         verify_training_receipt(
                             str(child),
-                            max_env_steps=1_000_000_000,
-                            max_wall_sec=3600.0,
                             data_dir=self.data_dir,
                         )
                         receipt_valid = True
@@ -414,7 +423,7 @@ class ArenaHubService:
                         "name": bot_name,
                         "spec": rel_spec,
                         "kind": "submission",
-                        "track": "pure_rl" if is_onnx else "open",
+                        "track": "pure_rl" if receipt_valid else "open",
                         "arch": str(manifest.get("arch") or ("onnx" if is_onnx else "python")),
                         "receipt_valid": receipt_valid,
                         "receipt_message": receipt_msg,
@@ -451,74 +460,41 @@ class ArenaHubService:
         return {"submissions": submissions, "builtins": builtins}
 
     def get_or_generate_replay(self, req: dict[str, Any]) -> str:
-        # 1. Try existing replay file if provided
         rp = req.get("replay_path")
         if rp:
-            candidate = Path(rp)
-            if not candidate.is_absolute():
-                candidate = (self.root / candidate).resolve()
-            else:
-                candidate = candidate.resolve()
-            if str(candidate).startswith(str(self.root)) and candidate.is_file():
-                return candidate.read_text(encoding="utf-8")
-
-        # 2. Deterministic on-demand replay generation (~50ms in Rust!)
-        p1_spec = str(req.get("p1_spec") or "")
-        p2_spec = str(req.get("p2_spec") or "")
-        if not p1_spec or not p2_spec:
-            raise ValueError("Missing p1_spec / p2_spec to reconstruct replay")
-        p1_f = str(req.get("p1_fighter", "ichigo"))
-        p2_f = str(req.get("p2_fighter", "naruto"))
-        seed = int(req.get("seed", 1))
+            candidate = (self.root / str(rp)).resolve()
+            if not candidate.is_relative_to(self.results_dir.resolve()) or not candidate.name.endswith(
+                (".replay.json", ".replay.json.gz")
+            ):
+                raise ValueError("Invalid replay path")
+            if not candidate.is_file():
+                raise ValueError("Original replay unavailable")
+            if candidate.suffix == ".gz":
+                with gzip.open(candidate, "rt", encoding="utf-8") as stream:
+                    return stream.read()
+            return candidate.read_text(encoding="utf-8")
+        if req.get("archived"):
+            raise ValueError("Original replay unavailable")
+        # Exhibitions use the same subprocess referee; never re-run an archived match.
+        f1, f2 = str(req.get("p1_fighter", "ichigo")), str(req.get("p2_fighter", "naruto"))
         delay = int(req.get("obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES))
-        p1_label = req.get("p1_label")
-        p2_label = req.get("p2_label")
-
-        cache_key = f"{p1_spec}|{p2_spec}|{p1_f}|{p2_f}|{seed}|{delay}"
-        with self._cache_lock:
-            if cache_key in self._replay_cache:
-                self._replay_cache.move_to_end(cache_key)
-                return self._replay_cache[cache_key]
-
-        b1 = load_bot_from_spec(self._resolve_spec(p1_spec))
-        b2 = load_bot_from_spec(self._resolve_spec(p2_spec))
-        w1 = SandboxedBotWrapper(b1, display_name=str(p1_label or b1.name))
-        w2 = SandboxedBotWrapper(b2, display_name=str(p2_label or b2.name))
-
-        env = BvnDualEnv(
-            p1_fighter=p1_f,
-            p2_fighter=p2_f,
-            data_dir=self.data_dir,
-            obs_delay_frames=delay,
-            mirror_p2=True,
-            record_replay=True,
-            seed=seed,
-        )
-        o1, o2 = env.reset(seed=seed)
-        w1.reset(p1_f, p2_f, side=0, seed=seed)
-        w2.reset(p2_f, p1_f, side=1, seed=seed)
-
-        done = False
-        while not done and not w1.disqualified and not w2.disqualified:
-            m1, m2 = env.action_masks()
-            a1 = w1.act(o1, m1)
-            a2 = w2.act(o2, m2)
-            o1, o2, _, _, done, _ = env.step(a1, a2)
-
-        replay_json = env.export_replay_json(w1.name, w2.name)
-        with self._cache_lock:
-            self._replay_cache[cache_key] = replay_json
-            if len(self._replay_cache) > 32:
-                self._replay_cache.popitem(last=False)
-        return replay_json
+        if f1 not in ROSTER or f2 not in ROSTER or delay not in range(61):
+            raise ValueError("Invalid exhibition fighter or observation delay")
+        with tempfile.TemporaryDirectory() as tmp:
+            replay = Path(tmp) / "match.replay.json"
+            play_match(self._resolve_spec(str(req.get("p1_spec", ""))),
+                       self._resolve_spec(str(req.get("p2_spec", ""))), f1, f2,
+                       int(req.get("seed", 1)), delay, isolated=True,
+                       replay_output_path=replay, data_dir=self.data_dir)
+            return replay.read_text(encoding="utf-8")
 
     def _resolve_spec(self, spec: str) -> str:
-        if spec.startswith("builtin:"):
+        if spec in {entry[1] for entry in BUILTIN_SPECS}:
             return spec
-        p = Path(spec)
-        if p.is_absolute():
-            return str(p)
-        return str((self.root / p).resolve())
+        p = (self.root / spec).resolve()
+        if p.parent != self.submissions_dir.resolve() or not p.is_dir():
+            raise ValueError("Choose an installed submission or listed built-in bot")
+        return str(p)
 
     def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
         bots = [str(b) for b in req.get("bots", [])]
@@ -529,9 +505,10 @@ class ArenaHubService:
         seeds = max(1, min(10, int(req.get("seeds", 1))))
         track = str(req.get("track", "open"))
         fighters = tuple(req.get("fighters") or ROSTER)
-        max_env_steps = int(req.get("max_env_steps", 1_000_000_000))
-        max_wall_sec = float(req.get("max_wall_sec", 3600.0))
 
+        if track not in {"open", "pure_rl"} or not fighters or any(f not in ROSTER for f in fighters):
+            raise ValueError("Invalid track or fighters")
+        resolved_bots = [self._resolve_spec(b) for b in bots]
         job_id = uuid.uuid4().hex[:10]
         job = {
             "job_id": job_id,
@@ -540,35 +517,49 @@ class ArenaHubService:
             "started_at": time.time(),
             "error": None,
         }
+        stop = threading.Event()
         with self._jobs_lock:
             self._jobs[job_id] = job
+            self._stops[job_id] = stop
+
+        def progress(state):
+            with self._jobs_lock:
+                self._jobs[job_id]["live"] = state
 
         def _worker() -> None:
             try:
-                resolved_bots = [self._resolve_spec(b) for b in bots]
                 runner = TournamentRunner(
                     bots=resolved_bots,
                     fighters=fighters,
                     seeds_per_pair=seeds,
                     track=track,
-                    max_env_steps=max_env_steps,
-                    max_wall_sec=max_wall_sec,
                     isolated=True,
                     output_dir=self.results_dir / safe_name,
                     save_replays=6,
                     data_dir=self.data_dir,
                 )
-                runner.run()
+                result = runner.run(progress=progress, abort=stop.is_set)
                 with self._jobs_lock:
-                    self._jobs[job_id]["status"] = "done"
+                    self._jobs[job_id]["status"] = "aborted" if result["status"] == "aborted" else "done"
                     self._jobs[job_id]["finished_at"] = time.time()
             except Exception as exc:
                 with self._jobs_lock:
                     self._jobs[job_id]["status"] = "error"
                     self._jobs[job_id]["error"] = str(exc)
+            finally:
+                with self._jobs_lock:
+                    self._stops.pop(job_id, None)
 
         threading.Thread(target=_worker, daemon=True).start()
         return job
+
+    def stop_job(self, job_id):
+        with self._jobs_lock:
+            stop = self._stops.get(job_id)
+            if stop is None:
+                raise ValueError("No running job for that ID")
+            stop.set()
+            return {"status": "stopping"}
 
     def get_job_status(self, job_id: str) -> dict[str, Any]:
         with self._jobs_lock:
@@ -684,6 +675,9 @@ def make_handler(service: ArenaHubService):
                         replay_json.encode("utf-8"),
                         "application/json; charset=utf-8",
                     )
+                    return
+                if path == "/api/tournament/stop":
+                    self._send_json(HTTPStatus.OK, service.stop_job(str(body.get("job_id", ""))))
                     return
                 if path == "/api/tournament/run":
                     job = service.start_tournament_job(body)

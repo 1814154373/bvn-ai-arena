@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import inspect
 import json
@@ -17,7 +18,31 @@ from typing import Any
 
 import numpy as np
 
-from .constants import NUM_ACTIONS, OBS_DIM
+from .constants import DECISION_TIMEOUT_MS, NUM_ACTIONS, OBS_DIM
+
+
+def submission_identity(spec: str | None) -> dict[str, str]:
+    if not spec:
+        return {}
+    def digest(path):
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+
+    if spec.startswith("builtin:"):
+        return {"baselines.py": digest(Path(__file__).with_name("baselines.py"))}
+    root = Path(spec)
+    if root.is_file():
+        return {root.name: digest(root)}
+    manifest = root / "manifest.json"
+    filenames = ["manifest.json", "bot.py"]
+    if manifest.is_file():
+        model = json.loads(manifest.read_text(encoding="utf-8")).get("model_path")
+        if isinstance(model, str):
+            model_path = (root / model).resolve()
+            if not model_path.is_relative_to(root.resolve()):
+                raise ValueError("Model must reside in its submission directory")
+            filenames.append(model)
+    return {name: digest(root / name) for name in filenames if (root / name).is_file()}
 
 
 class FighterBot(ABC):
@@ -176,9 +201,8 @@ class OnnxPolicyBot(FighterBot):
 
         outs = self.session.run(self.output_names, feed)
         logits = np.asarray(outs[0], dtype=np.float32).reshape(-1)
-        if logits.shape[0] < NUM_ACTIONS:
-            raise ValueError(f"ONNX logits length {logits.shape[0]} < {NUM_ACTIONS}")
-        logits = logits[:NUM_ACTIONS]
+        if logits.shape != (NUM_ACTIONS,) or not np.all(np.isfinite(logits)):
+            raise ValueError(f"ONNX policy must return {NUM_ACTIONS} finite logits")
 
         # Carry recurrent states to next step
         for idx in range(len(self._states)):
@@ -246,8 +270,8 @@ class SandboxedBotWrapper:
     def __init__(
         self,
         bot: FighterBot,
-        timeout_ms: float = 5.0,
-        max_timeouts: int = 15,
+        timeout_ms: float = DECISION_TIMEOUT_MS,
+        max_timeouts: int = 1,
         max_illegal_actions: int = 1,
         display_name: str | None = None,
     ) -> None:
@@ -344,12 +368,12 @@ class SubprocessBotRunner:
         self,
         bot_spec: str,
         required_track: str = "open",
-        timeout_ms: float = 5.0,
-        max_timeouts: int = 15,
+        timeout_ms: float = DECISION_TIMEOUT_MS,
+        max_timeouts: int = 1,
         max_illegal_actions: int = 1,
         load_timeout_sec: float = 15.0,
         reset_timeout_sec: float = 5.0,
-        hard_act_timeout_sec: float = 0.25,
+        hard_act_timeout_sec: float | None = None,
         display_name: str | None = None,
     ) -> None:
         self.bot_spec = bot_spec
@@ -359,11 +383,17 @@ class SubprocessBotRunner:
         self.max_illegal_actions = max_illegal_actions
         self.load_timeout_sec = load_timeout_sec
         self.reset_timeout_sec = reset_timeout_sec
-        self.hard_act_timeout_sec = max(hard_act_timeout_sec, timeout_ms / 1000.0 * 10.0)
+        if not 0 < timeout_ms <= DECISION_TIMEOUT_MS:
+            raise ValueError(f"timeout_ms must be in (0, {DECISION_TIMEOUT_MS}]")
+        self.hard_act_timeout_sec = timeout_ms / 1000.0
+        if hard_act_timeout_sec is not None:
+            if not np.isfinite(hard_act_timeout_sec) or hard_act_timeout_sec <= 0:
+                raise ValueError("hard_act_timeout_sec must be positive and finite")
+            self.hard_act_timeout_sec = min(self.hard_act_timeout_sec, hard_act_timeout_sec)
         self._override_name = display_name
 
         self._proc: subprocess.Popen[bytes] | None = None
-        self._resp_q: queue.Queue[tuple[bytes, bytes]] = queue.Queue()
+        self._resp_q: queue.Queue[tuple[bytes, bytes, int]] = queue.Queue()
         self._reader_thread: threading.Thread | None = None
 
         self._name: str = display_name or Path(bot_spec).name
@@ -375,6 +405,8 @@ class SubprocessBotRunner:
         self.disqualified = False
         self.disqualify_reason = ""
 
+        self._round_started = False
+        self.artifact_sha256 = submission_identity(bot_spec)
         self._spawn()
 
     @property
@@ -385,22 +417,24 @@ class SubprocessBotRunner:
     def track(self) -> str:
         return self._track
 
-    def _reader_loop(self, stream, q: queue.Queue[tuple[bytes, bytes]]) -> None:
+    def _reader_loop(self, stream, q: queue.Queue[tuple[bytes, bytes, int]]) -> None:
         try:
             while True:
                 hdr = self._read_exact(stream, 5)
                 if hdr is None:
-                    q.put((b"EOF", b""))
+                    q.put((b"EOF", b"", time.monotonic_ns()))
                     return
                 status = hdr[:1]
                 (plen,) = struct.unpack("<I", hdr[1:5])
+                if plen > 65536:
+                    raise ValueError("Worker response exceeds protocol limit")
                 payload = self._read_exact(stream, plen) if plen > 0 else b""
                 if payload is None:
-                    q.put((b"EOF", b""))
+                    q.put((b"EOF", b"", time.monotonic_ns()))
                     return
-                q.put((status, payload))
+                q.put((status, payload, time.monotonic_ns()))
         except Exception as exc:
-            q.put((b"EOF", str(exc).encode("utf-8")))
+            q.put((b"EOF", str(exc).encode("utf-8"), time.monotonic_ns()))
 
     @staticmethod
     def _read_exact(stream, n: int) -> bytes | None:
@@ -429,7 +463,7 @@ class SubprocessBotRunner:
         self._reader_thread.start()
 
         try:
-            status, payload = self._resp_q.get(timeout=self.load_timeout_sec)
+            status, payload, _ = self._resp_q.get(timeout=self.load_timeout_sec)
         except queue.Empty:
             self._kill_proc()
             self.load_error = f"load_timeout(>{self.load_timeout_sec}s)"
@@ -438,7 +472,18 @@ class SubprocessBotRunner:
             return
 
         if status == b"M":
-            meta = json.loads(payload.decode("utf-8"))
+            try:
+                meta = json.loads(payload.decode("utf-8"))
+                if not isinstance(meta, dict) or not all(k in meta for k in ("name", "track", "is_onnx")):
+                    raise ValueError("invalid worker metadata")
+                if submission_identity(self.bot_spec) != self.artifact_sha256:
+                    raise ValueError("submission changed during load")
+            except (ValueError, OSError) as exc:
+                self._kill_proc()
+                self.load_error = f"load_error: {exc}"
+                self.disqualified = True
+                self.disqualify_reason = self.load_error
+                return
             self._name = str(meta["name"])
             self._track = str(meta["track"])
             self.is_onnx = bool(meta["is_onnx"])
@@ -502,12 +547,14 @@ class SubprocessBotRunner:
             self.disqualified = True
             self.disqualify_reason = f"load_error: {self.load_error}"
             return
-        if self._proc is None or self._proc.poll() is not None:
-            # Automatically respawn if worker died in a previous match
+        if self._round_started or self._proc is None or self._proc.poll() is not None:
+            # Recreate even a healthy process so round-local Python globals and
+            # hidden state cannot carry information into the next round.
             self._spawn()
             if self.load_error is not None:
                 return
 
+        self._round_started = True
         payload = json.dumps(
             {
                 "fighter_id": fighter_id,
@@ -523,7 +570,7 @@ class SubprocessBotRunner:
             return
 
         try:
-            status, resp = self._resp_q.get(timeout=self.reset_timeout_sec)
+            status, resp, _ = self._resp_q.get(timeout=self.reset_timeout_sec)
         except queue.Empty:
             self._kill_proc()
             self.disqualified = True
@@ -545,29 +592,34 @@ class SubprocessBotRunner:
             if action_mask is not None
             else np.ones(NUM_ACTIONS, dtype=np.uint8)
         )
-        if not self._send(b"A", obs_bytes + mask_arr.tobytes()):
+        packet = obs_bytes + mask_arr.tobytes()
+        started = time.monotonic_ns()
+        deadline = started + round(self.hard_act_timeout_sec * 1e9)
+        if not self._send(b"A", packet):
             self._kill_proc()
             self.disqualified = True
             self.disqualify_reason = "worker_pipe_broken_on_act"
             return 0
 
         try:
-            status, resp = self._resp_q.get(timeout=self.hard_act_timeout_sec)
+            remaining = max(0, deadline - time.monotonic_ns()) / 1e9
+            status, resp, received = self._resp_q.get(timeout=remaining)
         except queue.Empty:
+            status, resp, received = b"", b"", time.monotonic_ns()
+
+        self.latency.record((received - started) / 1e6, self.hard_act_timeout_sec * 1000)
+        if not status or received > deadline:
             self._kill_proc()
             self.disqualified = True
-            self.disqualify_reason = f"act_hang_timeout(>{self.hard_act_timeout_sec*1000:.0f}ms)"
+            self.disqualify_reason = f"act_hang_timeout(>{self.hard_act_timeout_sec*1000:g}ms)"
             return 0
 
         if status == b"O" and len(resp) == 12:
-            action_val, bot_dt_ms = struct.unpack("<id", resp)
-            self.latency.record(bot_dt_ms, self.timeout_ms)
-            if self.latency.timeouts >= self.max_timeouts:
-                self.disqualified = True
-                self.disqualify_reason = (
-                    f"exceeded timeout {self.timeout_ms}ms {self.latency.timeouts} times"
-                )
-            return int(action_val)
+            action_val, _ = struct.unpack("<id", resp)
+            ok, val, err = validate_strict_action(action_val)
+            if ok:
+                return val
+            status, resp = b"I", err.encode()
 
         if status == b"I":
             msg = resp.decode("utf-8", errors="replace")

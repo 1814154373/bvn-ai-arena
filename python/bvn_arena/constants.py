@@ -1,9 +1,9 @@
+import json
 from enum import IntEnum
 from pathlib import Path
 
 OBS_DIM = 84
 NUM_ACTIONS = 19
-DEFAULT_OBS_DELAY_FRAMES = 15  # 250 ms at 60 FPS
 ROSTER = ("ichigo", "naruto", "sasuke", "uryuu")
 
 FIGHTER_NAMES = {
@@ -116,3 +116,13 @@ def default_data_dir() -> Path:
     raise FileNotFoundError(
         "Could not locate bvn-ai-arena data/ directory. Pass data_dir explicitly."
     )
+
+
+def competition_rules(data_dir=None):
+    root = Path(data_dir) if data_dir else default_data_dir()
+    return json.loads((root / "rules" / "sports_v1.json").read_text(encoding="utf-8"))
+
+
+RULES = competition_rules()
+DEFAULT_OBS_DELAY_FRAMES = RULES["obs_delay_frames"]
+DECISION_TIMEOUT_MS = RULES["decision_timeout_ms"]

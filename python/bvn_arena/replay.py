@@ -1,0 +1,48 @@
+"""Verify archived native frames from the original policy inputs and recorded adjudication."""
+import gzip
+import json
+from pathlib import Path
+
+from . import _bvn_core
+from .budget import compute_ruleset_fingerprint
+from .env import BvnDualEnv
+
+
+def verify_replay(path: str | Path, data_dir=None) -> dict:
+    path = Path(path)
+    opener = gzip.open if path.suffix == ".gz" else open
+    with opener(path, "rt", encoding="utf-8") as stream:
+        replay = json.load(stream)
+    if replay.get("kernel_sha256") != _bvn_core.KERNEL_SHA256:
+        raise ValueError("Kernel mismatch or historical replay without kernel identity")
+    if replay.get("ruleset_fingerprint") != compute_ruleset_fingerprint(data_dir):
+        raise ValueError("Replay ruleset fingerprint mismatch")
+    frames, actions = replay["frames"], replay["actions"]
+    if len(frames) != len(actions) + 1:
+        raise ValueError("Frame and action counts differ")
+    env = BvnDualEnv(replay["p1"]["fighter_id"], replay["p2"]["fighter_id"], data_dir,
+                     replay["obs_delay_frames"], replay["mirror_p2"], True, replay["seed"])
+    env.reset(replay["seed"])
+    done = False
+    for pair in actions:
+        if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < 19 for a in pair):
+            raise ValueError("Invalid input sequence or input after terminal frame")
+        _, _, _, _, done, _ = env.step(*pair)
+    rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
+    if frames != rebuilt["frames"]:
+        raise ValueError("Archived frames differ from deterministic simulation")
+    stats, verdict = replay["stats"], replay["adjudication"]
+    reason, winner = verdict["reason"], verdict["winner"]
+    if done:
+        if (winner, reason) != (rebuilt["stats"]["winner"], rebuilt["stats"]["finish_reason"]):
+            raise ValueError("Native game result differs from adjudication")
+    elif verdict["p1_dq"] or verdict["p2_dq"]:
+        expected = 0 if verdict["p1_dq"] and verdict["p2_dq"] else (2 if verdict["p1_dq"] else 1)
+        if winner != expected or not reason.startswith(("p1_dq(", "p2_dq(", "double_dq(")):
+            raise ValueError("Invalid recorded forfeit")
+    elif winner != 0 or reason not in {"technical_abort_no_damage", "technical_abort_operator"}:
+        raise ValueError("Unfinished simulation requires a recorded technical abort or forfeit")
+    expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
+    if stats != expected_stats:
+        raise ValueError("Archived stats differ from adjudicated simulation")
+    return {"seed": replay["seed"], "frames": len(actions), "winner": winner, "finish_reason": reason}

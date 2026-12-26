@@ -9,12 +9,13 @@ from typing import Any
 
 import numpy as np
 
-from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from . import _bvn_core
+from .constants import RULES, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
 from .env import BvnVecEnv
 
 
 class TrainingBudgetExhausted(RuntimeError):
-    """Raised when an agent attempts to step past its official env-step or wall-time budget."""
+    """The caller-selected stopping condition has been reached."""
 
 
 def compute_file_sha256(path: str | Path) -> str:
@@ -31,32 +32,25 @@ def compute_ruleset_fingerprint(data_dir: str | Path | None = None) -> str:
     paths = [d / "rules" / "sports_v1.json", d / "maps" / "standard_arena.json"] + [
         d / "fighters" / f"{fid}.json" for fid in ROSTER
     ]
+    h.update(_bvn_core.KERNEL_SHA256.encode("ascii"))
     for p in paths:
         h.update(p.name.encode("utf-8"))
-        h.update(p.read_bytes())
-    return h.hexdigest()[:16]
+        h.update(json.dumps(json.loads(p.read_text(encoding="utf-8-sig")), sort_keys=True,
+                            separators=(",", ":"), allow_nan=False).encode("utf-8"))
+    return h.hexdigest()
 
 
 def verify_training_receipt(
     bot_spec: str,
     *,
-    max_env_steps: int = 10_000_000,
-    max_wall_sec: float = 1800.0,
+    max_env_steps: int | None = None,
+    max_wall_sec: float | None = None,
     expected_obs_delay: int = DEFAULT_OBS_DELAY_FRAMES,
     data_dir: str | Path | None = None,
     wall_grace_sec: float = 2.0,
 ) -> dict[str, Any]:
-    """Strictly verify a Pure-RL submission's training_receipt.json against official contest rules.
-
-    Checks:
-      1. Receipt exists and has valid schema version.
-      2. total_env_steps > 0 and <= max_env_steps.
-      3. wall_seconds >= 0 and <= max_wall_sec + wall_grace_sec.
-      4. ruleset_fingerprint matches current data/ rules + map + 4 fighter configs.
-      5. obs_delay_frames matches expected_obs_delay (default 15 = 0.25s).
-      6. model_sha256 matches the actual ONNX model file referenced by the submission.
-    """
-    if not math.isfinite(max_wall_sec) or max_wall_sec <= 0:
+    """Check model, engine and receipt identity. Optional caller limits are for local experiments."""
+    if max_wall_sec is not None and (not math.isfinite(max_wall_sec) or max_wall_sec <= 0):
         raise ValueError("max_wall_sec must be positive and finite")
     if not math.isfinite(wall_grace_sec) or wall_grace_sec < 0:
         raise ValueError("wall_grace_sec must be nonnegative and finite")
@@ -72,7 +66,9 @@ def verify_training_receipt(
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         if manifest.get("type") != "onnx" or not manifest.get("model_path"):
             raise ValueError(f"manifest.json in '{sub_dir}' must declare type='onnx' and model_path")
-        model_path = sub_dir / manifest["model_path"]
+        model_path = (sub_dir / manifest["model_path"]).resolve()
+        if not model_path.is_relative_to(sub_dir.resolve()):
+            raise ValueError("Model must reside in its submission directory")
     elif p.suffix == ".onnx" and p.is_file():
         sub_dir = p.parent
         model_path = p
@@ -94,15 +90,17 @@ def verify_training_receipt(
     except Exception as exc:
         raise ValueError(f"Corrupted training_receipt.json in '{sub_dir}': {exc}") from exc
 
-    if receipt.get("receipt_version") != "bvn_training_receipt_v1":
+    if not isinstance(receipt, dict):
+        raise ValueError("Training receipt must be a JSON object")
+    if receipt.get("receipt_version") != "bvn_training_receipt_v2":
         raise ValueError(
-            f"Invalid receipt_version={receipt.get('receipt_version')!r} in '{receipt_path}'"
+            f"Historical or invalid receipt_version={receipt.get('receipt_version')!r} in '{receipt_path}'"
         )
 
     steps = receipt.get("total_env_steps")
     if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0:
         raise ValueError(f"Invalid total_env_steps={steps!r} in '{receipt_path}'")
-    if steps > max_env_steps:
+    if max_env_steps is not None and steps > max_env_steps:
         raise ValueError(
             f"Training step budget exceeded: {steps:,} > allowed {max_env_steps:,} ({receipt_path})"
         )
@@ -115,7 +113,7 @@ def verify_training_receipt(
         or wall < 0
     ):
         raise ValueError(f"Invalid wall_seconds={wall!r} in '{receipt_path}'")
-    if wall > max_wall_sec + wall_grace_sec:
+    if max_wall_sec is not None and wall > max_wall_sec + wall_grace_sec:
         raise ValueError(
             f"Training wall-time budget exceeded: {wall}s > allowed {max_wall_sec:.1f}s ({receipt_path})"
         )
@@ -147,29 +145,33 @@ def verify_training_receipt(
             f"but '{model_path.name}' hashes to {actual_sha[:12]}..."
         )
 
+    if receipt.get("kernel_sha256") != _bvn_core.KERNEL_SHA256:
+        raise ValueError("Native kernel fingerprint mismatch")
+    meta = receipt.get("meta", {})
+    if isinstance(meta, dict) and str(meta.get("algorithm", "")).startswith("Masked-PPO"):
+        updates = meta.get("completed_updates")
+        if type(updates) is not int or updates <= 0 or meta.get("policy_changed") is not True:
+            raise ValueError("Official PPO has no completed policy update")
     return receipt
 
 
 class BudgetedVecEnv:
-    """Official budget-enforced vectorized training environment.
-
-    Enforces hard ceilings on total environment steps (`max_env_steps`) and wall-clock time
-    (`max_wall_sec`), records training history, and issues an auditable `training_receipt.json`
-    bound cryptographically to both the ruleset configs and the exported ONNX model.
-    """
+    """Record vectorized training; optional caller-selected stopping conditions apply only to that run."""
 
     def __init__(
         self,
         num_envs: int = 32,
-        max_env_steps: int = 10_000_000,
-        max_wall_sec: float = 1800.0,
+        max_env_steps: int | None = None,
+        max_wall_sec: float | None = None,
         matchups: list[tuple[str, str]] | None = None,
         data_dir: str | Path | None = None,
         obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
         base_seed: int = 1,
         log_interval_steps: int = 100_000,
     ) -> None:
-        if not math.isfinite(max_wall_sec) or max_wall_sec <= 0:
+        if max_env_steps is not None and (type(max_env_steps) is not int or max_env_steps <= 0):
+            raise ValueError("max_env_steps must be a positive integer")
+        if max_wall_sec is not None and (not math.isfinite(max_wall_sec) or max_wall_sec <= 0):
             raise ValueError("max_wall_sec must be positive and finite")
         self.vec = BvnVecEnv(
             num_envs=num_envs,
@@ -180,8 +182,8 @@ class BudgetedVecEnv:
             auto_reset=True,
             base_seed=base_seed,
         )
-        self.max_env_steps = int(max_env_steps)
-        self.max_wall_sec = float(max_wall_sec)
+        self.max_env_steps = max_env_steps
+        self.max_wall_sec = max_wall_sec
         self.base_seed = int(base_seed)
         self.obs_delay_frames = int(obs_delay_frames)
         self.ruleset_fingerprint = compute_ruleset_fingerprint(data_dir)
@@ -220,14 +222,14 @@ class BudgetedVecEnv:
         return self._frozen_wall_sec
 
     @property
-    def remaining_steps(self) -> int:
+    def remaining_steps(self) -> float | int:
         if self._frozen_wall_sec is not None:
             return 0
-        return max(0, self.max_env_steps - self.total_env_steps)
+        return math.inf if self.max_env_steps is None else max(0, self.max_env_steps - self.total_env_steps)
 
     @property
     def budget_exhausted(self) -> bool:
-        return self.remaining_steps < self.num_envs or self.wall_seconds >= self.max_wall_sec
+        return self.remaining_steps < self.num_envs or (self.max_wall_sec is not None and self.wall_seconds >= self.max_wall_sec)
 
     def reset_all(self, base_seed: int | None = None) -> tuple[np.ndarray, np.ndarray]:
         s = self.base_seed if base_seed is None else int(base_seed)
@@ -241,13 +243,13 @@ class BudgetedVecEnv:
     ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         if self._frozen_wall_sec is not None:
             raise TrainingBudgetExhausted("Training already finalized")
-        if self.total_env_steps + self.num_envs > self.max_env_steps:
+        if self.max_env_steps is not None and self.total_env_steps + self.num_envs > self.max_env_steps:
             self.freeze_clock()
             raise TrainingBudgetExhausted(
                 f"Step budget exceeded: {self.total_env_steps} + {self.num_envs} > {self.max_env_steps}"
             )
         elapsed = self.wall_seconds
-        if elapsed >= self.max_wall_sec:
+        if self.max_wall_sec is not None and elapsed >= self.max_wall_sec:
             self.freeze_clock()
             raise TrainingBudgetExhausted(
                 f"Wall-time budget exceeded: {elapsed:.2f}s >= {self.max_wall_sec:.2f}s"
@@ -294,9 +296,10 @@ class BudgetedVecEnv:
         """Take a progress snapshot without stopping the training clock."""
         wall = self.wall_seconds
         payload: dict[str, Any] = {
-            "receipt_version": "bvn_training_receipt_v1",
+            "receipt_version": "bvn_training_receipt_v2",
             "bot_name": bot_name,
-            "ruleset_id": "sports_v1",
+            "ruleset_id": RULES["ruleset_id"],
+            "kernel_sha256": _bvn_core.KERNEL_SHA256,
             "ruleset_fingerprint": self.ruleset_fingerprint,
             "obs_delay_frames": self.obs_delay_frames,
             "seed": self.base_seed,
