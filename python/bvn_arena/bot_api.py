@@ -92,6 +92,9 @@ class OnnxPolicyBot(FighterBot):
     ) -> None:
         import onnxruntime as ort
 
+        # Local tournament inference does not require vendor usage telemetry.
+        # Apply the opt-out in each referee/worker process before its first session.
+        ort.disable_telemetry_events()
         self.onnx_path = Path(onnx_path)
         self.name = name or self.onnx_path.stem
         self.deterministic = deterministic

@@ -19,6 +19,8 @@
 - 已有比赛和录像原样保留在本机 `results/`，固定动作录像可供回顾；规则修订后同种子/同模型重新生成的比赛不能与旧成绩混记，也不能声称等价复现旧比赛。新比赛请使用新输出目录，记录引擎提交、规则和角色配置版本，正式榜单使用同版本及同一套赛内判罚，赛外训练无统一资源上限。历史结果与模型对照使用原始基线源码。
 - [源码基线和本机媒体边界](docs/源码基线.md)：Git 仓库不分发原作图集、音频、原游戏、历史录像、训练检查点、桌面 EXE 或环境缓存；本机合法持有素材可以继续用于观战。这不影响无头竞技机制和安全测试。
 
+最新 [云端综合验收](docs/云端验收-20261227.md) 列出真实 BO3 矩阵、仓外普通安装、浏览器测试和未验证的平台。
+
 新版 [轻量 GRU 参考模型](submissions/sports_v2_reference/NOTES.md) 附实际训练收据、复现命令和纯 RL 验收结果。
 
 ## 快速开始
@@ -38,7 +40,7 @@ uv run --no-sync pytest -q
 node tests/test_dashboard_animation.js
 ```
 
-安装环境：Python 3.11+、Rust/Cargo、uv；Windows 需 MSVC C++ 工具链及 Windows SDK。本仓库原始 `.cargo/config.toml` 固定开发机 MSVC/SDK 路径；其他 Windows 环境先将路径调整到实际安装位置（保留版本锁）。如不需桌面界面，核心也可直接使用 maturin 重新构建（`uv run --no-sync maturin develop --release`）。
+安装环境：Python 3.11+、Rust/Cargo、uv；Windows 需 MSVC C++ 工具链及 Windows SDK。Windows x64 使用 `scripts/build_core.ps1` 与 `scripts/build_desktop.ps1`：已打开 x64 开发者命令行时沿用其环境，否则通过 [vswhere](https://github.com/microsoft/vswhere/wiki/Find-VC) 和 [Developer PowerShell](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell) 自动选择已安装的 VS 2022 17.1+ 工具链。无需编辑仓库的绝对路径；桌面运行另需 WebView2 Runtime。如不需桌面界面，核心也可直接使用 maturin 重新构建（`uv run --no-sync maturin develop --release`）。
 
 媒体可选：没有 `viewer/assets/` 时，测试会明确跳过本地图集/音效完整性项目；独立的 HTTP 安全测试仍使用自建临时数据验证有效静态文件、缺失文件与路径穿越。不得因此把未测试的素材报作通过。本文 [原始基线说明](docs/源码基线.md) 也列出未上传内容。
 

@@ -5,6 +5,7 @@ import gzip
 import hashlib
 import tempfile
 import json
+import os
 import re
 import threading
 import time
@@ -30,8 +31,11 @@ BUILTIN_SPECS = [
 ]
 
 
-def _project_root() -> Path:
-    return default_data_dir().parent
+def _integer_option(req: dict[str, Any], key: str, default: int, lo: int, hi: int) -> int:
+    value = req.get(key, default)
+    if type(value) is not int or not lo <= value <= hi:
+        raise ValueError(f"{key} must be an integer between {lo} and {hi}")
+    return value
 
 
 def _base_bot_name(name: str) -> str:
@@ -42,11 +46,21 @@ class ArenaHubService:
     """Backend data & replay service powering both the native desktop .exe and browser dashboard."""
 
     def __init__(self, project_root: Path | None = None) -> None:
-        self.root = (project_root or _project_root()).resolve()
-        self.data_dir = self.root / "data"
+        if project_root is not None:
+            self.root = Path(project_root).resolve()
+            self.data_dir = self.root / "data"
+            self.viewer_dir = self.root / "viewer"
+        else:
+            self.data_dir = default_data_dir()
+            resources = self.data_dir.parent
+            self.viewer_dir = resources / "viewer"
+            # Keep writes out of site-packages. A source checkout still uses its own
+            # submissions/results; an installed wheel has a stable per-user workspace.
+            packaged = resources == Path(__file__).resolve().parent / "_resources"
+            default_home = Path.home() / ".bvn-ai-arena" if packaged else resources
+            self.root = Path(os.environ.get("BVN_ARENA_HOME", default_home)).expanduser().resolve()
         self.submissions_dir = self.root / "submissions"
         self.results_dir = self.root / "results"
-        self.viewer_dir = self.root / "viewer"
         self.max_hp_map = _fighter_max_hp_map(self.data_dir)
 
         self._jobs: dict[str, dict[str, Any]] = {}
@@ -187,11 +201,16 @@ class ArenaHubService:
         out["total_ko_kills"] = total_kos
         out["ko_rate"] = round(total_kos / max(1, len(norm_matches)) * 100.0, 1)
         out["leaderboard"] = lb_out
-        leaders = [row["bot"] for row in lb_out if row.get("rank") == 1]
+        leaders = [row for row in lb_out if row.get("rank") == 1]
+        # Historical archives may rely on their existing ordered list instead of a rank key.
+        if not leaders and "series" not in raw and not any("rank" in row for row in lb_out):
+            leaders = lb_out[:1]
         final = raw.get("status") != "aborted" and (
             "series" not in raw or any(item["winner"] for item in raw["series"])
         )
-        out["champion"] = ("、".join(leaders) or "—") if final else "未决"
+        champions = leaders if final else []
+        out["champion_names"] = [row["bot"] for row in champions]
+        out["champion"] = ("、".join(out["champion_names"]) or "—") if final else "未决"
         out["matches"] = norm_matches
         return out
 
@@ -209,7 +228,9 @@ class ArenaHubService:
                     norm = self._normalize_tournament_payload(child.name, raw)
                     lb = norm.get("leaderboard", [])
                     champ = norm["champion"]
-                    champ_wr = lb[0]["score_rate"] if lb else 0.0
+                    # Never attach the first entrant's provisional stats to an undecided event.
+                    champ_wr = next((row["score_rate"] for row in lb
+                                     if row["bot"] in norm["champion_names"]), None)
                     mtime = lb_file.stat().st_mtime
                     tournaments.append(
                         {
@@ -232,7 +253,9 @@ class ArenaHubService:
 
         standalone_replays: list[dict[str, Any]] = []
         if self.results_dir.is_dir():
-            for rp in sorted(self.results_dir.glob("*.replay.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+            replays = (p for p in self.results_dir.iterdir()
+                       if p.is_file() and p.name.endswith((".replay.json", ".replay.json.gz")))
+            for rp in sorted(replays, key=lambda p: p.stat().st_mtime, reverse=True):
                 standalone_replays.append(
                     {
                         "name": rp.name,
@@ -493,14 +516,15 @@ class ArenaHubService:
             raise ValueError("Original replay unavailable")
         # Exhibitions use the same subprocess referee; never re-run an archived match.
         f1, f2 = str(req.get("p1_fighter", "ichigo")), str(req.get("p2_fighter", "naruto"))
-        delay = int(req.get("obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES))
-        if f1 not in ROSTER or f2 not in ROSTER or delay not in range(61):
+        delay = _integer_option(req, "obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES, 0, 60)
+        seed = _integer_option(req, "seed", 1, 0, (1 << 64) - 1)
+        if f1 not in ROSTER or f2 not in ROSTER:
             raise ValueError("Invalid exhibition fighter or observation delay")
         with tempfile.TemporaryDirectory() as tmp:
             replay = Path(tmp) / "match.replay.json"
             play_match(self._resolve_spec(str(req.get("p1_spec", ""))),
                        self._resolve_spec(str(req.get("p2_spec", ""))), f1, f2,
-                       int(req.get("seed", 1)), delay, isolated=True,
+                       seed, delay, isolated=True,
                        replay_output_path=replay, data_dir=self.data_dir)
             return replay.read_text(encoding="utf-8")
 
@@ -513,12 +537,16 @@ class ArenaHubService:
         return str(p)
 
     def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
+        unknown = set(req) - {"name", "bots", "track", "seeds", "fighters"}
+        if unknown:
+            raise ValueError("Unsupported tournament option(s); official rules are fixed: "
+                             + ", ".join(sorted(unknown)))
         bots = [str(b) for b in req.get("bots", [])]
         if len(bots) < 2:
             raise ValueError("请至少选择 2 个参赛 Bot")
         name_raw = str(req.get("name") or f"cup_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
         safe_name = re.sub(r"[^a-zA-Z0-9_\-\u4e00-\u9fff]+", "_", name_raw).strip("_") or "cup_run"
-        seeds = max(1, min(10, int(req.get("seeds", 1))))
+        seeds = _integer_option(req, "seeds", 1, 1, 10)
         track = str(req.get("track", "open"))
         fighters = tuple(req.get("fighters") or ROSTER)
 

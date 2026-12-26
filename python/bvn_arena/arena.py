@@ -573,15 +573,24 @@ class TournamentRunner:
             for (i, j), (ix, f1), (iy, f2), k, mirror in fixtures:
                 if abort and abort():
                     break
-                seed = 1001 + ((ix * len(self.fighters) + iy) * self.seeds_per_pair + k) * (2 * wins_needed - 1)
+                # Pair selection and side independently: all four allocations of
+                # two different characters must see the same world/round seeds.
+                # Allocate disjoint round blocks for each unordered pair and k.
+                low, high = sorted((ix, iy))
+                pair_index = low * len(self.fighters) + high
+                seed = 1001 + (pair_index * self.seeds_per_pair + k) * (2 * wins_needed - 1)
                 first, second = (j, i) if mirror else (i, j)
+                # Mirror sides, not character ownership: both series compare
+                # the same two bot/fighter pairs on identical round seeds.
+                home_fighter, away_fighter = (f2, f1) if mirror else (f1, f2)
                 sid = len(series) + 1
                 score = [0, 0]
                 reason = "unresolved"
                 for n in range(2 * wins_needed - 1):
                     reverse = n % 2
                     a, b = (second, first) if reverse else (first, second)
-                    fighters = (f2, f1) if reverse else (f1, f2)
+                    fighters = ((away_fighter, home_fighter) if reverse
+                                else (home_fighter, away_fighter))
                     rp = (self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
                           if self.output_dir else None)
                     rec = _run_match_with_runners(
@@ -802,8 +811,9 @@ class TournamentRunner:
         rows: list[dict[str, Any]] = []
         for name in names:
             s = agg[name]
-            g = max(1, s["games"])
-            score_rate = (s["wins"] + 0.5 * s["draws"]) / g * 100.0
+            g = max(1, s["games"])  # All played rounds count for telemetry.
+            scored = s["wins"] + s["losses"] + s["draws"]
+            score_rate = (s["wins"] + 0.5 * s["draws"]) / max(1, scored) * 100.0
             per_f: dict[str, float] = {}
             for f in self.fighters:
                 vals = s["fighter_scores"].get(f, [])
@@ -825,6 +835,7 @@ class TournamentRunner:
                     "wins": s["wins"],
                     "losses": s["losses"],
                     "draws": s["draws"],
+                    "unresolved_rounds": s["games"] - scored,
                     "ko_kills": s["ko_kills"],
                     "ko_deaths": s["ko_deaths"],
                     "kd_ratio": round(kd_ratio, 2),
@@ -889,13 +900,14 @@ class TournamentRunner:
         lines = [
             "# BVN AI Arena Leaderboard",
             "",
-            "| Rank | Bot | Score% | BT-Elo | W-L-D | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |",
-            "|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|",
+            "| Rank | Bot | Score% | BT-Elo | BO3 W-L-D | Unresolved BO3 | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |",
+            "|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
         for r in leaderboard:
             lines.append(
                 f"| {r['rank']} | {r['bot']} | {r['score_rate']:.2f}% | {r['bt_elo']:.1f} | "
-                f"{r['wins']}-{r['losses']}-{r['draws']} | {r['ko_kills']}/{r['ko_deaths']} | "
+                f"{r['wins']}-{r['losses']}-{r['draws']} | {r.get('unresolved_series', '—')} | "
+                f"{r['ko_kills']}/{r['ko_deaths']} | "
                 f"{r['avg_damage']:.1f} / {r['avg_hp_lost']:.1f} | {r['net_hp_diff']:+.1f} | "
                 f"{r['weakest_fighter_wr']:.1f}% | {r['best_combo']} | "
                 f"{r['avg_latency_ms']:.3f} / {r['p99_latency_ms']:.3f} |"

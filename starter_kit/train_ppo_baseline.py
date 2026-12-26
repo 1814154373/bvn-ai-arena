@@ -8,6 +8,10 @@ for a frozen historical opponent with matching architecture and hidden size.
 
 from __future__ import annotations
 
+import time
+# Include cold imports when invoked as a script. Library callers measure from train().
+_COMMAND_STARTED = time.perf_counter() if __name__ == "__main__" else None
+
 import argparse
 import copy
 import hashlib
@@ -16,7 +20,6 @@ from importlib.metadata import version
 import json
 import random
 import sys
-import time
 from pathlib import Path
 
 import numpy as np
@@ -338,7 +341,7 @@ def _ppo_update_gru_tbptt(
 
 
 def train(args: argparse.Namespace) -> Path:
-    started = time.perf_counter()
+    started = _COMMAND_STARTED if _COMMAND_STARTED is not None else time.perf_counter()
     seed_everything(args.seed)
     rng = np.random.default_rng(args.seed)
     device = torch.device("cuda" if (torch.cuda.is_available() and not args.cpu) else "cpu")
@@ -366,6 +369,7 @@ def train(args: argparse.Namespace) -> Path:
         num_envs=args.num_envs,
         max_env_steps=max_steps,
         max_wall_sec=args.max_wall_sec,
+        defer_wall_clock=True,
         obs_delay_frames=args.delay,
         base_seed=args.seed,
         log_interval_steps=max(args.num_envs * 32, (max_steps // 10 if max_steps else 100_000)),
@@ -427,7 +431,11 @@ def train(args: argparse.Namespace) -> Path:
     h_p1 = model.init_hidden(args.num_envs, device) if isinstance(model, GruActorCritic) else None
     h_p2 = sp_model.init_hidden(args.num_envs, device) if isinstance(sp_model, GruActorCritic) else None
 
+    # Cold imports, vectors, model/Adam and opponent loading never consume the
+    # caller's optional active-training window. They are still disclosed on the receipt.
     t_start = time.perf_counter()
+    setup_seconds = t_start - started
+    env.begin_training()
     update = 0
 
     try:
@@ -535,8 +543,9 @@ def train(args: argparse.Namespace) -> Path:
             if collected_t == 0:
                 break
 
-            # Perform PPO update only when wall budget still has room (or if no update completed yet)
-            if not hit_budget_mid_rollout or (completed_updates == 0 and collected_t >= args.seq_len):
+            # Do not launch a fresh optimizer update after the optional wall deadline.
+            # An update already in progress is atomic and its real duration is recorded.
+            if not hit_budget_mid_rollout and (args.max_wall_sec is None or env.wall_seconds < args.max_wall_sec):
                 with torch.no_grad():
                     _, next_val, _ = model(torch.from_numpy(obs_p1).to(device), h_p1)
                     next_val_np = next_val.cpu().numpy()
@@ -652,6 +661,8 @@ def train(args: argparse.Namespace) -> Path:
             "device": str(device),
             "hardware": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine(),
             "matchups": env.matchups,
+            "training_clock": "first_rollout_to_final_update",
+            "setup_seconds": setup_seconds,
             "through_export_seconds": time.perf_counter() - started,
             "stop_reason": stop_reason,
         },
@@ -680,7 +691,8 @@ def main() -> None:
     p.add_argument("--rollout-len", type=int, default=128)
     p.add_argument("--total-steps", type=int, help="Optional stopping point for this job")
     p.add_argument("--until-interrupt", action="store_true", help="Explicitly train until stopped")
-    p.add_argument("--max-wall-sec", type=float, default=None)
+    p.add_argument("--max-wall-sec", type=float, default=None,
+                   help="Optional active training window in seconds; cold setup and export are reported separately")
     p.add_argument("--opponent", action="append", help="Repeat for each pool entry: builtin, submission path or selfplay")
     p.add_argument("--opponent-checkpoint", help="Use a matching architecture policy.pt for the selfplay pool entry")
     p.add_argument("--checkpoint-interval", type=int, default=10)

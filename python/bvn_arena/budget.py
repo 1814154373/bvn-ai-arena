@@ -168,6 +168,8 @@ class BudgetedVecEnv:
         obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
         base_seed: int = 1,
         log_interval_steps: int = 100_000,
+        *,
+        defer_wall_clock: bool = False,
     ) -> None:
         if max_env_steps is not None and (type(max_env_steps) is not int or max_env_steps <= 0):
             raise ValueError("max_env_steps must be a positive integer")
@@ -189,7 +191,7 @@ class BudgetedVecEnv:
         self.ruleset_fingerprint = compute_ruleset_fingerprint(data_dir)
         self.log_interval_steps = max(1, int(log_interval_steps))
 
-        self.start_time = time.perf_counter()
+        self.start_time = None if defer_wall_clock else time.perf_counter()
         self._frozen_wall_sec: float | None = None
         self.total_env_steps = 0
         self.total_episodes = 0
@@ -209,16 +211,23 @@ class BudgetedVecEnv:
     def matchups(self) -> list[tuple[str, str]]:
         return self.vec.matchups
 
+    def begin_training(self) -> None:
+        """Start a deferred active-training clock once; an active or closed clock cannot reset."""
+        if self._frozen_wall_sec is not None:
+            raise TrainingBudgetExhausted("Training already finalized")
+        if self.start_time is None:
+            self.start_time = time.perf_counter()
+
     @property
     def wall_seconds(self) -> float:
         if self._frozen_wall_sec is not None:
             return self._frozen_wall_sec
-        return time.perf_counter() - self.start_time
+        return 0.0 if self.start_time is None else time.perf_counter() - self.start_time
 
     def freeze_clock(self) -> float:
         """End training permanently before export. Repeated calls return the same elapsed time."""
         if self._frozen_wall_sec is None:
-            self._frozen_wall_sec = time.perf_counter() - self.start_time
+            self._frozen_wall_sec = self.wall_seconds
         return self._frozen_wall_sec
 
     @property
@@ -248,6 +257,7 @@ class BudgetedVecEnv:
             raise TrainingBudgetExhausted(
                 f"Step budget exceeded: {self.total_env_steps} + {self.num_envs} > {self.max_env_steps}"
             )
+        self.begin_training()  # direct callers cannot take a free step on a deferred clock
         elapsed = self.wall_seconds
         if self.max_wall_sec is not None and elapsed >= self.max_wall_sec:
             self.freeze_clock()

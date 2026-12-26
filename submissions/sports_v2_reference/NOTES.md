@@ -6,7 +6,7 @@
 
 ```sh
 uv run python starter_kit/train_ppo_baseline.py --cpu --arch gru --hidden 16 --seq-len 8 --num-envs 16 --rollout-len 64 --total-steps 65536 --ppo-epochs 2 --seed 407 --opponent builtin:L2 --opponent builtin:L3 --opponent selfplay --deterministic-eval --name sports_v2_reference --out-dir results/reproduction
-uv run bvn-arena validate submissions/sports_v2_reference --track pure_rl
+uv run bvn-arena validate results/reproduction/sports_v2_reference --track pure_rl
 ```
 
 模型 SHA-256 为 `d5b5226a88ca5e03db656eff98d48a216ca0d4b5f864804005e8c93e75edffcc`。历史基线保留在其原目录。

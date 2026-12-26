@@ -1,5 +1,5 @@
 [build-system]
-requires = ["maturin>=1.7,<2.0"]
+requires = ["maturin>=1.17.1,<2.0"]
 build-backend = "maturin"
 
 [project]
@@ -30,6 +30,13 @@ manifest-path = "crates/bvn-core/Cargo.toml"
 python-source = "python"
 module-name = "bvn_arena._bvn_core"
 features = ["python"]
+# Build from the canonical sources, then install under our package (not global site-packages/data).
+include = [
+    { path = ".cargo/config.toml", format = "sdist" },
+    { path = "data/**/*.json", format = "sdist" },
+    { path = "viewer/*.html", format = "sdist" },
+    { path = "_resources/**/*", from = "out-dir", to = "bvn_arena/" },
+]
 
 [[tool.uv.index]]
 name = "pytorch-cu128"
