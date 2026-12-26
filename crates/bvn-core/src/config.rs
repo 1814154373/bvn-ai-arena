@@ -12,6 +12,7 @@ pub struct RulesConfig {
     pub name: String,
     pub fps: u32,
     pub round_time_frames: u32,
+    pub hp_multiplier: f32,
     pub obs_delay_frames: usize,
     pub obs_delay_ms: u32,
     pub auto_direct: bool,

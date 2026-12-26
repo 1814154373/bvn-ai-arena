@@ -404,7 +404,7 @@ impl MatchEngine {
         let prev = [Action::from_u8(self.fighters[0].last_action), Action::from_u8(self.fighters[1].last_action)];
 
         if self.record_replay {
-            self.replay_actions.push([act1 as u8, act2 as u8]);
+            self.replay_actions.push([raw_act_p1, raw_act_p2]);
         }
 
         self.frame += 1;
@@ -529,7 +529,7 @@ impl MatchEngine {
             self.done = true;
             self.winner = 2;
             self.finish_reason = "ko".to_string();
-        } else if self.frame >= self.rules.round_time_frames {
+        } else if self.rules.round_time_frames > 0 && self.frame >= self.rules.round_time_frames {
             self.done = true;
             let r1 = self.fighters[0].hp / self.fighters[0].max_hp;
             let r2 = self.fighters[1].hp / self.fighters[1].max_hp;
@@ -1897,6 +1897,8 @@ impl MatchEngine {
             p2: FighterMeta<'a>,
             stats: MatchStats,
             frames: &'a [FrameSnapshot],
+            actions: &'a [[u8; 2]],
+            mirror_p2: bool,
         }
         #[derive(Serialize)]
         struct FighterMeta<'a> {
@@ -1922,7 +1924,7 @@ impl MatchEngine {
                 faction: self.fighter_cfgs[0].config.faction,
                 color: &self.fighter_cfgs[0].config.color,
                 accent_color: &self.fighter_cfgs[0].config.accent_color,
-                max_hp: self.fighter_cfgs[0].config.max_hp,
+                max_hp: self.fighters[0].max_hp,
                 bot_name: p1_bot_name,
             },
             p2: FighterMeta {
@@ -1931,11 +1933,13 @@ impl MatchEngine {
                 faction: self.fighter_cfgs[1].config.faction,
                 color: &self.fighter_cfgs[1].config.color,
                 accent_color: &self.fighter_cfgs[1].config.accent_color,
-                max_hp: self.fighter_cfgs[1].config.max_hp,
+                max_hp: self.fighters[1].max_hp,
                 bot_name: p2_bot_name,
             },
             stats: self.stats(),
             frames: &self.replay_frames,
+            actions: &self.replay_actions,
+            mirror_p2: self.mirror_p2,
         };
         serde_json::to_string(&payload).map_err(|e| format!("Replay serialization failed: {}", e))
     }

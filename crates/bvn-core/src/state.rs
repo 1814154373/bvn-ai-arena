@@ -168,8 +168,8 @@ impl FighterRuntime {
             vx: 0.0,
             vy: 0.0,
             facing,
-            hp: fighter.config.max_hp,
-            max_hp: fighter.config.max_hp,
+            hp: fighter.config.max_hp * rules.hp_multiplier,
+            max_hp: fighter.config.max_hp * rules.hp_multiplier,
             stamina: rules.max_stamina,
             stamina_overload: false,
             qi: rules.initial_qi,
@@ -469,7 +469,7 @@ pub fn build_observation(
 
     // 0..4 Global
     let time_rem = rules.round_time_frames.saturating_sub(current.frame) as f32;
-    obs[0] = time_rem / (rules.round_time_frames as f32).max(1.0);
+    obs[0] = if rules.round_time_frames == 0 { 1.0 } else { time_rem / rules.round_time_frames as f32 };
     obs[1] = (rules.obs_delay_frames as f32) / 60.0;
     obs[2] = (opp_x - me_x) / map.width;
     obs[3] = (opp.y - me.y) / 300.0;
