@@ -61,3 +61,33 @@ def test_operator_aborted_archive_has_no_champion(tmp_path, series):
         "matches": [], "leaderboard": [{"bot": "first", "rank": 1, "score_rate": 100}]}), encoding="utf-8")
     summary = ArenaHubService(tmp_path).list_tournaments()["tournaments"][0]
     assert summary["champion"] == "未决"
+
+
+def test_resume_and_merge_reject_conflicting_series_and_replay(tmp_path):
+    cup = tmp_path / "cup"
+    options = dict(bots=["builtin:VERY_HARD", "builtin:HELL"], fighters=("ichigo",),
+                   isolated=False, replay_mode="compact", bootstrap=0)
+    result = TournamentRunner(**options, output_dir=cup).run()
+    checkpoint = cup / "checkpoint.jsonl"
+    archive = cup / "leaderboard.json"
+    original = checkpoint.read_bytes()
+    lines = original.splitlines(keepends=True)
+    for field, value in (("winner", 3), ("score", [2, 2]), ("rounds", 9)):
+        bad = json.loads(lines[0])
+        bad["series"][field] = value
+        checkpoint.write_bytes(json.dumps(bad).encode() + b"\n" + b"".join(lines[1:]))
+        with pytest.raises(ValueError, match="Invalid checkpoint"):
+            TournamentRunner(**options, output_dir=cup, resume=True).run()
+    checkpoint.write_bytes(original)
+    saved = archive.read_bytes()
+    for field, value in (("status", "aborted"), ("total_matches", -1)):
+        archive.write_text(json.dumps(result | {field: value}), encoding="utf-8")
+        with pytest.raises(ValueError, match="Incomplete"):
+            TournamentRunner(**options, merge_from=cup).run()
+    archive.write_bytes(saved)
+    replay = cup / result["matches"][0]["replay_path"]
+    replay.write_bytes(replay.read_bytes() + b"changed")
+    with pytest.raises(ValueError, match="Invalid checkpoint"):
+        TournamentRunner(**options, output_dir=cup, resume=True).run()
+    with pytest.raises(ValueError, match="digest"):
+        TournamentRunner(**options, merge_from=cup).run()
