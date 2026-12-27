@@ -311,9 +311,11 @@ def play_match(
     record_replay: bool = False,
     replay_output_path: str | Path | None = None,
     data_dir: str | Path | None = None,
+    spec_labels: dict[str, str] | None = None,
 ) -> MatchRecord:
     """Run a single 1v1 match. When `isolated=True` and specs are strings, runs each bot in its own OS process."""
     max_hp_map = _fighter_max_hp_map(data_dir)
+    labels = spec_labels or {}
     if isolated is None:
         isolated = isinstance(p1_bot, str) and isinstance(p2_bot, str)
     if required_track == "pure_rl":
@@ -350,8 +352,8 @@ def play_match(
                 replay_output_path,
                 data_dir,
                 max_hp_map,
-                p1_spec=p1_bot,
-                p2_spec=p2_bot,
+                p1_spec=labels.get(p1_bot, p1_bot),
+                p2_spec=labels.get(p2_bot, p2_bot),
             )
 
     b1 = load_bot_from_spec(p1_bot) if isinstance(p1_bot, str) else p1_bot
@@ -380,8 +382,8 @@ def play_match(
         replay_output_path,
         data_dir,
         max_hp_map,
-        p1_spec=p1_bot if isinstance(p1_bot, str) else None,
-        p2_spec=p2_bot if isinstance(p2_bot, str) else None,
+        p1_spec=labels.get(p1_bot, p1_bot) if isinstance(p1_bot, str) else None,
+        p2_spec=labels.get(p2_bot, p2_bot) if isinstance(p2_bot, str) else None,
     )
 
 
@@ -471,6 +473,7 @@ class TournamentRunner:
         output_dir: str | Path | None = None,
         save_replays: int = 6,
         data_dir: str | Path | None = None,
+        spec_labels: dict[str, str] | None = None,
     ) -> None:
         if track not in {"pure_rl", "open"} or not fighters or len(bots) < 2 or any(f not in ROSTER for f in fighters):
             raise ValueError("Tournament requires two entrants and valid track/fighters")
@@ -495,6 +498,7 @@ class TournamentRunner:
         self.isolated = all_specs if isolated is None else (isolated and all_specs)
         self.output_dir = Path(output_dir) if output_dir else None
         self.data_dir = data_dir
+        self.spec_labels = dict(spec_labels or {})
 
     def run(self, progress: Callable[[dict], None] | None = None,
             abort: Callable[[], bool] | None = None) -> dict[str, Any]:
@@ -607,7 +611,9 @@ class TournamentRunner:
                     rec = _run_match_with_runners(
                         runners[a], runners[b], *fighters, seed+n,
                         self.obs_delay_frames, rp is not None, rp,
-                        self.data_dir, max_hp_map, spec_list[a], spec_list[b],
+                        self.data_dir, max_hp_map,
+                        self.spec_labels.get(spec_list[a], spec_list[a]) if spec_list[a] else None,
+                        self.spec_labels.get(spec_list[b], spec_list[b]) if spec_list[b] else None,
                         progress=(lambda state: progress(dict(state, series_id=sid, round_number=n+1,
                                                              series_score=list(score)))) if progress else None,
                         abort=abort,
@@ -667,7 +673,8 @@ class TournamentRunner:
                 "series_per_pair": len(self.fighters) * len(self.fighters) * 2 * self.seeds_per_pair,
                 "total_matches": len(records),
                 "entrants": [
-                    {"name": uname, "spec": s} for uname, s in zip(unique_names, spec_list)
+                    {"name": uname, "spec": self.spec_labels.get(s, s) if s else s}
+                    for uname, s in zip(unique_names, spec_list)
                 ],
                 "leaderboard": leaderboard,
                 "h2h_matrix": h2h_matrix,

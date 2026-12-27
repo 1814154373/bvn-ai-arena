@@ -524,19 +524,24 @@ class ArenaHubService:
             raise ValueError("Invalid exhibition fighter or observation delay")
         with tempfile.TemporaryDirectory() as tmp:
             replay = Path(tmp) / "match.replay.json"
-            play_match(self._resolve_spec(str(req.get("p1_spec", ""))),
-                       self._resolve_spec(str(req.get("p2_spec", ""))), f1, f2,
+            p1_resolved, p1_public = self._resolve_spec_pair(str(req.get("p1_spec", "")))
+            p2_resolved, p2_public = self._resolve_spec_pair(str(req.get("p2_spec", "")))
+            play_match(p1_resolved, p2_resolved, f1, f2,
                        seed, delay, isolated=True,
-                       replay_output_path=replay, data_dir=self.data_dir)
+                       replay_output_path=replay, data_dir=self.data_dir,
+                       spec_labels={p1_resolved: p1_public, p2_resolved: p2_public})
             return replay.read_text(encoding="utf-8")
 
-    def _resolve_spec(self, spec: str) -> str:
+    def _resolve_spec_pair(self, spec: str) -> tuple[str, str]:
         if spec in {entry[1] for entry in BUILTIN_SPECS}:
-            return spec
+            return spec, spec
         p = (self.root / spec).resolve()
         if p.parent != self.submissions_dir.resolve() or not p.is_dir():
             raise ValueError("Choose an installed submission or listed built-in bot")
-        return str(p)
+        return str(p), f"submissions/{p.name}"
+
+    def _resolve_spec(self, spec: str) -> str:
+        return self._resolve_spec_pair(spec)[0]
 
     def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
         unknown = set(req) - {"name", "bots", "track", "seeds", "fighters"}
@@ -559,7 +564,9 @@ class ArenaHubService:
         out_dir = self.results_dir / safe_name
         if out_dir.exists() and any(out_dir.iterdir()):
             raise ValueError("Tournament output directory must be empty")
-        resolved_bots = [self._resolve_spec(b) for b in bots]
+        resolved_pairs = [self._resolve_spec_pair(b) for b in bots]
+        resolved_bots = [r for r, _ in resolved_pairs]
+        spec_labels = {r: pub for r, pub in resolved_pairs}
         job_id = uuid.uuid4().hex[:10]
         job = {
             "job_id": job_id,
@@ -588,6 +595,7 @@ class ArenaHubService:
                     output_dir=self.results_dir / safe_name,
                     save_replays=6,
                     data_dir=self.data_dir,
+                    spec_labels=spec_labels,
                 )
                 result = runner.run(progress=progress, abort=stop.is_set)
                 with self._jobs_lock:
@@ -618,6 +626,10 @@ class ArenaHubService:
             if not job:
                 raise FileNotFoundError(f"Unknown job_id: {job_id}")
             return dict(job)
+
+    def list_active_jobs(self) -> list[dict[str, Any]]:
+        with self._jobs_lock:
+            return [dict(j) for j in self._jobs.values() if j.get("status") == "running"]
 
 
 def make_handler(service: ArenaHubService):
@@ -709,6 +721,9 @@ def make_handler(service: ArenaHubService):
                 if path.startswith("/api/tournaments/"):
                     t_id = urllib.parse.unquote(path.split("/api/tournaments/", 1)[1])
                     self._send_json(HTTPStatus.OK, service.get_tournament(t_id))
+                    return
+                if path == "/api/tournament/active":
+                    self._send_json(HTTPStatus.OK, {"jobs": service.list_active_jobs()})
                     return
                 if path.startswith("/api/tournament/status/"):
                     job_id = urllib.parse.unquote(path.split("/api/tournament/status/", 1)[1])

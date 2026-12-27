@@ -83,3 +83,27 @@ def test_malformed_and_escaping_manifests_fail_cleanly(tmp_path):
         assert runner.load_error is not None and "submission directory" in runner.load_error
     with pytest.raises(ValueError, match="submission directory"):
         load_bot_from_spec(str(escape))
+
+
+def test_open_track_submission_identity_covers_helpers_and_normalizes_eol(tmp_path):
+    from bvn_arena.bot_api import submission_identity
+
+    sub = tmp_path / "open_bot"
+    (sub / "utils").mkdir(parents=True)
+    (sub / "bot.py").write_bytes(b"from utils.helper import ACT\n")
+    (sub / "utils" / "helper.py").write_bytes(b"ACT = 7\n")
+    (sub / "weights.bin").write_bytes(b"\x01\x02\x03\x04")
+    (sub / "__pycache__").mkdir()
+    (sub / "__pycache__" / "bot.cpython-313.pyc").write_bytes(b"ignored")
+
+    id_lf = submission_identity(str(sub))
+    assert set(id_lf.keys()) == {"bot.py", "utils/helper.py", "weights.bin"}
+
+    # Switching text files to CRLF must produce the exact same digest across OSes.
+    (sub / "bot.py").write_bytes(b"from utils.helper import ACT\r\n")
+    (sub / "utils" / "helper.py").write_bytes(b"ACT = 7\r\n")
+    assert submission_identity(str(sub)) == id_lf
+
+    # Modifying a helper or binary asset must change the recorded identity.
+    (sub / "utils" / "helper.py").write_bytes(b"ACT = 8\n")
+    assert submission_identity(str(sub)) != id_lf

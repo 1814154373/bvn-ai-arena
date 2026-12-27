@@ -1240,6 +1240,12 @@ async function loadAllData() {
       document.getElementById("tournSelect").value = target;
       await selectTournament(target);
     }
+    try {
+      const active = await apiGet("/api/tournament/active");
+      if (active.jobs && active.jobs.length > 0) {
+        attachTournamentJobPoll(active.jobs[0]);
+      }
+    } catch (_) {}
   } catch (err) {
     showToast("加载失败: " + err.message);
   }
@@ -1715,6 +1721,60 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
   }
 };
 
+let activeTournPoll = null;
+let activeTournJobId = null;
+
+function attachTournamentJobPoll(job) {
+  if (!job || !job.job_id) return;
+  if (activeTournJobId === job.job_id && activeTournPoll) return;
+  if (activeTournPoll) { clearInterval(activeTournPoll); activeTournPoll = null; }
+  activeTournJobId = job.job_id;
+  const btn = document.getElementById("btnStartTourn");
+  const stopBtn = document.getElementById("btnStopTourn");
+  const statusEl = document.getElementById("tournJobStatus");
+  btn.disabled = true;
+  stopBtn.disabled = false;
+  if (job.live) {
+    const r = job.live;
+    statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
+  } else {
+    statusEl.textContent = `正在运行锦标赛 ${job.tournament_id || ""}...`;
+  }
+  stopBtn.onclick = async () => {
+    stopBtn.disabled = true;
+    try { await apiPost("/api/tournament/stop", {job_id: job.job_id}); }
+    catch (error) { showToast(error.message); }
+  };
+  const clearPoll = () => {
+    if (activeTournPoll) { clearInterval(activeTournPoll); activeTournPoll = null; }
+    activeTournJobId = null;
+    stopBtn.disabled = true;
+    btn.disabled = false;
+  };
+  activeTournPoll = setInterval(async () => {
+    try {
+      const st = await apiGet("/api/tournament/status/" + job.job_id);
+      if (st.live && st.status === "running") {
+        const r = st.live;
+        statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
+      }
+      if (st.status === "done" || st.status === "aborted") {
+        clearPoll();
+        statusEl.textContent = `${st.status === "aborted" ? "技术中止" : "已完成"} · ${st.tournament_id}`;
+        showToast(statusEl.textContent);
+        activeTourn = { id: st.tournament_id };
+        await loadAllData();
+        switchTab("tournaments");
+        switchTournSub("overview");
+      } else if (st.status === "error") {
+        clearPoll();
+        statusEl.textContent = "失败: " + st.error;
+        showToast("锦标赛失败: " + st.error);
+      }
+    } catch (e) { clearPoll(); statusEl.textContent = e.message; }
+  }, 1000);
+}
+
 document.getElementById("btnStartTourn").onclick = async () => {
   const checked = [...document.querySelectorAll("#newTournBotChecks input:checked")].map(i => i.value);
   if (checked.length < 2) { showToast("请至少勾选 2 个选手"); return; }
@@ -1729,37 +1789,7 @@ document.getElementById("btnStartTourn").onclick = async () => {
       track: document.getElementById("newTournTrack").value,
       seeds: parseInt(document.getElementById("newTournSeeds").value, 10),
     });
-    const stopBtn = document.getElementById("btnStopTourn");
-    stopBtn.disabled = false;
-    stopBtn.onclick = async () => {
-      stopBtn.disabled = true;
-      try { await apiPost("/api/tournament/stop", {job_id: job.job_id}); }
-      catch (error) { showToast(error.message); }
-    };
-    const poll = setInterval(async () => {
-      try {
-        const st = await apiGet("/api/tournament/status/" + job.job_id);
-        if (st.live && st.status === "running") {
-          const r = st.live;
-          statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
-        }
-        if (st.status === "done" || st.status === "aborted") {
-          stopBtn.disabled = true;
-          clearInterval(poll); btn.disabled = false;
-          statusEl.textContent = `${st.status === "aborted" ? "技术中止" : "已完成"} · ${st.tournament_id}`;
-          showToast(statusEl.textContent);
-          activeTourn = { id: st.tournament_id };
-          await loadAllData();
-          switchTab("tournaments");
-          switchTournSub("overview");
-        } else if (st.status === "error") {
-          stopBtn.disabled = true;
-          clearInterval(poll); btn.disabled = false;
-          statusEl.textContent = "失败: " + st.error;
-          showToast("锦标赛失败: " + st.error);
-        }
-      } catch (e) { stopBtn.disabled = true; clearInterval(poll); btn.disabled = false; statusEl.textContent = e.message; }
-    }, 1000);
+    attachTournamentJobPoll(job);
   } catch (err) { btn.disabled = false; statusEl.textContent = err.message; }
 };
 

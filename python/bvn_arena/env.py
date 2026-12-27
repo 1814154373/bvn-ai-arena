@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from typing import Any, Callable
 
@@ -9,7 +10,7 @@ from gymnasium import spaces
 
 from . import _bvn_core
 from .bot_api import FighterBot
-from .constants import DEFAULT_OBS_DELAY_FRAMES, NUM_ACTIONS, OBS_DIM, ROSTER, default_data_dir
+from .constants import DEFAULT_OBS_DELAY_FRAMES, NUM_ACTIONS, OBS_DIM, ROSTER, competition_rules, default_data_dir
 
 
 class BvnDualEnv:
@@ -103,6 +104,7 @@ class BvnSingleAgentEnv(gym.Env):
         frame_skip: int = 1,
         reward_fn: Callable[[np.ndarray, float, float, bool, int], float] | None = None,
         seed: int = 0,
+        stall_watchdog_frames: int | None = None,
     ) -> None:
         super().__init__()
         if opponent is None:
@@ -112,8 +114,24 @@ class BvnSingleAgentEnv(gym.Env):
         self.fighter_id = fighter_id
         self.opp_fighter_id = opp_fighter_id
         self.opponent = opponent
+        sig = inspect.signature(opponent.act)
+        params = [
+            p
+            for p in sig.parameters.values()
+            if p.kind in (inspect.Parameter.POSITIONAL_ONLY, inspect.Parameter.POSITIONAL_OR_KEYWORD)
+        ]
+        self._opp_accepts_mask = len(params) >= 2 or any(
+            p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
+        )
         self.frame_skip = max(1, int(frame_skip))
         self.reward_fn = reward_fn
+        self._stall_watchdog_frames = (
+            int(competition_rules(data_dir).get("stall_watchdog_frames", 0))
+            if stall_watchdog_frames is None
+            else max(0, int(stall_watchdog_frames))
+        )
+        self._frame = 0
+        self._last_damage_frame = 0
         self.dual = BvnDualEnv(
             p1_fighter=fighter_id,
             p2_fighter=opp_fighter_id,
@@ -140,6 +158,8 @@ class BvnSingleAgentEnv(gym.Env):
         s = int(seed) if seed is not None else int(self.np_random.integers(1, 2**31 - 1))
         o1, o2 = self.dual.reset(seed=s)
         self._last_obs_p2 = o2
+        self._frame = 0
+        self._last_damage_frame = 0
         self.opponent.reset(self.opp_fighter_id, self.fighter_id, side=1, seed=s)
         m1, _ = self.dual.action_masks()
         return o1, {"action_mask": m1}
@@ -149,12 +169,17 @@ class BvnSingleAgentEnv(gym.Env):
         total_dmg_p1 = 0.0
         total_dmg_p2 = 0.0
         done = False
+        truncated = False
         info: dict[str, Any] = {}
         o1 = np.zeros(OBS_DIM, dtype=np.float32)
         for _ in range(self.frame_skip):
-            opp_act = self.opponent.act(self._last_obs_p2)
+            _, m2 = self.dual.action_masks()
+            opp_act = self.opponent.act(self._last_obs_p2, m2) if self._opp_accepts_mask else self.opponent.act(self._last_obs_p2)
             o1, o2, r1, _, done, info = self.dual.step(int(action), int(opp_act))
             self._last_obs_p2 = o2
+            self._frame = int(info["frame"])
+            if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
+                self._last_damage_frame = self._frame
             total_dmg_p1 += info["damage_dealt_p1"]
             total_dmg_p2 += info["damage_dealt_p2"]
             if self.reward_fn is not None:
@@ -165,13 +190,16 @@ class BvnSingleAgentEnv(gym.Env):
                 total_reward += r1
             if done:
                 break
+            if self._stall_watchdog_frames > 0 and (self._frame - self._last_damage_frame) >= self._stall_watchdog_frames:
+                truncated = True
+                break
         m1, _ = self.dual.action_masks()
         info["action_mask"] = m1
         info["damage_dealt_p1"] = total_dmg_p1
         info["damage_dealt_p2"] = total_dmg_p2
-        if done:
+        if done or truncated:
             info["stats"] = self.dual.stats()
-        return o1, float(total_reward), done, False, info
+        return o1, float(total_reward), done, truncated, info
 
 
 class BvnVecEnv:

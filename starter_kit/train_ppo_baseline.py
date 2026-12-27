@@ -674,7 +674,7 @@ def train(args: argparse.Namespace) -> Path:
             "opponent_draws": opponent_draws,
             "opponent_checkpoint_sha256": checkpoint_sha,
             "selfplay_history_choices": history_choices,
-            "trainer_sha256": compute_file_sha256(__file__),
+            "trainer_sha256": hashlib.sha256(Path(__file__).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
             "software": {name: version(name) for name in ("numpy", "torch", "onnx", "onnxruntime")},
             "device": str(device),
             "hardware": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine(),

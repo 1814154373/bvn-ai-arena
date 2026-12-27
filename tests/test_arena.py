@@ -153,6 +153,36 @@ def test_gymnasium_official_check_env() -> None:
     assert "action_mask" in info and info["action_mask"].shape == (NUM_ACTIONS,)
 
 
+def test_single_agent_env_stall_truncation_and_opponent_mask() -> None:
+    from bvn_arena import FighterBot
+
+    seen_masks: list[np.ndarray] = []
+
+    class MaskCheckingDummy(FighterBot):
+        name = "MaskChecker"
+
+        def act(self, obs: np.ndarray, action_mask: np.ndarray | None = None) -> int:
+            assert action_mask is not None and action_mask.shape == (NUM_ACTIONS,) and action_mask.dtype == bool
+            seen_masks.append(action_mask.copy())
+            return int(Action.NOOP)
+
+    env = BvnSingleAgentEnv(
+        fighter_id="ichigo",
+        opp_fighter_id="naruto",
+        opponent=MaskCheckingDummy(),
+        stall_watchdog_frames=12,
+    )
+    env.reset(seed=5)
+    truncated = False
+    for step_idx in range(20):
+        _, _, terminated, truncated, info = env.step(int(Action.NOOP))
+        assert not terminated
+        if truncated:
+            assert step_idx == 11 and "stats" in info
+            break
+    assert truncated and len(seen_masks) == 12
+
+
 def test_vec_env_batch_stepping_and_masks() -> None:
     vec = BvnVecEnv(num_envs=16, obs_delay_frames=15)
     o1, o2 = vec.reset_all(base_seed=10)

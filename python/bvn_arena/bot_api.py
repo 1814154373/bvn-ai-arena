@@ -76,10 +76,18 @@ def _assert_embedded_onnx_weights(raw: bytes) -> None:
     _walk_graph(model.graph)
 
 
+_TEXT_DIGEST_SUFFIXES = {".py", ".json", ".md", ".txt", ".toml", ".yaml", ".yml"}
+_IGNORED_IDENTITY_DIRS = {"__pycache__", ".git", ".pytest_cache", ".venv"}
+
+
 def submission_identity(spec: str | None) -> dict[str, str]:
     if not spec:
         return {}
-    def digest(path):
+
+    def digest(path: Path) -> str:
+        if path.suffix.lower() in _TEXT_DIGEST_SUFFIXES:
+            raw = path.read_bytes().replace(b"\r\n", b"\n")
+            return hashlib.sha256(raw).hexdigest()
         with path.open("rb") as stream:
             return hashlib.file_digest(stream, "sha256").hexdigest()
 
@@ -88,16 +96,35 @@ def submission_identity(spec: str | None) -> dict[str, str]:
     root = Path(spec)
     if root.is_file():
         return {root.name: digest(root)}
+    if not root.is_dir():
+        return {}
     manifest = root / "manifest.json"
-    filenames = ["manifest.json", "bot.py"]
     if manifest.is_file():
-        model = _load_manifest(manifest).get("model_path")
-        if isinstance(model, str):
-            model_path = (root / model).resolve()
-            if not model_path.is_relative_to(root.resolve()):
-                raise ValueError("Model must reside in its submission directory")
-            filenames.append(model)
-    return {name: digest(root / name) for name in filenames if (root / name).is_file()}
+        manifest_data = _load_manifest(manifest)
+        if manifest_data.get("type") == "onnx":
+            filenames = ["manifest.json", "bot.py"]
+            model = manifest_data.get("model_path")
+            if isinstance(model, str):
+                model_path = (root / model).resolve()
+                if not model_path.is_relative_to(root.resolve()):
+                    raise ValueError("Model must reside in its submission directory")
+                filenames.append(model)
+            return {name: digest(root / name) for name in filenames if (root / name).is_file()}
+
+    # Open-track directory submissions may import helper modules or local data files;
+    # hash every non-cache file inside the submission root deterministically.
+    out: dict[str, str] = {}
+    root_resolved = root.resolve()
+    for p in sorted(root_resolved.rglob("*"), key=lambda x: x.relative_to(root_resolved).as_posix()):
+        if not p.is_file():
+            continue
+        rel_parts = p.relative_to(root_resolved).parts
+        if any(part in _IGNORED_IDENTITY_DIRS or part.startswith(".") for part in rel_parts):
+            continue
+        if p.suffix.lower() in {".pyc", ".pyo"}:
+            continue
+        out[p.relative_to(root_resolved).as_posix()] = digest(p)
+    return out
 
 
 class FighterBot(ABC):

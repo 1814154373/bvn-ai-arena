@@ -82,7 +82,29 @@ def test_dashboard_api_validation_and_posix_paths(hub):
         with pytest.raises(urllib.error.HTTPError) as exc2:
             urllib.request.urlopen(req, timeout=5)
         assert exc2.value.code == 400
+        with urllib.request.urlopen(f"{base}/api/tournament/active", timeout=5) as resp:
+            assert json.loads(resp.read().decode("utf-8")) == {"jobs": []}
     finally:
         server.shutdown()
         server.server_close()
         t.join(timeout=5)
+
+
+def test_dashboard_records_portable_relative_bot_specs(hub):
+    sub = hub.submissions_dir / "portable_bot"
+    sub.mkdir(parents=True)
+    (sub / "bot.py").write_text(
+        "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
+        "    name = 'PortableBot'\n    def act(self, obs): return -1\n"
+        "def create_bot(): return Entry()\n",
+        encoding="utf-8",
+    )
+    replay = json.loads(hub.get_or_generate_replay({
+        "p1_spec": "submissions/portable_bot",
+        "p2_spec": "builtin:L2",
+        "p1_fighter": "ichigo",
+        "p2_fighter": "naruto",
+        "seed": 7,
+    }))
+    assert replay["p1"]["bot_spec"] == "submissions/portable_bot"
+    assert replay["p2"]["bot_spec"] == "builtin:L2"
