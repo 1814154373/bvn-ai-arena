@@ -38,6 +38,7 @@ from .constants import (
 from .env import BvnDualEnv
 from .replay import strip_replay_frames
 from .scoring import (
+    rank_leaderboard,
     compute_4x4_fighter_matrix,
     compute_bt_with_ci,
     compute_tactical_profiles,
@@ -1304,7 +1305,7 @@ class TournamentRunner:
                     losses=losses,
                     draws=0,
                     unresolved_series=len(played) - victories - losses,
-                    score_rate=round(100 * victories / max(1, victories + losses), 2),
+                    score_rate=round(100 * victories / max(1, len(played)), 2),
                     bt_elo=bt_val,
                     elo=bt_val,
                     bt_ci_low=ci_info.get("low"),
@@ -1318,13 +1319,7 @@ class TournamentRunner:
                     tactical_profile=tactical_profiles.get(name, {}),
                 )
                 row["win_rate"] = row["score_rate"]
-            leaderboard.sort(key=lambda r: (-r["score_rate"], -r["bt_elo"], r["bot"]))
-            for index, row in enumerate(leaderboard):
-                tied = index and (row["score_rate"], row["bt_elo"]) == (
-                    leaderboard[index - 1]["score_rate"],
-                    leaderboard[index - 1]["bt_elo"],
-                )
-                row["rank"] = leaderboard[index - 1]["rank"] if tied else index + 1
+            rank_leaderboard(leaderboard)
             h2h_matrix = self._compute_h2h_matrix(unique_names, decided)
             all_maps_used = sorted({s.map_id for s in series} | set(self.maps))
             result = {

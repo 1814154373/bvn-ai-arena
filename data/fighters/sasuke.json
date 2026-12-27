@@ -397,7 +397,7 @@
       "startup": 6,
       "active": 1,
       "qi_cost": 0.0,
-      "qi_gain_cast": 5.0,
+      "qi_gain_cast": 0.0,
       "stamina_cost": 0.0,
       "air_only": false,
       "ground_only": true,

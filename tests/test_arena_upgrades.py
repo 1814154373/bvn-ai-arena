@@ -467,6 +467,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
                 "p2_spec": "builtin:VERY_HARD",
                 "map_id": "seireitei",
                 "seed": 123,
+                "initial_qi": 100,  # explicit practice preset
             },
         )
         sid = started["session_id"]
@@ -500,7 +501,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
 # ==================== 5. SNAPSHOTS & HOST CLOCK ====================
 
 def test_snapshot_manager_and_competition_clock(tmp_path: Path) -> None:
-    repo_root = default_data_dir().parent
+    repo_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(repo_root / "starter_kit"))
     try:
         from snapshots import SnapshotManager  # type: ignore[import-not-found]

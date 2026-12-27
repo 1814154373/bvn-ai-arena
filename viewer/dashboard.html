@@ -1148,14 +1148,20 @@
                 <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
               </select>
             </div>
+            <div class="field"><label for="liveStartQi">首局气量</label>
+              <select id="liveStartQi">
+                <option value="default">对战 0 气 · 木桩 100 气</option>
+                <option value="100">练习 · 双方 100 气</option>
+              </select>
+            </div>
             <div class="field"><label>对战地图</label><select id="liveMapSelect"></select></div>
           </div>
           <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
             A / D 移动 · 按住 S 防御 · K 跳跃，再按二段跳 · S+K 下台阶<br>
             J 普攻 · U 技能 · I 必杀 · W / S 配合 J、U、I 出上下招<br>
-            单按 L 是瞬步。气 ≥60、耐 ≥25 且可行动时，W+L 在地面或空中使出幽腾，S+L 地面幽突 / 空中幽坠。都不要求先命中或被防。P 灵爆 / 替身<br>
+            单按 L 是瞬步。气 ≥60、未过载且可行动时，W+L 在地面或空中使出幽腾，S+L 地面幽突 / 空中幽坠。都不要求先命中或被防。P 灵爆 / 替身<br>
             雨龙空 J/U/I 起手后，按住 W/S 调整出箭角度。佐助按住 J 可接普通剑连，松开再点可选特定派生。<br>
-            面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。双方开局 100 气。
+            面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。方向技消耗 60 气和 80 耐，透支会过载。BO3 局间继承双方各自的气量。
           </div>
           <button class="btn primary" id="btnStartLiveDuel" style="width:100%;">立刻上手与 AI 单挑 →</button>
         </div>
@@ -2307,7 +2313,7 @@ function scheduleLiveStep(session) {
       if (st.done && st.replay) {
         let msg = "对局结束！可拖动时间轴慢放复盘";
         if (st.series_done && (st.wins_needed || 1) > 1 && Array.isArray(st.series_score)) {
-          const w = st.series_winner === 1 ? "玩家胜" : st.series_winner === 2 ? "AI 胜" : "平局";
+          const w = st.series_winner === 1 ? "玩家胜" : st.series_winner === 2 ? "AI 胜" : "未决";
           msg = `BO${st.wins_needed * 2 - 1} 完赛（${w} ${st.series_score[0]}-${st.series_score[1]}）！可拖动时间轴慢放复盘`;
         }
         await finishLiveDuel(st.replay, msg);
@@ -2395,6 +2401,7 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
   showLiveOpening("loading", "连接实战房间，比赛尚未开始…");
   try {
     const res = await apiPost("/api/play/start", {
+      ...(document.getElementById("liveStartQi").value === "100" ? {initial_qi:100} : {}),
       input_protocol: 3, // 21 atomic actions; never play this UI against the legacy 19-action loop.
       p1_fighter: document.getElementById("liveP1Fighter").value,
       p2_fighter: document.getElementById("liveP2Fighter").value,
@@ -2846,7 +2853,7 @@ function renderTheaterStats() {
     const tag = document.getElementById("liveGhostStatus");
     if (f && tag) {
       tag.textContent = f.can_ghost_step ? "方向技就绪：W+L 幽腾；S+L 幽突／幽坠"
-        : f.qi < 60 ? "幽步：气不足 60" : f.stamina < 25 ? "幽步：耐力不足 25" : "方向技：当前动作不可发动";
+        : f.qi < 60 ? "幽步：气不足 60" : f.stamina_overload ? "幽步：耐力过载" : "方向技：当前动作不可发动";
       tag.className = "pill " + (f.can_ghost_step ? "ok" : "neutral");
     }
   }
@@ -3487,7 +3494,7 @@ function updateDynamicCamera(fr) {
   }
   const f1 = fr.fighters[0], f2 = fr.fighters[1];
   const dx = Math.abs(f1.x - f2.x);
-  // Smooth BVN zoom: 1.40x close sword clash -> 1.03x full-stage zoning (auto-fits wider snowfield!)
+  // Smooth BVN zoom: 1.40x close sword clash -> 1.03x full-stage zoning
   const minZoom = Math.max(0.68, Math.min(1.03, 1200 / mapW));
   const targetZoom = Math.max(minZoom, Math.min(1.40, 1.56 - dx / 920));
   const targetCx = (f1.x + f2.x) * 0.5;
@@ -3535,7 +3542,7 @@ function draw() {
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-cam.cx, -cam.cy);
 
-  // 1) Authentic Original BVN Stage Backdrop (scales seamlessly across 1160..1800px stages)
+  // 1) Authentic Original BVN Stage Backdrop (scales seamlessly across stage widths)
   const mapImg = activeStage ? bvnAssets.mapImgs[activeStage.id] : null;
   if (mapImg) {
     ctx.drawImage(mapImg, 0, 0, mapW, 620);

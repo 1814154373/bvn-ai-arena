@@ -381,6 +381,16 @@ def compute_tactical_profiles(
     return raw
 
 
+def rank_leaderboard(rows: list[dict[str, Any]]) -> None:
+    """Rank all scheduled results. An unresolved BO3 cannot erase a loss from the denominator."""
+    def key(row):
+        return (-row["score_rate"], row.get("unresolved_series", 0), -row["bt_elo"])
+
+    rows.sort(key=lambda row: (*key(row), row["bot"]))
+    for i, row in enumerate(rows):
+        row["rank"] = rows[i-1]["rank"] if i and key(row) == key(rows[i-1]) else i + 1
+
+
 def rescore_tournament_payload(
     raw: dict[str, Any],
     *,
@@ -610,7 +620,7 @@ def rescore_tournament_payload(
         st = stats_by_bot[b]
         orig_r = orig_row_by_bot.get(b, {})
         decided = st["wins"] + st["losses"] + st["draws"]
-        score_rate = round((st["wins"] + 0.5 * st["draws"]) / decided * 100.0, 2) if decided > 0 else 0.0
+        score_rate = round((st["wins"] + 0.5 * st["draws"]) / max(1, decided + st["unresolved_series"]) * 100.0, 2)
         rounds = max(1, st["rounds"])
         avg_dmg = round(st["dmg_sum"] / rounds, 1)
         avg_lost = round(st["hp_lost_sum"] / rounds, 1)
@@ -686,15 +696,7 @@ def rescore_tournament_payload(
         )
         new_lb.append(new_row)
 
-    new_lb.sort(key=lambda r: (-float(r["score_rate"]), -float(r["bt_elo"]), r["bot"]))
-    for idx, row in enumerate(new_lb):
-        if idx > 0 and (row["score_rate"], row["bt_elo"]) == (
-            new_lb[idx - 1]["score_rate"],
-            new_lb[idx - 1]["bt_elo"],
-        ):
-            row["rank"] = new_lb[idx - 1]["rank"]
-        else:
-            row["rank"] = idx + 1
+    rank_leaderboard(new_lb)
 
     h2h_matrix: dict[str, dict[str, float]] = {}
     for a in kept_bots:

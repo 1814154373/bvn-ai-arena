@@ -18,6 +18,11 @@ fn main() -> io::Result<()> {
     }
     let repo = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR")).join("../..");
     let dest = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR")).join("_resources");
+    // A previous full wheel in a shared Cargo target may include private maps.
+    // Clear only this build script's generated resource directory.
+    if dest.exists() {
+        fs::remove_dir_all(&dest)?;
+    }
     for path in [
         "data/rules/sports_v1.json",
         "data/maps/standard_arena.json",
