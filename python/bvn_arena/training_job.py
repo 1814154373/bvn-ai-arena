@@ -40,12 +40,34 @@ def main() -> int:
 
     save()
     log = args.log_dir / "console.log"
+    interrupted = False
     try:
         with log.open("xb") as stream:
-            completed = subprocess.run(command, stdout=stream, stderr=subprocess.STDOUT, check=False)
-        record.update(status="finished" if completed.returncode == 0 else "failed",
-                      exit_code=completed.returncode)
-        return completed.returncode
+            proc = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT)
+            while True:
+                try:
+                    rc = proc.wait()
+                    break
+                except KeyboardInterrupt:
+                    if not interrupted:
+                        interrupted = True
+                        # Give --until-interrupt trainers a grace window to finish saving & exporting.
+                        try:
+                            rc = proc.wait(timeout=60.0)
+                            break
+                        except (subprocess.TimeoutExpired, KeyboardInterrupt):
+                            proc.kill()
+                            rc = proc.wait()
+                            break
+                    else:
+                        proc.kill()
+                        rc = proc.wait()
+                        break
+        record.update(
+            status="interrupted" if interrupted else ("finished" if rc == 0 else "failed"),
+            exit_code=rc,
+        )
+        return rc
     except BaseException as exc:
         record.update(status="interrupted" if isinstance(exc, KeyboardInterrupt) else "failed",
                       error=str(exc))

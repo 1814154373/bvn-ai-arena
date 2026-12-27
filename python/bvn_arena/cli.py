@@ -37,18 +37,21 @@ def cmd_bench(args: argparse.Namespace) -> None:
 
 
 def cmd_match(args: argparse.Namespace) -> None:
-    rec = play_match(
-        args.p1,
-        args.p2,
-        p1_fighter=args.f1,
-        p2_fighter=args.f2,
-        seed=args.seed,
-        obs_delay_frames=args.delay,
-        timeout_ms=args.timeout_ms,
-        isolated=not args.in_process,
-        required_track=args.track,
-        replay_output_path=args.replay,
-    )
+    try:
+        rec = play_match(
+            args.p1,
+            args.p2,
+            p1_fighter=args.f1,
+            p2_fighter=args.f2,
+            seed=args.seed,
+            obs_delay_frames=args.delay,
+            timeout_ms=args.timeout_ms,
+            isolated=not args.in_process,
+            required_track=args.track,
+            replay_output_path=args.replay,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"MATCH ABORTED: {exc}")
     winner_str = (
         ("DRAW" if rec.finish_reason == "double_ko" else "UNRESOLVED")
         if rec.winner == 0
@@ -152,6 +155,13 @@ def cmd_validate(args: argparse.Namespace) -> None:
         )
 
 
+def cmd_verify_replay(args: argparse.Namespace) -> None:
+    try:
+        print(json.dumps(verify_replay(args.path)))
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"REPLAY VERIFICATION FAILED: {exc}")
+
+
 def cmd_dashboard(args: argparse.Namespace) -> None:
     from .dashboard_server import run_server
 
@@ -185,7 +195,7 @@ def main() -> None:
     p_tourn.add_argument("--bots", nargs="+", required=True, help="List of bot specs")
     p_tourn.add_argument("--fighters", type=str, default="ichigo,naruto,sasuke,uryuu")
     p_tourn.add_argument("--seeds", type=int, default=1, help="Seeds per matchup pair (16x2=32 BO3 series/seed)")
-    p_tourn.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
+    p_tourn.add_argument("--delay", type=int, choices=[DEFAULT_OBS_DELAY_FRAMES], default=DEFAULT_OBS_DELAY_FRAMES)
     p_tourn.add_argument("--timeout-ms", type=float, choices=[DECISION_TIMEOUT_MS], default=DECISION_TIMEOUT_MS)
     p_tourn.add_argument("--track", choices=("open", "pure_rl"), default="open")
     p_tourn.add_argument("--out", type=str, default="results/tournament")
@@ -199,7 +209,7 @@ def main() -> None:
 
     p_replay = sub.add_parser("verify-replay", help="Replay the original input stream with the pinned native kernel")
     p_replay.add_argument("path")
-    p_replay.set_defaults(func=lambda args: print(json.dumps(verify_replay(args.path))))
+    p_replay.set_defaults(func=cmd_verify_replay)
 
     p_dash = sub.add_parser("dashboard", help="Start the local Esports Hub & Replay Center")
     p_dash.add_argument("--host", default="127.0.0.1")

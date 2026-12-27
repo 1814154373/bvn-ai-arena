@@ -29,7 +29,8 @@ def test_worker_logging_does_not_block_decision(tmp_path):
     (tmp_path / "bot.py").write_text(
         "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
         "    def act(self, obs):\n        print('x' * 262144)\n        return 7\n"
-        "def create_bot(): return Entry()\n"
+        "def create_bot(): return Entry()\n",
+        encoding="utf-8",
     )
     with SubprocessBotRunner(str(tmp_path)) as runner:
         runner.reset("ichigo", "naruto", 0, 1)
@@ -40,12 +41,13 @@ def test_worker_logging_does_not_block_decision(tmp_path):
 def test_forfeit_evidence_must_match_recorded_verdict(tmp_path):
     (tmp_path / "bot.py").write_text(
         "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
-        "    def act(self, obs): return True\ndef create_bot(): return Entry()\n"
+        "    def act(self, obs): return True\ndef create_bot(): return Entry()\n",
+        encoding="utf-8",
     )
     path = tmp_path / "round.json"
     play_match(str(tmp_path), "builtin:L2", replay_output_path=path)
     assert verify_replay(path)["winner"] == 2
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     for side, key, value in [
         ("p1", "illegal_actions", 0), ("p2", "timeouts", 1),
         ("p2", "max_ms", 251), ("p1", "decision_calls", -1),
@@ -53,7 +55,31 @@ def test_forfeit_evidence_must_match_recorded_verdict(tmp_path):
     ]:
         original = data["adjudication"][side][key]
         data["adjudication"][side][key] = value
-        path.write_text(json.dumps(data))
+        path.write_text(json.dumps(data), encoding="utf-8")
         with pytest.raises(ValueError):
             verify_replay(path)
         data["adjudication"][side][key] = original
+
+
+def test_malformed_and_escaping_manifests_fail_cleanly(tmp_path):
+    from bvn_arena.bot_api import load_bot_from_spec
+
+    bad_json = tmp_path / "non_dict"
+    bad_json.mkdir()
+    (bad_json / "manifest.json").write_text("[]", encoding="utf-8")
+    with SubprocessBotRunner(str(bad_json), required_track="pure_rl") as runner:
+        assert runner.load_error is not None and runner.disqualified
+    with pytest.raises(ValueError, match="JSON object"):
+        load_bot_from_spec(str(bad_json))
+
+    escape = tmp_path / "escape"
+    escape.mkdir()
+    (tmp_path / "outside.onnx").write_bytes(b"not-a-valid-model")
+    (escape / "manifest.json").write_text(
+        json.dumps({"type": "onnx", "model_path": "../outside.onnx"}),
+        encoding="utf-8",
+    )
+    with SubprocessBotRunner(str(escape), required_track="pure_rl") as runner:
+        assert runner.load_error is not None and "submission directory" in runner.load_error
+    with pytest.raises(ValueError, match="submission directory"):
+        load_bot_from_spec(str(escape))

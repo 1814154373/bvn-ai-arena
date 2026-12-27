@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -13,16 +14,89 @@ use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
 #[cfg(windows)]
+use std::ffi::OsStr;
+#[cfg(windows)]
+use std::os::windows::ffi::OsStrExt;
+#[cfg(windows)]
+use std::os::windows::io::AsRawHandle;
+#[cfg(windows)]
 use std::os::windows::process::CommandExt;
 #[cfg(windows)]
 use tao::platform::windows::WindowExtWindows;
 
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+#[cfg(windows)]
+const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS: u32 = 9;
+#[cfg(windows)]
+const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x0000_2000;
+#[cfg(windows)]
+const MB_OK: u32 = 0x0000_0000;
+#[cfg(windows)]
+const MB_ICONERROR: u32 = 0x0000_0010;
+
+#[cfg(windows)]
+#[repr(C)]
+#[derive(Default)]
+struct JobObjectBasicLimitInformation {
+    per_process_user_time_limit: i64,
+    per_job_user_time_limit: i64,
+    limit_flags: u32,
+    minimum_working_set_size: usize,
+    maximum_working_set_size: usize,
+    active_process_limit: u32,
+    affinity: usize,
+    priority_class: u32,
+    scheduling_class: u32,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+#[derive(Default)]
+struct IoCounters {
+    read_operation_count: u64,
+    write_operation_count: u64,
+    other_operation_count: u64,
+    read_transfer_count: u64,
+    write_transfer_count: u64,
+    other_transfer_count: u64,
+}
+
+#[cfg(windows)]
+#[repr(C)]
+#[derive(Default)]
+struct JobObjectExtendedLimitInformation {
+    basic_limit_information: JobObjectBasicLimitInformation,
+    io_info: IoCounters,
+    process_memory_limit: usize,
+    job_memory_limit: usize,
+    peak_process_memory_used: usize,
+    peak_job_memory_used: usize,
+}
 
 #[cfg(windows)]
 #[link(name = "advapi32")]
 extern "system" {}
+
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn CreateJobObjectW(security_attributes: *mut core::ffi::c_void, name: *const u16) -> isize;
+    fn SetInformationJobObject(
+        job: isize,
+        info_class: u32,
+        info: *const core::ffi::c_void,
+        info_len: u32,
+    ) -> i32;
+    fn AssignProcessToJobObject(job: isize, process: isize) -> i32;
+    fn CloseHandle(handle: isize) -> i32;
+}
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(hwnd: isize, text: *const u16, caption: *const u16, utype: u32) -> i32;
+}
 
 #[cfg(windows)]
 #[link(name = "dwmapi")]
@@ -33,6 +107,70 @@ extern "system" {
         pv_attribute: *const i32,
         cb_attribute: u32,
     ) -> i32;
+}
+
+#[cfg(windows)]
+struct ProcessJob(isize);
+
+#[cfg(windows)]
+impl ProcessJob {
+    fn create_kill_on_close() -> Option<Self> {
+        unsafe {
+            let job = CreateJobObjectW(core::ptr::null_mut(), core::ptr::null());
+            if job == 0 {
+                return None;
+            }
+            let mut info = JobObjectExtendedLimitInformation::default();
+            info.basic_limit_information.limit_flags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+            let ok = SetInformationJobObject(
+                job,
+                JOB_OBJECT_EXTENDED_LIMIT_INFORMATION_CLASS,
+                &info as *const _ as *const core::ffi::c_void,
+                core::mem::size_of::<JobObjectExtendedLimitInformation>() as u32,
+            );
+            if ok == 0 {
+                CloseHandle(job);
+                return None;
+            }
+            Some(Self(job))
+        }
+    }
+
+    fn assign(&self, child: &Child) {
+        unsafe {
+            let _ = AssignProcessToJobObject(self.0, child.as_raw_handle() as isize);
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ProcessJob {
+    fn drop(&mut self) {
+        if self.0 != 0 {
+            unsafe {
+                CloseHandle(self.0);
+            }
+            self.0 = 0;
+        }
+    }
+}
+
+fn report_fatal_error(msg: &str) {
+    eprintln!("{}", msg);
+    #[cfg(windows)]
+    {
+        let text: Vec<u16> = OsStr::new(msg)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let title: Vec<u16> = OsStr::new("BVN AI Arena 启动失败")
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        unsafe {
+            MessageBoxW(0, text.as_ptr(), title.as_ptr(), MB_OK | MB_ICONERROR);
+        }
+    }
 }
 
 #[cfg(windows)]
@@ -68,7 +206,9 @@ fn locate_project_root() -> Option<PathBuf> {
         }
     }
     let cwd = std::env::current_dir().ok()?;
-    if cwd.join("viewer").join("dashboard.html").is_file() {
+    if cwd.join("viewer").join("dashboard.html").is_file()
+        && cwd.join("data").join("rules").join("sports_v1.json").is_file()
+    {
         return Some(cwd);
     }
     None
@@ -79,13 +219,25 @@ fn find_free_port() -> u16 {
     listener.local_addr().expect("local addr").port()
 }
 
-fn spawn_backend(root: &Path, port: u16) -> Result<Child, String> {
+struct BackendHandle {
+    child: Child,
+    stderr_log: PathBuf,
+    #[cfg(windows)]
+    _job: Option<ProcessJob>,
+}
+
+fn spawn_backend(root: &Path, port: u16) -> Result<BackendHandle, String> {
     let venv_py = root.join(".venv").join("Scripts").join("python.exe");
     let py_exe = if venv_py.is_file() {
         venv_py
     } else {
         PathBuf::from("python")
     };
+
+    let stderr_log = std::env::temp_dir().join(format!("bvn-desktop-{}.stderr.log", std::process::id()));
+    let stderr_file = std::fs::File::create(&stderr_log)
+        .map(Stdio::from)
+        .unwrap_or_else(|_| Stdio::null());
 
     let mut cmd = Command::new(&py_exe);
     cmd.current_dir(root)
@@ -96,37 +248,101 @@ fn spawn_backend(root: &Path, port: u16) -> Result<Child, String> {
             "127.0.0.1",
             "--port",
             &port.to_string(),
+            "--project-root",
         ])
+        .arg(root)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(stderr_file);
 
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    cmd.spawn()
-        .map_err(|e| format!("无法启动本地 Python 赛事后端 ({:?}): {}", py_exe, e))
+    let child = cmd
+        .spawn()
+        .map_err(|e| format!("无法启动本地 Python 赛事后端 ({:?}): {}", py_exe, e))?;
+
+    #[cfg(windows)]
+    let job = {
+        let j = ProcessJob::create_kill_on_close();
+        if let Some(ref handle) = j {
+            handle.assign(&child);
+        }
+        j
+    };
+
+    Ok(BackendHandle {
+        child,
+        stderr_log,
+        #[cfg(windows)]
+        _job: job,
+    })
 }
 
-fn wait_for_server(port: u16, child: &mut Child, timeout: Duration) -> Result<(), String> {
+fn check_health(port: u16) -> bool {
     let addr: SocketAddr = format!("127.0.0.1:{}", port).parse().unwrap();
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(150)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(250)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(250)));
+    let req = format!(
+        "GET /api/health HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nConnection: close\r\n\r\n",
+        port
+    );
+    if stream.write_all(req.as_bytes()).is_err() {
+        return false;
+    }
+    let mut buf = String::new();
+    let _ = stream.read_to_string(&mut buf);
+    buf.starts_with("HTTP/1.0 200")
+        || buf.starts_with("HTTP/1.1 200")
+            && buf.contains("\"ok\"")
+            && buf.contains("true")
+}
+
+fn read_stderr_tail(path: &Path) -> String {
+    let Ok(content) = std::fs::read_to_string(path) else {
+        return String::new();
+    };
+    let trimmed = content.trim();
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let tail: String = trimmed.chars().rev().take(800).collect::<String>().chars().rev().collect();
+    format!("\n\n后端输出：\n{}", tail)
+}
+
+fn wait_for_server(port: u16, handle: &mut BackendHandle, timeout: Duration) -> Result<(), String> {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
-        if let Ok(Some(status)) = child.try_wait() {
-            return Err(format!("本地后端服务提前退出 (exit code: {:?})", status.code()));
+        if let Ok(Some(status)) = handle.child.try_wait() {
+            let tail = read_stderr_tail(&handle.stderr_log);
+            return Err(format!(
+                "本地后端服务提前退出 (exit code: {:?}){}",
+                status.code(),
+                tail
+            ));
         }
-        if TcpStream::connect_timeout(&addr, Duration::from_millis(120)).is_ok() {
+        if check_health(port) {
             return Ok(());
         }
         thread::sleep(Duration::from_millis(80));
     }
-    Err("等待本地赛事后端启动超时 (10s)。请确认已运行 `uv sync` 配置环境。".to_string())
+    let tail = read_stderr_tail(&handle.stderr_log);
+    Err(format!(
+        "等待本地赛事后端 /api/health 就绪超时 (10s)。请确认已运行 `uv sync` 配置环境。{}",
+        tail
+    ))
 }
 
-fn stop_backend(child: &mut Option<Child>) {
-    if let Some(mut c) = child.take() {
-        let _ = c.kill();
-        let _ = c.wait();
+fn stop_backend(handle: &mut Option<BackendHandle>) {
+    if let Some(mut h) = handle.take() {
+        let _ = h.child.kill();
+        let _ = h.child.wait();
+        let _ = std::fs::remove_file(&h.stderr_log);
+        // Dropping `h._job` closes the Windows Job Object and terminates any
+        // remaining descendant bot worker processes automatically.
     }
 }
 
@@ -134,23 +350,23 @@ fn main() {
     let root = match locate_project_root() {
         Some(r) => r,
         None => {
-            eprintln!("未能定位 bvn-ai-arena 项目根目录（缺少 viewer/dashboard.html）。");
+            report_fatal_error("未能定位 bvn-ai-arena 项目根目录（缺少 viewer/dashboard.html 或 data/rules/sports_v1.json）。");
             std::process::exit(1);
         }
     };
 
     let port = find_free_port();
     let mut backend = match spawn_backend(&root, port) {
-        Ok(c) => Some(c),
+        Ok(h) => Some(h),
         Err(msg) => {
-            eprintln!("{}", msg);
+            report_fatal_error(&msg);
             std::process::exit(1);
         }
     };
 
     if let Err(msg) = wait_for_server(port, backend.as_mut().unwrap(), Duration::from_secs(10)) {
         stop_backend(&mut backend);
-        eprintln!("{}", msg);
+        report_fatal_error(&msg);
         std::process::exit(1);
     }
 

@@ -106,13 +106,18 @@ OBS_INDEX = {
 def default_data_dir() -> Path:
     """Resolve canonical data from this installation, never from the caller's working directory."""
     module_dir = Path(__file__).resolve().parent
+    # Maturin editable/source layout: <checkout>/python/bvn_arena/constants.py.
+    # Prefer the checkout over any stale _resources mirror dropped by maturin develop.
+    checkout = module_dir.parent.parent
+    if (
+        module_dir.parent.name == "python"
+        and (checkout / "pyproject.toml").is_file()
+        and (checkout / "data" / "rules" / "sports_v1.json").is_file()
+    ):
+        return checkout / "data"
     packaged = module_dir / "_resources" / "data"
     if (packaged / "rules" / "sports_v1.json").is_file():
         return packaged
-    # Maturin editable/source layout: <checkout>/python/bvn_arena/constants.py.
-    checkout = module_dir.parent.parent
-    if module_dir.parent.name == "python" and (checkout / "data/rules/sports_v1.json").is_file():
-        return checkout / "data"
     raise FileNotFoundError("bvn-ai-arena installation is missing its packaged rules; reinstall it.")
 
 

@@ -50,9 +50,19 @@ def verify_training_receipt(
     wall_grace_sec: float = 2.0,
 ) -> dict[str, Any]:
     """Check model, engine and receipt identity. Optional caller limits are for local experiments."""
-    if max_wall_sec is not None and (not math.isfinite(max_wall_sec) or max_wall_sec <= 0):
+    if max_wall_sec is not None and (
+        isinstance(max_wall_sec, bool)
+        or not isinstance(max_wall_sec, (int, float))
+        or not math.isfinite(max_wall_sec)
+        or max_wall_sec <= 0
+    ):
         raise ValueError("max_wall_sec must be positive and finite")
-    if not math.isfinite(wall_grace_sec) or wall_grace_sec < 0:
+    if (
+        isinstance(wall_grace_sec, bool)
+        or not isinstance(wall_grace_sec, (int, float))
+        or not math.isfinite(wall_grace_sec)
+        or wall_grace_sec < 0
+    ):
         raise ValueError("wall_grace_sec must be nonnegative and finite")
     if bot_spec.startswith("builtin:"):
         raise ValueError(f"Built-in bot '{bot_spec}' cannot supply a pure_rl training receipt")
@@ -63,8 +73,11 @@ def verify_training_receipt(
         manifest_path = sub_dir / "manifest.json"
         if not manifest_path.is_file():
             raise ValueError(f"Missing manifest.json in pure_rl submission '{sub_dir}'")
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        if manifest.get("type") != "onnx" or not manifest.get("model_path"):
+        try:
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise ValueError(f"Corrupted manifest.json in '{sub_dir}': {exc}") from exc
+        if not isinstance(manifest, dict) or manifest.get("type") != "onnx" or not isinstance(manifest.get("model_path"), str) or not manifest.get("model_path"):
             raise ValueError(f"manifest.json in '{sub_dir}' must declare type='onnx' and model_path")
         model_path = (sub_dir / manifest["model_path"]).resolve()
         if not model_path.is_relative_to(sub_dir.resolve()):
@@ -184,7 +197,12 @@ class BudgetedVecEnv:
     ) -> None:
         if max_env_steps is not None and (type(max_env_steps) is not int or max_env_steps <= 0):
             raise ValueError("max_env_steps must be a positive integer")
-        if max_wall_sec is not None and (not math.isfinite(max_wall_sec) or max_wall_sec <= 0):
+        if max_wall_sec is not None and (
+            isinstance(max_wall_sec, bool)
+            or not isinstance(max_wall_sec, (int, float))
+            or not math.isfinite(max_wall_sec)
+            or max_wall_sec <= 0
+        ):
             raise ValueError("max_wall_sec must be positive and finite")
         self.vec = BvnVecEnv(
             num_envs=num_envs,

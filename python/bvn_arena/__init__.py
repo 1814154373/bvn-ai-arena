@@ -1,4 +1,4 @@
-from .arena import MatchRecord, TournamentRunner, compute_bradley_terry_elo, play_match
+from .arena import MatchRecord, SeriesResult, TournamentRunner, compute_bradley_terry_elo, play_match
 from .baselines import (
     L0DummyBot,
     L1RandomBot,
@@ -14,6 +14,7 @@ from .bot_api import (
     SandboxedBotWrapper,
     SubprocessBotRunner,
     load_bot_from_spec,
+    submission_identity,
 )
 from .budget import (
     BudgetedVecEnv,
@@ -24,16 +25,20 @@ from .budget import (
 )
 from .constants import (
     ACTION_NAMES,
+    DECISION_TIMEOUT_MS,
     DEFAULT_OBS_DELAY_FRAMES,
     FIGHTER_NAMES,
     NUM_ACTIONS,
     OBS_DIM,
     OBS_INDEX,
     ROSTER,
+    RULES,
     Action,
+    competition_rules,
     default_data_dir,
 )
 from .env import BvnDualEnv, BvnSingleAgentEnv, BvnVecEnv
+from .replay import verify_replay
 
 __all__ = [
     "ACTION_NAMES",
@@ -42,6 +47,7 @@ __all__ = [
     "BvnDualEnv",
     "BvnSingleAgentEnv",
     "BvnVecEnv",
+    "DECISION_TIMEOUT_MS",
     "DEFAULT_OBS_DELAY_FRAMES",
     "FIGHTER_NAMES",
     "FighterBot",
@@ -57,16 +63,21 @@ __all__ = [
     "OBS_INDEX",
     "OnnxPolicyBot",
     "ROSTER",
+    "RULES",
     "SandboxedBotWrapper",
+    "SeriesResult",
     "SubprocessBotRunner",
     "TournamentRunner",
     "TrainingBudgetExhausted",
+    "competition_rules",
     "compute_bradley_terry_elo",
     "compute_file_sha256",
     "compute_ruleset_fingerprint",
     "create_baseline_bot",
-    "verify_training_receipt",
     "default_data_dir",
     "load_bot_from_spec",
     "play_match",
+    "submission_identity",
+    "verify_replay",
+    "verify_training_receipt",
 ]

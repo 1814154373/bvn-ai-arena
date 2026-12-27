@@ -160,7 +160,7 @@
       <span class="badge" id="ruleBadge">等待载入录像</span>
     </h1>
     <div class="toolbar">
-      <label class="file-btn primary" for="fileInput">加载 .replay.json 录像</label>
+      <label class="file-btn primary" for="fileInput">加载录像 (.json / .gz)</label>
       <input id="fileInput" type="file" accept=".json,.gz" />
       <span id="metaTitle" style="font-size:13px;color:var(--muted)">未加载录像</span>
     </div>
@@ -169,7 +169,7 @@
   <div class="stage-wrap" id="dropZone">
     <canvas id="arenaCanvas" width="1200" height="620"></canvas>
     <div class="drop-overlay" id="dropOverlay">
-      <h2 style="font-size:20px;">拖拽 <code>.replay.json</code> 到此处，或点击右上角加载</h2>
+      <h2 style="font-size:20px;">拖拽 <code>.replay.json</code> / <code>.replay.json.gz</code> 到此处，或点击右上角加载</h2>
       <p>
         使用命令行生成对战录像：<br/>
         <code>uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto --replay results/demo.replay.json</code><br/>
@@ -199,7 +199,7 @@
       </div>
       <div class="toggles">
         <label><input type="checkbox" id="chkBoxes" checked /> Hitbox / Hurtbox</label>
-        <label><input type="checkbox" id="chkDelayGhost" checked /> 0.25s 延迟残影 (15f前)</label>
+        <label><input type="checkbox" id="chkDelayGhost" checked /> <span id="delayGhostLabel">观测延迟残影 (15f前)</span></label>
         <label><input type="checkbox" id="chkLabels" checked /> 状态与招式标签</label>
       </div>
     </div>
@@ -245,6 +245,10 @@ const frameLabel = document.getElementById("frameLabel");
 const timeLabel = document.getElementById("timeLabel");
 const dropOverlay = document.getElementById("dropOverlay");
 
+function escHtml(s) {
+  return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 function loadReplayObj(data) {
   replay = data;
   curFrame = 0;
@@ -260,8 +264,11 @@ function loadReplayObj(data) {
   scrubber.value = 0;
   dropOverlay.classList.add("hidden");
   document.getElementById("btnPlay").textContent = "暂停 (Space)";
+  const delayMs = (replay.obs_delay_frames / replay.fps * 1000).toFixed(0);
   document.getElementById("ruleBadge").textContent =
-    `${replay.ruleset_id} · ${replay.fps} FPS · ${(replay.obs_delay_frames / replay.fps * 1000).toFixed(0)}ms (${replay.obs_delay_frames}f) 延迟`;
+    `${replay.ruleset_id} · ${replay.fps} FPS · ${delayMs}ms (${replay.obs_delay_frames}f) 延迟`;
+  const ghostLbl = document.getElementById("delayGhostLabel");
+  if (ghostLbl) ghostLbl.textContent = `观测延迟残影 (${replay.obs_delay_frames}f前)`;
   document.getElementById("metaTitle").textContent =
     `P1 ${replay.p1.bot_name} [${replay.p1.name}] vs P2 ${replay.p2.bot_name} [${replay.p2.name}] · Seed ${replay.seed}`;
   renderStaticStats();
@@ -270,7 +277,8 @@ function loadReplayObj(data) {
 
 function renderStaticStats() {
   const s = replay.stats;
-  const winTxt = ![1, 2].includes(s.winner) ? (s.finish_reason === "double_ko" || s.finish_reason === "timeout" ? "平局" : "未决") : (s.winner === 1 ? `P1 胜 (${s.finish_reason})` : `P2 胜 (${s.finish_reason})`);
+  const reason = String(s.finish_reason ?? "");
+  const winTxt = ![1, 2].includes(s.winner) ? (reason === "double_ko" || reason === "timeout" ? `平局 (${reason})` : `未决 (${reason})`) : (s.winner === 1 ? `P1 胜 (${reason})` : `P2 胜 (${reason})`);
   document.getElementById("p1CardTitle").textContent = `P1 · ${replay.p1.bot_name} (${replay.p1.name})`;
   document.getElementById("p2CardTitle").textContent = `P2 · ${replay.p2.bot_name} (${replay.p2.name})`;
   document.getElementById("p1Stats").innerHTML = [
@@ -278,7 +286,7 @@ function renderStaticStats() {
     ["命中 / 最高连段", `${s.p1_hits_landed} / ${s.p1_max_combo} Hits`],
     ["防御 / 破防对手", `${s.p1_blocks} / ${s.p1_guard_breaks}`],
     ["幽步 / 灵替 / 防反", `${s.p1_ghost_steps} / ${s.p1_escapes} / ${s.p1_counters}`],
-    ["对局结果", winTxt]
+    ["对局结果", escHtml(winTxt)]
   ].map(([k,v]) => `<div class="kv"><span>${k}</span><strong>${v}</strong></div>`).join("");
 
   document.getElementById("p2Stats").innerHTML = [
@@ -673,10 +681,18 @@ dz.ondrop = (e) => {
   if (e.dataTransfer.files[0]) readReplayFile(e.dataTransfer.files[0]);
 };
 
-// Optional URL parameter ?replay=path/to/file.replay.json
+// Optional URL parameter ?replay=path/to/file.replay.json[.gz]
 const urlReplay = new URLSearchParams(window.location.search).get("replay");
 if (urlReplay) {
-  fetch(urlReplay).then(r => r.json()).then(loadReplayObj).catch(console.error);
+  (async () => {
+    const r = await fetch(urlReplay);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const isGz = urlReplay.split("?")[0].endsWith(".gz");
+    const text = isGz
+      ? await new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).text()
+      : await r.text();
+    loadReplayObj(JSON.parse(text));
+  })().catch(console.error);
 }
 </script>
 </body>

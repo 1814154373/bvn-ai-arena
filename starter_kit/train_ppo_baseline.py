@@ -348,6 +348,10 @@ def train(args: argparse.Namespace) -> Path:
 
     if args.num_envs <= 0 or (args.total_steps is not None and args.total_steps < args.num_envs):
         raise ValueError("Require --total-steps >= --num-envs > 0 for one full batch")
+    if args.max_wall_sec is not None and (not np.isfinite(args.max_wall_sec) or args.max_wall_sec <= 0):
+        raise ValueError("--max-wall-sec must be positive and finite")
+    if args.delay < 0:
+        raise ValueError("--delay must be a non-negative integer")
     max_steps = None if args.total_steps is None else (args.total_steps // args.num_envs) * args.num_envs
     if max_steps is None and args.max_wall_sec is None and not args.until_interrupt:
         raise ValueError("Choose --total-steps, --max-wall-sec, or explicit --until-interrupt")
@@ -355,14 +359,27 @@ def train(args: argparse.Namespace) -> Path:
     out_dir = Path(args.out_dir) / args.name
     if args.ppo_epochs < 1 or args.num_minibatches < 1 or args.rollout_len < 1:
         raise ValueError("PPO epochs, minibatches and rollout length must be positive")
-    if args.arch == "gru" and min(args.rollout_len, max_steps // args.num_envs if max_steps else args.rollout_len) < max(2, args.seq_len):
-        raise ValueError("Insufficient rollout to perform a GRU policy update")
+    if args.arch == "gru":
+        if args.seq_len < 2:
+            raise ValueError("--seq-len must be >= 2 for GRU training")
+        if min(args.rollout_len, max_steps // args.num_envs if max_steps else args.rollout_len) < args.seq_len:
+            raise ValueError("Insufficient rollout to perform a GRU policy update")
+
+    default_pool = ["selfplay", "selfplay", "selfplay", "selfplay",
+                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED", "builtin:L2", "builtin:L3"]
+    pool = args.opponent or (["selfplay"] if args.opponent_checkpoint else default_pool)
+    if args.opponent_checkpoint:
+        if "selfplay" not in pool:
+            raise ValueError("--opponent-checkpoint requires 'selfplay' in --opponent pool")
+        if not Path(args.opponent_checkpoint).is_file():
+            raise ValueError(f"--opponent-checkpoint file not found: {args.opponent_checkpoint}")
+    opponent_artifacts = {spec: submission_identity(spec) for spec in set(pool) if spec != "selfplay"}
     out_dir.mkdir(parents=True, exist_ok=False)
 
     print(
         f"[PPO] Training '{args.name}' ({args.arch}, seq_len={args.seq_len if args.arch=='gru' else 1}) "
-        f"on {device} | envs={args.num_envs} | steps={max_steps} | wall limit={args.max_wall_sec} "
-        f"| delay={args.delay}f | seed={args.seed}"
+        f"on {device} | envs={args.num_envs} | steps={max_steps if max_steps is not None else 'unbounded'} "
+        f"| wall limit={args.max_wall_sec} | delay={args.delay}f | seed={args.seed}"
     )
 
     env = BudgetedVecEnv(
@@ -390,9 +407,6 @@ def train(args: argparse.Namespace) -> Path:
     completed_updates = 0
     stop_reason = "completed"
 
-    default_pool = ["selfplay", "selfplay", "selfplay", "selfplay",
-                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED", "builtin:L2", "builtin:L3"]
-    pool = args.opponent or default_pool
     sp_history: list[dict[str, torch.Tensor]] = [copy.deepcopy(last_complete_state)]
     sp_model: nn.Module = (
         GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
@@ -408,19 +422,22 @@ def train(args: argparse.Namespace) -> Path:
             checkpoint_sha = hashlib.file_digest(checkpoint, "sha256").hexdigest()
             checkpoint.seek(0)
             sp_model.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True))
-        if not args.opponent:
-            pool = ["selfplay"]
 
-    opponent_artifacts = {spec: submission_identity(spec) for spec in set(pool) if spec != "selfplay"}
     opponent_draws = {spec: 0 for spec in pool}
     history_choices = []
+    # Cache per-(env, spec) opponent wrappers so episode ends reset state without re-loading ONNX/bot.py.
+    opponent_cache: dict[tuple[int, str], SandboxedBotWrapper] = {}
 
     def sample_opponent(idx):
         spec = pool[int(rng.integers(len(pool)))]
         opponent_draws[spec] += 1
         if spec == "selfplay":
             return None
-        bot = SandboxedBotWrapper(load_bot_from_spec(spec), timeout_ms=float("inf"))
+        key = (idx, spec)
+        bot = opponent_cache.get(key)
+        if bot is None:
+            bot = SandboxedBotWrapper(load_bot_from_spec(spec), timeout_ms=float("inf"))
+            opponent_cache[key] = bot
         f1, f2 = env.matchups[idx]
         bot.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31-1)))
         if bot.disqualified:
@@ -608,9 +625,10 @@ def train(args: argparse.Namespace) -> Path:
                 elapsed = time.perf_counter() - t_start
                 sps = env.total_env_steps / max(elapsed, 1e-6)
                 wr = (recent_w / recent_ep * 100.0) if recent_ep > 0 else 0.0
+                step_goal = f"/{max_steps:,d}" if max_steps is not None else ""
                 print(
                     f"  Update {update:4d} (done={completed_updates:3d}) | "
-                    f"steps={env.total_env_steps:9,d}/{max_steps} | "
+                    f"steps={env.total_env_steps:9,d}{step_goal} | "
                     f"SPS={sps:8,.0f} | ep={recent_ep:4d} | P1_WR={wr:5.1f}%"
                 )
 

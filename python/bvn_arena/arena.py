@@ -503,6 +503,9 @@ class TournamentRunner:
         receipts: dict[str, dict[str, Any]] = {}
 
         try:
+            if self.output_dir and self.output_dir.exists() and any(self.output_dir.iterdir()):
+                raise ValueError("Tournament output directory must be empty")
+
             # 1. Instantiate all runners (isolated subprocess or in-process) and enforce track rules
             raw_names: list[str] = []
             spec_list: list[str | None] = []
@@ -562,10 +565,8 @@ class TournamentRunner:
                     receipts[uname] = _read_training_receipt(spec_str)
 
             if self.output_dir:
-                if self.output_dir.exists() and any(self.output_dir.iterdir()):
-                    raise ValueError("Tournament output directory must be empty")
                 self.output_dir.mkdir(parents=True, exist_ok=True)
-                (self.output_dir / "replays").mkdir()
+                (self.output_dir / "replays").mkdir(exist_ok=True)
 
             # Each fixture has a mirrored series. Within a series each bot keeps
             # its character and alternates side, including on the deciding round.
@@ -594,6 +595,9 @@ class TournamentRunner:
                 score = [0, 0]
                 reason = "unresolved"
                 for n in range(2 * wins_needed - 1):
+                    if abort and abort():
+                        reason = "technical_abort_operator"
+                        break
                     reverse = n % 2
                     a, b = (second, first) if reverse else (first, second)
                     fighters = ((away_fighter, home_fighter) if reverse
@@ -623,8 +627,9 @@ class TournamentRunner:
                         reason = rec.finish_reason
                         break
                 winner = score.index(wins_needed) + 1 if wins_needed in score else 0
+                rounds_played = sum(1 for r in records if r.series_id == sid)
                 series.append(SeriesResult(sid, unique_names[first], unique_names[second],
-                                           seed, score, winner, reason, n + 1))
+                                           seed, score, winner, reason, rounds_played))
 
             leaderboard = self._compute_leaderboard(unique_names, records, receipts, latencies)
             decided = [r for r in series if r.winner]
@@ -687,7 +692,6 @@ class TournamentRunner:
         receipts: dict[str, dict[str, Any]],
         latencies: dict[str, array],
     ) -> list[dict[str, Any]]:
-        bt_elo = compute_bradley_terry_elo(names, records)
         agg: dict[str, dict[str, Any]] = {
             name: {
                 "wins": 0,
@@ -831,8 +835,8 @@ class TournamentRunner:
                     "bot": name,
                     "score_rate": round(score_rate, 2),
                     "win_rate": round(score_rate, 2),
-                    "bt_elo": bt_elo[name],
-                    "elo": bt_elo[name],
+                    "bt_elo": 1500.0,
+                    "elo": 1500.0,
                     "wins": s["wins"],
                     "losses": s["losses"],
                     "draws": s["draws"],
@@ -877,7 +881,7 @@ class TournamentRunner:
         return rows
 
     def _compute_h2h_matrix(
-        self, names: list[str], records: list[MatchRecord]
+        self, names: list[str], records: Sequence[MatchRecord | SeriesResult]
     ) -> dict[str, dict[str, float]]:
         scores: dict[str, dict[str, list[float]]] = {a: {b: [] for b in names} for a in names}
         for r in records:

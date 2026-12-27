@@ -6,7 +6,7 @@
 - **0.25s 拟真竞技延迟**：内核原生维护 15 帧环形缓冲区，对手状态与敌方飞行道具强制延迟 **250ms（15 帧）**，己方状态 0 帧无延迟，杜绝超人 0 帧龟缩最优解。
 - **竞技规则内置（`sports_v2`）**：保留血/耐/气三资源、耐力 `<30` 过载、气量达到 60 点且耐力达到 25 点时可在命中或被防确认后幽步取消后摇、死神灵压爆发 vs 火影替身术、无限连红倒地保护、关闭自动回正与背击破防；已关闭变身与辅助系统。
 - **初始四位对称角色**：黑崎·一护（全能）、漩涡·鸣人（机动压制）、宇智波·佐助（技巧防反 + 剑技弹波）、石田·雨龙（纯远程阵地），全部由 `data/fighters/*.json` 数据驱动。
-- **独立网页观战与回放器（`viewer/`）**：打开即可拖拽加载 `.replay.json` 回放录像，实时查看 Hitbox/Hurtbox、僵直条、耐力过载闪烁、幽步气量刻度（60/300）与连段统计。
+- **独立网页观战与回放器（`viewer/`）**：打开即可拖拽加载 `.replay.json` / `.replay.json.gz` 回放录像，实时查看 Hitbox/Hurtbox、僵直条、耐力过载闪烁、幽步气量刻度（60/300）与连段统计。
 
 ---
 
@@ -19,7 +19,7 @@
 - 已有比赛和录像原样保留在本机 `results/`，固定动作录像可供回顾；规则修订后同种子/同模型重新生成的比赛不能与旧成绩混记，也不能声称等价复现旧比赛。新比赛请使用新输出目录，记录引擎提交、规则和角色配置版本，正式榜单使用同版本及同一套赛内判罚，赛外训练无统一资源上限。历史结果与模型对照使用原始基线源码。
 - [源码基线和本机媒体边界](docs/源码基线.md)：Git 仓库不分发原作图集、音频、原游戏、历史录像、训练检查点、桌面 EXE 或环境缓存；本机合法持有素材可以继续用于观战。这不影响无头竞技机制和安全测试。
 
-最新 [云端综合验收](docs/云端验收-20261227.md) 列出真实 BO3 矩阵、仓外普通安装、浏览器测试和未验证的平台。
+最新验收记录见 [云端综合验收](docs/云端验收-20261227.md)、[云端上午复验](docs/云端复验-20261227-上午.md) 与 [本机 Windows + CUDA 实机验收](docs/本机Windows验收-20261227.md)（已覆盖原生 Windows 编译/WebView2、RTX 5060 CUDA 训练、本机可选媒体及两项全矩阵独立 CLI 复演）。
 
 新版 [轻量 GRU 参考模型](submissions/sports_v2_reference/NOTES.md) 附实际训练收据、复现命令和纯 RL 验收结果。
 
@@ -40,7 +40,7 @@ uv run --no-sync pytest -q
 node tests/test_dashboard_animation.js
 ```
 
-安装环境：Python 3.11+、Rust/Cargo、uv；Windows 需 MSVC C++ 工具链及 Windows SDK。Windows x64 使用 `scripts/build_core.ps1` 与 `scripts/build_desktop.ps1`：已打开 x64 开发者命令行时沿用其环境，否则通过 [vswhere](https://github.com/microsoft/vswhere/wiki/Find-VC) 和 [Developer PowerShell](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell) 自动选择已安装的 VS 2022 17.1+ 工具链。无需编辑仓库的绝对路径；桌面运行另需 WebView2 Runtime。如不需桌面界面，核心也可直接使用 maturin 重新构建（`uv run --no-sync maturin develop --release`）。
+安装环境：Python 3.11+、Rust/Cargo、uv；Windows 需 MSVC C++ 工具链及 Windows SDK。Windows x64 使用 `scripts/build_core.ps1` 与 `scripts/build_desktop.ps1`：已打开 x64 开发者命令行时沿用其环境，否则通过 `vswhere` 或标准 Visual Studio 安装目录自动发现 `vcvars64.bat`（兼容 VS 2022 与 VS 18 / 2026）。无需编辑仓库的绝对路径；桌面运行另需 WebView2 Runtime。如不需桌面界面，核心也可直接使用 maturin 重新构建（`uv run --no-sync maturin develop --release`）。
 
 媒体可选：没有 `viewer/assets/` 时，测试会明确跳过本地图集/音效完整性项目；独立的 HTTP 安全测试仍使用自建临时数据验证有效静态文件、缺失文件与路径穿越。不得因此把未测试的素材报作通过。本文 [原始基线说明](docs/源码基线.md) 也列出未上传内容。
 
@@ -69,7 +69,7 @@ uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto -
    # 纯 RL 赛道严格校验（强制 ONNX 纯模型权重推理）
    uv run bvn-arena validate submissions/<bot_name> --track pure_rl
    ```
-3. 一键开赛（自动全角色互换 P1/P2 循环赛 + Elo 积分榜 + 两两胜率矩阵 + 高光录像）：
+3. 一键开赛（自动全角色互换 P1/P2 循环 BO3 赛 + BT-Elo 积分榜 + 两两胜率矩阵 + 逐局压缩归档录像）：
    ```powershell
    uv run bvn-arena tournament --bots builtin:L2 builtin:L3 submissions/agent_a submissions/agent_b --out results/cup_01
    ```

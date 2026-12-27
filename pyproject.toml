@@ -19,7 +19,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest>=8.0",
-    "maturin>=1.7",
+    "maturin>=1.17.1,<2.0",
 ]
 
 [project.scripts]
@@ -36,6 +36,9 @@ include = [
     { path = "data/**/*.json", format = "sdist" },
     { path = "viewer/*.html", format = "sdist" },
     { path = "_resources/**/*", from = "out-dir", to = "bvn_arena/" },
+]
+exclude = [
+    { path = "python/bvn_arena/_resources/**", format = "sdist" },
 ]
 
 [[tool.uv.index]]

@@ -18,8 +18,8 @@ def test_reject_inconsistent_environment_record(tmp_path, change):
     env.step_batch([0, 0], [0, 0])
     record = env.build_receipt("test", model)
     path = tmp_path / "training_receipt.json"
-    path.write_text(json.dumps(record))
+    path.write_text(json.dumps(record), encoding="utf-8")
     assert verify_training_receipt(str(model))["total_env_steps"] == 2
-    path.write_text(json.dumps(dict(record, **change)))
+    path.write_text(json.dumps(dict(record, **change)), encoding="utf-8")
     with pytest.raises(ValueError):
         verify_training_receipt(str(model))

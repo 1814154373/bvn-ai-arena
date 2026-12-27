@@ -746,3 +746,81 @@ def test_bvn_static_serving_security_without_media(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
         t.join(timeout=5)
+
+
+def test_default_data_dir_prefers_checkout_over_editable_resources_mirror(tmp_path: Path, monkeypatch) -> None:
+    """Editable source checkouts must keep reading repo data/ and viewer/ even if _resources exists."""
+    import bvn_arena.constants as constants_mod
+
+    fake_pkg = tmp_path / "python" / "bvn_arena"
+    (fake_pkg / "_resources" / "data" / "rules").mkdir(parents=True)
+    (fake_pkg / "_resources" / "data" / "rules" / "sports_v1.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "data" / "rules").mkdir(parents=True)
+    (tmp_path / "data" / "rules" / "sports_v1.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text("[project]\nname='bvn-ai-arena'\n", encoding="utf-8")
+    monkeypatch.setattr(constants_mod, "__file__", str(fake_pkg / "constants.py"))
+    assert constants_mod.default_data_dir() == tmp_path / "data"
+
+    # Non-editable site-packages install must still resolve its packaged _resources/data.
+    wheel_pkg = tmp_path / "venv" / "Lib" / "site-packages" / "bvn_arena"
+    (wheel_pkg / "_resources" / "data" / "rules").mkdir(parents=True)
+    (wheel_pkg / "_resources" / "data" / "rules" / "sports_v1.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(constants_mod, "__file__", str(wheel_pkg / "constants.py"))
+    assert constants_mod.default_data_dir() == wheel_pkg / "_resources" / "data"
+
+
+def test_cuda_ppo_training_and_pure_rl_validation(tmp_path: Path) -> None:
+    """Exercise end-to-end GPU GRU training, ONNX export, receipt verification, and pure_rl validation."""
+    torch = pytest.importorskip("torch")
+    if not torch.cuda.is_available():
+        pytest.skip("CUDA hardware unavailable")
+    trainer = Path(__file__).resolve().parents[1] / "starter_kit" / "train_ppo_baseline.py"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(trainer),
+            "--name",
+            "cuda_smoke_gru",
+            "--arch",
+            "gru",
+            "--hidden",
+            "16",
+            "--seq-len",
+            "8",
+            "--num-envs",
+            "8",
+            "--rollout-len",
+            "16",
+            "--total-steps",
+            "256",
+            "--ppo-epochs",
+            "1",
+            "--num-minibatches",
+            "1",
+            "--seed",
+            "77",
+            "--opponent",
+            "builtin:L2",
+            "--opponent",
+            "selfplay",
+            "--deterministic-eval",
+            "--out-dir",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=120,
+    )
+    assert proc.returncode == 0, f"CUDA training failed:\n{proc.stderr}\n{proc.stdout}"
+    sub_dir = tmp_path / "cuda_smoke_gru"
+    rec = verify_training_receipt(str(sub_dir))
+    assert rec["total_env_steps"] == 256
+    assert rec["meta"]["device"] == "cuda"
+    assert rec["meta"]["completed_updates"] >= 2
+    with SubprocessBotRunner(str(sub_dir), required_track="pure_rl") as runner:
+        assert runner.load_error is None and runner.is_onnx
+        runner.reset("ichigo", "naruto", 0, 77)
+        a = runner.act(np.zeros(OBS_DIM, dtype=np.float32), np.ones(NUM_ACTIONS, dtype=bool))
+        assert 0 <= a < NUM_ACTIONS and not runner.disqualified

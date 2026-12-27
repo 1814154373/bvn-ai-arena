@@ -32,7 +32,7 @@ def make_bot(path, body):
 
 @pytest.mark.parametrize("fid", ROSTER)
 def test_native_unlimited_and_reset(fid):
-    cfg = json.loads((default_data_dir() / "fighters" / f"{fid}.json").read_text())
+    cfg = json.loads((default_data_dir() / "fighters" / f"{fid}.json").read_text(encoding="utf-8"))
     env = BvnDualEnv(fid, fid)
     for seed in (11, 12):
         a, b = env.reset(seed)
@@ -79,7 +79,7 @@ def test_actual_double_forfeit_and_replay(tmp_path, body, tag):
     assert rec.p1_hp_rem_pct == rec.p2_hp_rem_pct == 100
     if tag == "act_hang_timeout":
         assert rec.p1_timeouts == rec.p2_timeouts == 1
-    archived = json.loads(path.read_text())
+    archived = json.loads(path.read_text(encoding="utf-8"))
     assert len(archived["frames"]) == 1 and not archived["actions"]
     assert verify_replay(path)["finish_reason"] == rec.finish_reason
 
@@ -117,13 +117,13 @@ def test_stall_unequal_hp_is_unresolved(tmp_path):
     data = tmp_path / "data"
     shutil.copytree(default_data_dir(), data)
     path = data / "rules" / "sports_v1.json"
-    rules = json.loads(path.read_text())
+    rules = json.loads(path.read_text(encoding="utf-8"))
     rules.update(stall_watchdog_frames=70, spawn_jitter_x=0)
-    path.write_text(json.dumps(rules))
+    path.write_text(json.dumps(rules), encoding="utf-8")
     path = data / "maps" / "standard_arena.json"
-    arena = json.loads(path.read_text())
+    arena = json.loads(path.read_text(encoding="utf-8"))
     arena["spawn_p2_x"] = arena["spawn_p1_x"] + 55
-    path.write_text(json.dumps(arena))
+    path.write_text(json.dumps(arena), encoding="utf-8")
     attack = make_bot(tmp_path / "once", "self.n = getattr(self, 'n', 0) + 1; return 7 if self.n == 1 else 0")
     idle = make_bot(tmp_path / "idle", "return 0")
     res = TournamentRunner([attack, idle], fighters=("ichigo",), data_dir=data).run()
@@ -139,30 +139,30 @@ def test_canonical_json_kernel_binding_and_unlimited_receipt(tmp_path):
     shutil.copytree(default_data_dir(), data)
     fp = compute_ruleset_fingerprint(data)
     for path in data.rglob("*.json"):
-        payload = json.loads(path.read_text())
-        path.write_bytes(json.dumps(payload, sort_keys=True, indent=4).replace("\n", "\r\n").encode())
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        path.write_bytes(json.dumps(payload, sort_keys=True, indent=4).replace("\n", "\r\n").encode("utf-8"))
     assert fp == compute_ruleset_fingerprint(data)
     path = data / "rules" / "sports_v1.json"
-    cfg = json.loads(path.read_text())
+    cfg = json.loads(path.read_text(encoding="utf-8"))
     cfg["hp_multiplier"] += 1
-    path.write_text(json.dumps(cfg))
+    path.write_text(json.dumps(cfg), encoding="utf-8")
     assert fp != compute_ruleset_fingerprint(data)
     sub = tmp_path / "submission"
     # Exercise receipt metadata independently of generated training artifacts.
     sub.mkdir()
-    (sub / "manifest.json").write_text(json.dumps({"type": "onnx", "model_path": "policy.onnx"}))
+    (sub / "manifest.json").write_text(json.dumps({"type": "onnx", "model_path": "policy.onnx"}), encoding="utf-8")
     model = sub / "policy.onnx"
     model.write_bytes(b"receipt parser fixture only")
     audit = BudgetedVecEnv(num_envs=1)
     audit.reset_all()
     audit.step_batch([0], [0])
     audit.save_receipt(sub, "receipt-parser", model)
-    receipt = json.loads((sub / "training_receipt.json").read_text())
+    receipt = json.loads((sub / "training_receipt.json").read_text(encoding="utf-8"))
     receipt.update(total_env_steps=2_000_000_000, wall_seconds=7200)
-    (sub / "training_receipt.json").write_text(json.dumps(receipt))
+    (sub / "training_receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
     assert verify_training_receipt(str(sub))["wall_seconds"] == 7200
     receipt["kernel_sha256"] = "0" * 64
-    (sub / "training_receipt.json").write_text(json.dumps(receipt))
+    (sub / "training_receipt.json").write_text(json.dumps(receipt), encoding="utf-8")
     with pytest.raises(ValueError, match="kernel"):
         verify_training_receipt(str(sub))
     env = BudgetedVecEnv(num_envs=1)
@@ -181,7 +181,7 @@ def test_actual_archived_replay_survives_same_path_change(tmp_path):
     req = {"replay_path": str(dest / res["matches"][0]["replay_path"]), "archived": True}
     svc = ArenaHubService(root)
     old = svc.get_or_generate_replay(req)
-    Path(bot, "bot.py").write_text("# updated")
+    Path(bot, "bot.py").write_text("# updated", encoding="utf-8")
     assert svc.get_or_generate_replay(req) == old
     with pytest.raises(ValueError, match="unavailable"):
         svc.get_or_generate_replay({"archived": True, "p1_spec": bot})
@@ -191,6 +191,6 @@ def test_official_ppo_four_step_rejection(tmp_path):
     cmd = [sys.executable, "starter_kit/train_ppo_baseline.py", "--cpu", "--arch", "gru",
            "--num-envs", "4", "--total-steps", "4", "--name", "zero-update",
            "--out-dir", str(tmp_path)]
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     assert p.returncode != 0 and "GRU policy update" in p.stderr
     assert not list(tmp_path.rglob("policy.onnx")) and not list(tmp_path.rglob("training_receipt.json"))

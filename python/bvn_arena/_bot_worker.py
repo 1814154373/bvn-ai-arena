@@ -63,7 +63,8 @@ def main() -> None:
             path = Path(bot_spec)
             direct = path.is_file() and path.suffix == ".onnx"
             manifest = path / "manifest.json"
-            if not direct and not (manifest.is_file() and json.loads(manifest.read_text(encoding="utf-8")).get("type") == "onnx"):
+            manifest_data = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else None
+            if not direct and not (isinstance(manifest_data, dict) and manifest_data.get("type") == "onnx"):
                 raise ValueError("pure_rl track requires an ONNX model")
         bot = load_bot_from_spec(bot_spec)
         if required_track == "pure_rl":

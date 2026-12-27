@@ -20,7 +20,7 @@ from typing import Any
 
 from .arena import TournamentRunner, _fighter_max_hp_map, play_match
 from .budget import verify_training_receipt
-from .constants import RULES, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, competition_rules, default_data_dir
 
 BUILTIN_SPECS = [
     ("L3_Tactical", "builtin:L3", "内置战术基准（会连段/幽步/灵替/防反/拉扯）"),
@@ -61,6 +61,7 @@ class ArenaHubService:
             self.root = Path(os.environ.get("BVN_ARENA_HOME", default_home)).expanduser().resolve()
         self.submissions_dir = self.root / "submissions"
         self.results_dir = self.root / "results"
+        self.rules = competition_rules(self.data_dir)
         self.max_hp_map = _fighter_max_hp_map(self.data_dir)
 
         self._jobs: dict[str, dict[str, Any]] = {}
@@ -118,15 +119,15 @@ class ArenaHubService:
             mm = dict(m)
             mm["match_index"] = idx
             if raw.get("series") is not None and mm.get("replay_path"):
-                mm["replay_path"] = str(Path("results") / t_id / mm["replay_path"])
+                mm["replay_path"] = (Path("results") / t_id / mm["replay_path"]).as_posix()
 
             f1 = str(mm.get("p1_fighter", "ichigo"))
             f2 = str(mm.get("p2_fighter", "naruto"))
             mhp1 = self.max_hp_map.get(f1, 1000.0)
             mhp2 = self.max_hp_map.get(f2, 1000.0)
-            if raw.get("ruleset") != RULES["ruleset_id"]:
-                mhp1 /= RULES["hp_multiplier"]
-                mhp2 /= RULES["hp_multiplier"]
+            if raw.get("ruleset") != self.rules["ruleset_id"]:
+                mhp1 /= self.rules["hp_multiplier"]
+                mhp2 /= self.rules["hp_multiplier"]
             p1_hp = float(mm.get("p1_hp", 0.0))
             p2_hp = float(mm.get("p2_hp", 0.0))
             mm.setdefault("p1_hp_lost", round(max(0.0, mhp1 - p1_hp), 1))
@@ -206,7 +207,7 @@ class ArenaHubService:
         if not leaders and "series" not in raw and not any("rank" in row for row in lb_out):
             leaders = lb_out[:1]
         final = raw.get("status") != "aborted" and (
-            "series" not in raw or any(item["winner"] for item in raw["series"])
+            "series" not in raw or any(item.get("winner") for item in raw["series"])
         )
         champions = leaders if final else []
         out["champion_names"] = [row["bot"] for row in champions]
@@ -266,12 +267,13 @@ class ArenaHubService:
         return {"tournaments": tournaments, "standalone_replays": standalone_replays}
 
     def get_tournament(self, t_id: str) -> dict[str, Any]:
-        safe_id = Path(t_id).name
-        lb_file = self.results_dir / safe_id / "leaderboard.json"
+        if not t_id or "/" in t_id or "\\" in t_id or Path(t_id).name != t_id or t_id in (".", ".."):
+            raise FileNotFoundError(f"Tournament '{t_id}' not found")
+        lb_file = self.results_dir / t_id / "leaderboard.json"
         if not lb_file.is_file():
-            raise FileNotFoundError(f"Tournament '{safe_id}' not found")
+            raise FileNotFoundError(f"Tournament '{t_id}' not found")
         raw = json.loads(lb_file.read_text(encoding="utf-8"))
-        return self._normalize_tournament_payload(safe_id, raw)
+        return self._normalize_tournament_payload(t_id, raw)
 
     def list_bots(self) -> dict[str, Any]:
         # Aggregate career stats across all stored tournaments
@@ -311,7 +313,7 @@ class ArenaHubService:
                     )
                 except Exception:
                     continue
-                if t_data.get("ruleset") != RULES["ruleset_id"]:
+                if t_data.get("ruleset") != self.rules["ruleset_id"]:
                     continue
                 for m in t_data["matches"]:
                     if not m.get("winner") and m.get("finish_reason") != "double_ko":
@@ -554,6 +556,9 @@ class ArenaHubService:
             raise ValueError("Invalid track or fighters")
         if len(set(fighters)) != len(fighters):
             raise ValueError("Roster contains duplicate fighters")
+        out_dir = self.results_dir / safe_name
+        if out_dir.exists() and any(out_dir.iterdir()):
+            raise ValueError("Tournament output directory must be empty")
         resolved_bots = [self._resolve_spec(b) for b in bots]
         job_id = uuid.uuid4().hex[:10]
         job = {
@@ -611,7 +616,7 @@ class ArenaHubService:
         with self._jobs_lock:
             job = self._jobs.get(job_id)
             if not job:
-                raise KeyError(f"Unknown job_id: {job_id}")
+                raise FileNotFoundError(f"Unknown job_id: {job_id}")
             return dict(job)
 
 
@@ -641,7 +646,13 @@ def make_handler(service: ArenaHubService):
         def _read_json_body(self) -> dict[str, Any]:
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
-            return json.loads(raw.decode("utf-8"))
+            try:
+                data = json.loads(raw.decode("utf-8"))
+            except Exception as exc:
+                raise ValueError(f"Invalid JSON request body: {exc}") from exc
+            if not isinstance(data, dict):
+                raise ValueError("Request body must be a JSON object")
+            return data
 
         def do_GET(self) -> None:
             parsed = urllib.parse.urlparse(self.path)
@@ -738,8 +749,13 @@ def make_handler(service: ArenaHubService):
     return DashboardHandler
 
 
-def run_server(host: str = "127.0.0.1", port: int = 8765, open_browser: bool = False) -> None:
-    service = ArenaHubService()
+def run_server(
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    open_browser: bool = False,
+    project_root: Path | None = None,
+) -> None:
+    service = ArenaHubService(project_root=project_root)
     server = ThreadingHTTPServer((host, port), make_handler(service))
     actual_port = server.server_address[1]
     url = f"http://{host}:{actual_port}/"
@@ -758,9 +774,10 @@ def main() -> None:
     p = argparse.ArgumentParser(description="BVN AI Arena Local Esports Hub Server")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--project-root", type=Path, default=None)
     p.add_argument("--open", action="store_true")
     args = p.parse_args()
-    run_server(host=args.host, port=args.port, open_browser=args.open)
+    run_server(host=args.host, port=args.port, open_browser=args.open, project_root=args.project_root)
 
 
 if __name__ == "__main__":

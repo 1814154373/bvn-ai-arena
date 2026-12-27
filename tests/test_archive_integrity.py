@@ -14,7 +14,8 @@ def disqualified(tmp_path):
     folder.mkdir()
     (folder / "bot.py").write_text(
         "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
-        "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n"
+        "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n",
+        encoding="utf-8",
     )
     return str(folder)
 
@@ -36,17 +37,17 @@ def test_archive_verifies_selected_round_bytes(tmp_path, disqualified):
 def test_verifier_checks_forfeit_side_and_no_damage_window(tmp_path, disqualified):
     path = tmp_path / "round.replay.json"
     play_match(disqualified, "builtin:L2", replay_output_path=path)
-    replay = json.loads(path.read_text())
+    replay = json.loads(path.read_text(encoding="utf-8"))
     assert replay["adjudication"]["p1_dq"] and not replay["adjudication"]["p2_dq"]
     reason = replay["stats"]["finish_reason"].replace("p1_dq(", "p2_dq(")
     replay["stats"]["finish_reason"] = replay["adjudication"]["reason"] = reason
-    path.write_text(json.dumps(replay))
+    path.write_text(json.dumps(replay), encoding="utf-8")
     with pytest.raises(ValueError, match="forfeit"):
         verify_replay(path)
 
     replay["adjudication"].update(p1_dq=False, winner=0, reason="technical_abort_no_damage")
     replay["stats"].update(winner=0, finish_reason="technical_abort_no_damage")
-    path.write_text(json.dumps(replay))
+    path.write_text(json.dumps(replay), encoding="utf-8")
     with pytest.raises(ValueError, match="no.damage"):
         verify_replay(path)
 
@@ -57,6 +58,6 @@ def test_operator_aborted_archive_has_no_champion(tmp_path, series):
     cup = tmp_path / "results" / "partial"
     cup.mkdir(parents=True)
     (cup / "leaderboard.json").write_text(json.dumps({"status": "aborted", "series": series,
-        "matches": [], "leaderboard": [{"bot": "first", "rank": 1, "score_rate": 100}]}))
+        "matches": [], "leaderboard": [{"bot": "first", "rank": 1, "score_rate": 100}]}), encoding="utf-8")
     summary = ArenaHubService(tmp_path).list_tournaments()["tournaments"][0]
     assert summary["champion"] == "未决"

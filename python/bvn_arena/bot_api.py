@@ -21,6 +21,61 @@ import numpy as np
 from .constants import DECISION_TIMEOUT_MS, NUM_ACTIONS, OBS_DIM
 
 
+def _load_manifest(manifest_path: Path) -> dict[str, Any]:
+    data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"manifest.json in '{manifest_path.parent}' must be a JSON object")
+    return data
+
+
+def _assert_embedded_onnx_weights(raw: bytes) -> None:
+    """Reject ONNX models referencing external data files before ORT touches the filesystem."""
+    import onnx
+
+    model = onnx.load_from_string(raw)
+
+    def _has_external_tensor(tensor: Any) -> bool:
+        return bool(
+            getattr(tensor, "data_location", None) == onnx.TensorProto.EXTERNAL
+            or getattr(tensor, "external_data", None)
+        )
+
+    def _walk_graph(graph: Any) -> None:
+        for init in graph.initializer:
+            if _has_external_tensor(init):
+                raise ValueError(
+                    f"ONNX model references external data for initializer '{init.name}'; "
+                    "embed all weights inside a single policy.onnx file"
+                )
+        for s_init in graph.sparse_initializer:
+            if _has_external_tensor(s_init.values) or _has_external_tensor(s_init.indices):
+                raise ValueError(
+                    "ONNX model references external sparse_initializer data; "
+                    "embed all weights inside a single policy.onnx file"
+                )
+        for node in graph.node:
+            for attr in node.attribute:
+                if attr.type == onnx.AttributeProto.TENSOR and _has_external_tensor(attr.t):
+                    raise ValueError(
+                        f"ONNX model references external data in node '{node.name}'; "
+                        "embed all weights inside a single policy.onnx file"
+                    )
+                if attr.type == onnx.AttributeProto.TENSORS:
+                    for t in attr.tensors:
+                        if _has_external_tensor(t):
+                            raise ValueError(
+                                f"ONNX model references external data in node '{node.name}'; "
+                                "embed all weights inside a single policy.onnx file"
+                            )
+                if attr.type == onnx.AttributeProto.GRAPH:
+                    _walk_graph(attr.g)
+                elif attr.type == onnx.AttributeProto.GRAPHS:
+                    for sub in attr.graphs:
+                        _walk_graph(sub)
+
+    _walk_graph(model.graph)
+
+
 def submission_identity(spec: str | None) -> dict[str, str]:
     if not spec:
         return {}
@@ -36,7 +91,7 @@ def submission_identity(spec: str | None) -> dict[str, str]:
     manifest = root / "manifest.json"
     filenames = ["manifest.json", "bot.py"]
     if manifest.is_file():
-        model = json.loads(manifest.read_text(encoding="utf-8")).get("model_path")
+        model = _load_manifest(manifest).get("model_path")
         if isinstance(model, str):
             model_path = (root / model).resolve()
             if not model_path.is_relative_to(root.resolve()):
@@ -103,10 +158,12 @@ class OnnxPolicyBot(FighterBot):
         sess_opts = ort.SessionOptions()
         sess_opts.intra_op_num_threads = 1
         sess_opts.inter_op_num_threads = 1
+        model_bytes = self.onnx_path.read_bytes()
+        # Reject external sidecar weights explicitly before ORT loads the model,
+        # preventing CWD sidecar resolution and non-ASCII Windows path decode errors.
+        _assert_embedded_onnx_weights(model_bytes)
         self.session = ort.InferenceSession(
-            # Only the bytes bound by the submission digest may supply weights.
-            # Loading a path would let ORT resolve unrecorded sidecar tensors.
-            self.onnx_path.read_bytes(),
+            model_bytes,
             sess_options=sess_opts,
             providers=["CPUExecutionProvider"],
         )
@@ -411,7 +468,14 @@ class SubprocessBotRunner:
         self.disqualify_reason = ""
 
         self._round_started = False
-        self.artifact_sha256 = submission_identity(bot_spec)
+        try:
+            self.artifact_sha256 = submission_identity(bot_spec)
+        except (ValueError, OSError) as exc:
+            self.artifact_sha256 = {}
+            self.load_error = f"load_error: {exc}"
+            self.disqualified = True
+            self.disqualify_reason = self.load_error
+            return
         self._spawn()
 
     @property
@@ -455,6 +519,9 @@ class SubprocessBotRunner:
         self._kill_proc()
         self.load_error = None
         self._resp_q = queue.Queue()
+        popen_kwargs: dict[str, Any] = {}
+        if sys.platform == "win32":
+            popen_kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
         self._proc = subprocess.Popen(
             [sys.executable, "-u", "-m", "bvn_arena._bot_worker", self.bot_spec, self.required_track],
             stdin=subprocess.PIPE,
@@ -462,6 +529,7 @@ class SubprocessBotRunner:
             # Bot prints are redirected to stderr. An unread pipe can fill and
             # spuriously stall act(). Protocol errors still arrive on stdout.
             stderr=subprocess.DEVNULL,
+            **popen_kwargs,
         )
         assert self._proc.stdout is not None
         self._reader_thread = threading.Thread(
@@ -598,11 +666,20 @@ class SubprocessBotRunner:
             self.disqualify_reason = "worker_pipe_broken_on_act"
             return 0
 
-        try:
-            remaining = max(0, deadline - time.monotonic_ns()) / 1e9
-            status, resp, received = self._resp_q.get(timeout=remaining)
-        except queue.Empty:
-            status, resp, received = b"", b"", time.monotonic_ns()
+        status, resp, received = b"", b"", 0
+        while True:
+            remaining_ns = deadline - time.monotonic_ns()
+            if remaining_ns <= 0:
+                try:
+                    status, resp, received = self._resp_q.get_nowait()
+                except queue.Empty:
+                    received = max(time.monotonic_ns(), deadline + 1)
+                break
+            try:
+                status, resp, received = self._resp_q.get(timeout=remaining_ns / 1e9)
+                break
+            except queue.Empty:
+                continue
 
         if received < started:
             self._kill_proc()
@@ -667,10 +744,16 @@ def load_bot_from_spec(spec: str) -> FighterBot:
     if path.is_dir():
         manifest_path = path / "manifest.json"
         if manifest_path.exists():
-            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest = _load_manifest(manifest_path)
             if manifest.get("type") == "onnx":
+                model_rel = manifest.get("model_path")
+                if not isinstance(model_rel, str) or not model_rel:
+                    raise ValueError(f"manifest.json in '{path}' must declare a valid model_path")
+                model_path = (path / model_rel).resolve()
+                if not model_path.is_relative_to(path.resolve()):
+                    raise ValueError("Model must reside in its submission directory")
                 return OnnxPolicyBot(
-                    path / manifest["model_path"],
+                    model_path,
                     name=manifest.get("name", path.name),
                     deterministic=bool(manifest.get("deterministic", True)),
                     mask_invalid_actions=bool(manifest.get("mask_invalid_actions", False)),

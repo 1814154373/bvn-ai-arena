@@ -9,4 +9,4 @@ uv run python starter_kit/train_ppo_baseline.py --cpu --arch gru --hidden 16 --s
 uv run bvn-arena validate results/reproduction/sports_v2_reference --track pure_rl
 ```
 
-模型 SHA-256 为 `d5b5226a88ca5e03db656eff98d48a216ca0d4b5f864804005e8c93e75edffcc`。历史基线保留在其原目录。
+模型 SHA-256 为 `d5b5226a88ca5e03db656eff98d48a216ca0d4b5f864804005e8c93e75edffcc`（生成于提交 `e345c5da`，Linux x86_64 + PyTorch `2.11.0+cpu`；在当前版本运行上述命令同样可生成通过纯 RL 校验的新模型，但因后续训练脚本更新了动作掩码与计时元数据，字节摘要不再与历史快照相同）。历史基线保留在其原目录。

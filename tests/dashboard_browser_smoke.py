@@ -28,7 +28,7 @@ def run(root):
     invalid = root / "submissions" / "invalid-action"
     invalid.mkdir()
     (invalid / "bot.py").write_text("from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
-        "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n")
+        "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n", encoding="utf-8")
     dq_cup = svc.results_dir / "dq-fixture"
     dq = TournamentRunner([str(invalid), "builtin:L2"], fighters=("ichigo",), output_dir=dq_cup).run()
     shutil.copyfile(replay, svc.results_dir / "sample.replay.json.gz")
@@ -77,7 +77,7 @@ def run(root):
             page.wait_for_function("window.seenUnlimited === true")
             for index, key in enumerate(("p1", "p2")):
                 fighter = data[key]["fighter_id"]
-                base_hp = json.loads((root / "data" / "fighters" / f"{fighter}.json").read_text())["max_hp"]
+                base_hp = json.loads((root / "data" / "fighters" / f"{fighter}.json").read_text(encoding="utf-8"))["max_hp"]
                 assert data["frames"][0]["fighters"][index]["hp"] == 2 * base_hp
             expect(page.locator("#tab-theater")).to_be_visible()
             page.locator("#speedSelect").select_option("0.25")
@@ -139,7 +139,7 @@ def run(root):
             expect(page.locator("#tournJobStatus")).to_contain_text("帧", timeout=30000)
             page.locator("#btnStopTourn").click()
             expect(page.locator("#tournJobStatus")).to_contain_text("技术中止", timeout=30000)
-            status = json.loads((svc.results_dir/"browser-stop"/"leaderboard.json").read_text())
+            status = json.loads((svc.results_dir/"browser-stop"/"leaderboard.json").read_text(encoding="utf-8"))
             assert status["status"] == "aborted"
             expect(page.locator("#tournSelect")).to_have_value("browser-stop")
             champ = page.locator("#tournKpis .kpi").first
