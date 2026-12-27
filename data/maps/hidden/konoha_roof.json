@@ -1,0 +1,31 @@
+{
+  "map_id": "konoha_roof",
+  "name": "木叶屋顶 · Konoha Rooftop",
+  "width": 1200.0,
+  "floor_y": 0.0,
+  "ceiling_y": 640.0,
+  "spawn_p1_x": 390.0,
+  "spawn_p2_x": 810.0,
+  "platforms": [
+    {
+      "x_min": 75.0,
+      "x_max": 1125.0,
+      "y": 74.0
+    },
+    {
+      "x_min": 100.0,
+      "x_max": 260.0,
+      "y": 185.0
+    },
+    {
+      "x_min": 310.0,
+      "x_max": 1100.0,
+      "y": 185.0
+    },
+    {
+      "x_min": 160.0,
+      "x_max": 1040.0,
+      "y": 295.0
+    }
+  ]
+}

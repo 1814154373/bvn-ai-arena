@@ -1,0 +1,16 @@
+{
+  "map_id": "uchiha_mura",
+  "name": "宇智波村 · Uchiha Village",
+  "width": 1200.0,
+  "floor_y": 0.0,
+  "ceiling_y": 540.0,
+  "spawn_p1_x": 420.0,
+  "spawn_p2_x": 780.0,
+  "platforms": [
+    {
+      "x_min": 860.0,
+      "x_max": 1200.0,
+      "y": 70.0
+    }
+  ]
+}

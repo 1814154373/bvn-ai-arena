@@ -10,7 +10,13 @@ from typing import Any
 import numpy as np
 
 from . import _bvn_core
-from .constants import competition_rules, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .constants import (
+    DEFAULT_OBS_DELAY_FRAMES,
+    PUBLIC_MAPS,
+    ROSTER,
+    competition_rules,
+    default_data_dir,
+)
 from .env import BvnVecEnv
 
 
@@ -27,9 +33,15 @@ def compute_file_sha256(path: str | Path) -> str:
 
 
 def compute_ruleset_fingerprint(data_dir: str | Path | None = None) -> str:
+    """Hash rules, canonical public maps (excluding hidden competition reveal maps), and fighters."""
     d = Path(data_dir) if data_dir else default_data_dir()
     h = hashlib.sha256()
-    paths = [d / "rules" / "sports_v1.json", d / "maps" / "standard_arena.json"] + [
+    map_paths = [d / "maps" / "standard_arena.json"] + [
+        d / "maps" / f"{mid}.json"
+        for mid in PUBLIC_MAPS
+        if (d / "maps" / f"{mid}.json").is_file()
+    ]
+    paths = [d / "rules" / "sports_v1.json"] + map_paths + [
         d / "fighters" / f"{fid}.json" for fid in ROSTER
     ]
     h.update(_bvn_core.KERNEL_SHA256.encode("ascii"))
@@ -192,6 +204,7 @@ class BudgetedVecEnv:
         obs_delay_frames: int = DEFAULT_OBS_DELAY_FRAMES,
         base_seed: int = 1,
         log_interval_steps: int = 100_000,
+        map_ids: list[str] | tuple[str, ...] | None = None,
         *,
         defer_wall_clock: bool = False,
     ) -> None:
@@ -204,6 +217,13 @@ class BudgetedVecEnv:
             or max_wall_sec <= 0
         ):
             raise ValueError("max_wall_sec must be positive and finite")
+        # Default training pool uses the 2 official public maps when present in data_dir.
+        if map_ids is None:
+            d = Path(data_dir) if data_dir else default_data_dir()
+            avail = [mid for mid in PUBLIC_MAPS if (d / "maps" / f"{mid}.json").is_file()]
+            resolved_maps = avail if avail else None
+        else:
+            resolved_maps = [str(m) for m in map_ids]
         self.vec = BvnVecEnv(
             num_envs=num_envs,
             matchups=matchups,
@@ -212,6 +232,7 @@ class BudgetedVecEnv:
             mirror_p2=True,
             auto_reset=True,
             base_seed=base_seed,
+            map_ids=resolved_maps,
         )
         self.max_env_steps = max_env_steps
         self.max_wall_sec = max_wall_sec
@@ -240,6 +261,10 @@ class BudgetedVecEnv:
     @property
     def matchups(self) -> list[tuple[str, str]]:
         return self.vec.matchups
+
+    @property
+    def map_ids(self) -> list[str]:
+        return self.vec.map_ids
 
     def begin_training(self) -> None:
         """Start a deferred active-training clock once; an active or closed clock cannot reset."""
@@ -344,6 +369,7 @@ class BudgetedVecEnv:
             "obs_delay_frames": self.obs_delay_frames,
             "seed": self.base_seed,
             "num_envs": self.num_envs,
+            "maps": sorted(set(self.map_ids)),
             "max_env_steps": self.max_env_steps,
             "max_wall_sec": self.max_wall_sec,
             "total_env_steps": self.total_env_steps,

@@ -269,8 +269,9 @@ function loadReplayObj(data) {
     `${replay.ruleset_id} · ${replay.fps} FPS · ${delayMs}ms (${replay.obs_delay_frames}f) 延迟`;
   const ghostLbl = document.getElementById("delayGhostLabel");
   if (ghostLbl) ghostLbl.textContent = `观测延迟残影 (${replay.obs_delay_frames}f前)`;
+  const mapTitle = replay.map && replay.map.name ? ` · ${replay.map.name}` : "";
   document.getElementById("metaTitle").textContent =
-    `P1 ${replay.p1.bot_name} [${replay.p1.name}] vs P2 ${replay.p2.bot_name} [${replay.p2.name}] · Seed ${replay.seed}`;
+    `P1 ${replay.p1.bot_name} [${replay.p1.name}] vs P2 ${replay.p2.bot_name} [${replay.p2.name}]${mapTitle} · Seed ${replay.seed}`;
   renderStaticStats();
   draw();
 }
@@ -530,18 +531,25 @@ function draw() {
   const delayIdx = Math.max(0, curFrame - replay.obs_delay_frames);
   const delayedFr = replay.frames[delayIdx];
 
+  const stageW = Math.max(1200, Number((replay.map && replay.map.width) || 1200));
+  const midX = (fr.fighters[0].x + fr.fighters[1].x) * 0.5;
+  const camX = stageW > 1200 ? Math.max(0, Math.min(stageW - 1200, midX - 600)) : 0;
+
+  ctx.save();
+  ctx.translate(-camX, 0);
+
   // Subtle grid
   ctx.strokeStyle = "rgba(148, 163, 184, 0.06)";
   ctx.lineWidth = 1;
-  for (let gx = 0; gx <= 1200; gx += 100) {
+  for (let gx = 0; gx <= stageW; gx += 100) {
     ctx.beginPath(); ctx.moveTo(gx, 108); ctx.lineTo(gx, 545); ctx.stroke();
   }
 
   // Floor
   ctx.fillStyle = "#334155";
-  ctx.fillRect(0, 545, 1200, 75);
+  ctx.fillRect(0, 545, stageW, 75);
   ctx.fillStyle = "#475569";
-  ctx.fillRect(0, 545, 1200, 4);
+  ctx.fillRect(0, 545, stageW, 4);
 
   // Platforms
   for (const plat of replay.map.platforms) {
@@ -574,6 +582,7 @@ function draw() {
     ctx.fill();
     ctx.restore();
   }
+  ctx.restore();
 
   // HUD
   drawHUD(fr);
@@ -663,6 +672,9 @@ async function readReplayFile(file) {
       ? await new Response(file.stream().pipeThrough(new DecompressionStream("gzip"))).text()
       : await file.text();
     const data = JSON.parse(text);
+    if (data.format_version === "bvn_replay_compact_v1" && !Array.isArray(data.frames)) {
+      throw new Error("此文件为紧凑动作流录像 (bvn_replay_compact_v1)，请通过 bvn-arena dashboard 观战中心播放");
+    }
     if (!Array.isArray(data.frames) || !data.frames.length || !data.stats || !data.p1 || !data.p2) {
       throw new Error("缺少录像帧或裁判数据");
     }

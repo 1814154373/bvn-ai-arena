@@ -28,9 +28,32 @@ impl VecMatchEngine {
         mirror_p2: bool,
         auto_reset: bool,
     ) -> Result<Self, String> {
+        Self::new_with_maps(
+            bundle,
+            matchups,
+            base_seed,
+            obs_delay_override,
+            mirror_p2,
+            auto_reset,
+            None,
+        )
+    }
+
+    pub fn new_with_maps(
+        bundle: GameDataBundle,
+        matchups: &[(String, String)],
+        base_seed: u64,
+        obs_delay_override: Option<usize>,
+        mirror_p2: bool,
+        auto_reset: bool,
+        map_ids: Option<&[String]>,
+    ) -> Result<Self, String> {
         let mut envs = Vec::with_capacity(matchups.len());
         for (idx, (p1, p2)) in matchups.iter().enumerate() {
-            let eng = MatchEngine::new(
+            let mid = map_ids
+                .filter(|v| !v.is_empty())
+                .map(|v| v[idx % v.len()].as_str());
+            let eng = MatchEngine::new_with_map(
                 &bundle,
                 p1,
                 p2,
@@ -38,6 +61,7 @@ impl VecMatchEngine {
                 obs_delay_override,
                 mirror_p2,
                 false,
+                mid,
             )?;
             envs.push(eng);
         }

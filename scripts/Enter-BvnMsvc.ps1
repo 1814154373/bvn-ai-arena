@@ -22,6 +22,31 @@ function Import-BvnVcVars {
 }
 
 function Enter-BvnMsvc {
+    Initialize-BvnCompiler
+    # vcvars64 can succeed with only VC libraries when SDK discovery fails.
+    $missing = @('kernel32.lib', 'ucrt.lib') | Where-Object {
+        $file = $_
+        -not ($env:LIB -split ';' | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ $file)) })
+    }
+    if (!$missing) { return }
+    $roots = @($env:WindowsSdkDir, "${env:ProgramFiles(x86)}\Windows Kits\10") |
+        Where-Object { $_ } | Select-Object -Unique
+    foreach ($root in $roots) {
+        $versions = Get-ChildItem -LiteralPath (Join-Path $root 'Lib') -Directory -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+\.\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Name } -Descending
+        foreach ($sdk in $versions) {
+            $lib = $sdk.FullName
+            if ((Test-Path -LiteralPath "$lib\um\x64\kernel32.lib") -and
+                (Test-Path -LiteralPath "$lib\ucrt\x64\ucrt.lib")) {
+                $env:LIB = "$env:LIB;$lib\um\x64;$lib\ucrt\x64"
+                return
+            }
+        }
+    }
+    throw "Missing Windows x64 SDK libraries: $missing"
+}
+
+function Initialize-BvnCompiler {
     if ($env:OS -ne 'Windows_NT') {
         throw 'Use an x64 Windows host for the native Windows build.'
     }

@@ -365,9 +365,10 @@ def train(args: argparse.Namespace) -> Path:
         if min(args.rollout_len, max_steps // args.num_envs if max_steps else args.rollout_len) < args.seq_len:
             raise ValueError("Insufficient rollout to perform a GRU policy update")
 
-    default_pool = ["selfplay", "selfplay", "selfplay", "selfplay",
-                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED",
-                    "builtin:L2", "builtin:VERY_HARD", "builtin:HELL", "builtin:L3"]
+    default_pool = [
+        "selfplay", "selfplay", "selfplay", "selfplay",
+        "builtin:VERY_HARD", "builtin:VERY_HARD", "builtin:HELL", "builtin:HELL",
+    ]
     pool = args.opponent or (["selfplay"] if args.opponent_checkpoint else default_pool)
     if args.opponent_checkpoint:
         if "selfplay" not in pool:
@@ -383,6 +384,9 @@ def train(args: argparse.Namespace) -> Path:
         f"| wall limit={args.max_wall_sec} | delay={args.delay}f | seed={args.seed}"
     )
 
+    from bvn_arena.constants import resolve_map_pool
+
+    resolved_maps = resolve_map_pool(getattr(args, "maps", "public"))
     env = BudgetedVecEnv(
         num_envs=args.num_envs,
         max_env_steps=max_steps,
@@ -390,6 +394,7 @@ def train(args: argparse.Namespace) -> Path:
         defer_wall_clock=True,
         obs_delay_frames=args.delay,
         base_seed=args.seed,
+        map_ids=resolved_maps,
         log_interval_steps=max(args.num_envs * 32, (max_steps // 10 if max_steps else 100_000)),
     )
     obs_p1, obs_p2 = env.reset_all(base_seed=args.seed)
@@ -726,6 +731,7 @@ def main() -> None:
     p.add_argument("--ppo-epochs", type=int, default=4)
     p.add_argument("--num-minibatches", type=int, default=8)
     p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--maps", type=str, default="public", help="Map pool: public (default), standard_arena, or comma IDs")
     p.add_argument("--deterministic-eval", action="store_true")
     p.add_argument("--cpu", action="store_true")
     args = p.parse_args()

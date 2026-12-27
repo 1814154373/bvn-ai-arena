@@ -735,6 +735,59 @@
   }
   .check-pill:hover { border-color: var(--border-strong); }
 
+  .filter-bar {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 7px 12px;
+    box-shadow: var(--card-shadow);
+  }
+  .filter-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .bot-chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid var(--border-strong); background: var(--accent-soft); color: var(--accent);
+    cursor: pointer; user-select: none;
+  }
+  .bot-chip.excluded {
+    background: var(--surface-2); color: var(--text-3);
+    border-color: var(--border); text-decoration: line-through; opacity: 0.65;
+  }
+  .live-duel-bar {
+    flex-shrink: 0;
+    background: linear-gradient(90deg, var(--accent-soft), var(--surface));
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .live-duel-bar.active { display: flex; }
+  .kbd-tag {
+    display: inline-block; padding: 1px 5px; border-radius: 4px;
+    background: var(--surface-2); border: 1px solid var(--border-strong);
+    font-family: Consolas, monospace; font-size: 11px; font-weight: 700; color: var(--text);
+  }
+  .play-grid-3 {
+    flex: 1;
+    min-height: 0;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+    overflow-y: auto;
+  }
+  @media (max-width: 1180px) { .play-grid-3 { grid-template-columns: 1fr; } }
+
   .toast {
     position: fixed; right: 20px; bottom: 20px; z-index: 999;
     background: var(--surface); border: 1px solid var(--border-strong); color: var(--text);
@@ -807,6 +860,16 @@
       <!-- 4 Airy KPI Cards -->
       <div class="kpi-strip" id="tournKpis"></div>
 
+      <!-- Interactive Bot Subset Filter & Fixed Anchor Bar -->
+      <div class="filter-bar" id="tournFilterBar" style="display:none;">
+        <div class="filter-chips" id="tournFilterChips"></div>
+        <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+          <span style="font-size:11.5px;color:var(--text-3);font-weight:600;">BT 锚点</span>
+          <select id="tournAnchorSelect" style="padding:3.5px 8px;font-size:11.5px;"></select>
+          <button class="btn xs" id="btnResetTournFilter" style="display:none;">重置筛选</button>
+        </div>
+      </div>
+
       <!-- Subview A: Spacious Leaderboard + Visual Chart (Low Text Density!) -->
       <div id="tsub-overview" class="t-subview active">
         <div class="t-overview-split">
@@ -837,9 +900,9 @@
         </div>
       </div>
 
-      <!-- Subview B: Full-width H2H Matrix + Per-Fighter Breakdown (Zero Truncation!) -->
+      <!-- Subview B: Full-width H2H Matrix + Per-Fighter Breakdown + 4x4 Heatmap & Tactical Profiles -->
       <div id="tsub-matchups" class="t-subview">
-        <div class="matchups-grid">
+        <div class="matchups-grid" style="grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);">
           <div class="card">
             <div class="card-head">
               <div class="card-title">两两胜率克制矩阵</div>
@@ -853,6 +916,20 @@
               <span class="card-sub">幽步 / 灵爆替身 / 防反</span>
             </div>
             <div class="table-scroll" id="perFighterHost"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">4×4 角色克制热力图</div>
+              <span class="card-sub">行角色对列角色小局胜率 (%)</span>
+            </div>
+            <div class="table-scroll" id="fighterMatrixHost"></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <div class="card-title">AI 战术五维画像</div>
+              <span class="card-sub">场均伤害 / 连段 / 防御 / 幽步 / 灵替</span>
+            </div>
+            <div class="table-scroll" id="tacticalProfileHost"></div>
           </div>
         </div>
       </div>
@@ -956,7 +1033,27 @@
           <div class="canvas-frame">
             <canvas id="arenaCanvas" width="1200" height="620"></canvas>
           </div>
-          <div class="controls-bar">
+          <div class="live-duel-bar" id="liveDuelBar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);">
+              <span class="pill danger">LIVE 真人实战</span>
+              <span><span class="kbd-tag">A</span>/<span class="kbd-tag">D</span> 移动</span>
+              <span><span class="kbd-tag">W</span> 跳</span>
+              <span><span class="kbd-tag">S</span> 下穿</span>
+              <span><span class="kbd-tag">J</span> 普攻 (+W/S技能)</span>
+              <span><span class="kbd-tag">U</span> 远程 (+W/S特技)</span>
+              <span><span class="kbd-tag">I</span> 必杀 (+W/S大招)</span>
+              <span><span class="kbd-tag">O</span> 投</span>
+              <span><span class="kbd-tag">K</span> 防御</span>
+              <span><span class="kbd-tag">L</span> 瞬步</span>
+              <span><span class="kbd-tag">H</span> 幽步</span>
+              <span><span class="kbd-tag">Space</span> 灵替</span>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="liveDuelHint" class="card-sub">等待操作...</span>
+              <button class="btn danger xs" id="btnStopLiveDuel">结束并看回放</button>
+            </div>
+          </div>
+          <div class="controls-bar" id="replayControlsBar">
             <div class="timeline-row">
               <span id="frameLabel" style="font-family:Consolas,monospace;font-size:11.5px;color:var(--text-2);min-width:104px;">Frame 0 / 0</span>
               <input id="scrubber" type="range" min="0" max="0" value="0" />
@@ -1009,7 +1106,38 @@
 
     <!-- ==================== TAB 4: PLAY & NEW TOURNAMENT ==================== -->
     <section id="tab-play" class="tab-pane">
-      <div class="play-grid">
+      <div class="play-grid-3">
+        <div class="card" style="border-color:var(--accent);">
+          <div class="card-head">
+            <div class="card-title">🎮 真人键盘挑战 AI</div>
+            <span class="pill accent">60Hz 实机对战</span>
+          </div>
+          <div class="form-2col">
+            <div class="field"><label>你的角色 (P1)</label>
+              <select id="liveP1Fighter">
+                <option value="ichigo">黑崎·一护（全能 · 灵爆）</option>
+                <option value="naruto">漩涡·鸣人（快攻 · 替身）</option>
+                <option value="sasuke">宇智波·佐助（防反 · 替身）</option>
+                <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
+              </select>
+            </div>
+            <div class="field"><label>AI 对手 (P2)</label><select id="liveP2Bot"></select></div>
+            <div class="field"><label>AI 角色</label>
+              <select id="liveP2Fighter">
+                <option value="sasuke" selected>宇智波·佐助（防反 · 替身）</option>
+                <option value="ichigo">黑崎·一护（全能 · 灵爆）</option>
+                <option value="naruto">漩涡·鸣人（快攻 · 替身）</option>
+                <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
+              </select>
+            </div>
+            <div class="field"><label>对战地图</label><select id="liveMapSelect"></select></div>
+          </div>
+          <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
+            键盘：<span class="kbd-tag">WASD</span> 移动/跳/下穿 · <span class="kbd-tag">J</span>/<span class="kbd-tag">U</span>/<span class="kbd-tag">I</span> 攻击/远程/必杀 · <span class="kbd-tag">K</span> 防 · <span class="kbd-tag">L</span> 瞬步 · <span class="kbd-tag">O</span> 投 · <span class="kbd-tag">H</span> 幽步 · <span class="kbd-tag">Space</span> 灵替。打完自动进入回放复盘！
+          </div>
+          <button class="btn primary" id="btnStartLiveDuel" style="width:100%;">立刻上手与 AI 单挑 →</button>
+        </div>
+
         <div class="card">
           <div class="card-head">
             <div class="card-title">点播 1v1 表演赛</div>
@@ -1034,8 +1162,9 @@
                 <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
               </select>
             </div>
+            <div class="field"><label>对战地图</label><select id="exMapSelect"></select></div>
             <div class="field"><label>开局随机种子</label><input type="number" id="exSeed" value="42" min="0" max="9007199254740991" required /></div>
-            <div class="field"><label>对手观测延迟（帧）</label><input type="number" id="exDelay" value="15" min="0" max="60" required /></div>
+            <div class="field" style="grid-column:1/-1;"><label>对手观测延迟（帧）</label><input type="number" id="exDelay" value="15" min="0" max="60" required /></div>
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn primary" id="btnLaunchExhibition">立刻开打并观战</button>
@@ -1046,26 +1175,47 @@
         <div class="card">
           <div class="card-head">
             <div class="card-title">发起新锦标赛</div>
-            <span class="card-sub">独立子进程 · 4×4 公平换边</span>
+            <span class="card-sub">独立子进程 · 多图并发</span>
           </div>
           <div class="form-2col">
             <div class="field"><label>赛事名称</label><input type="text" id="newTournName" placeholder="例如：cup_s1" /></div>
             <div class="field"><label>赛道规则</label>
               <select id="newTournTrack">
-                <option value="open">混合/开放赛道（可混入 L2/L3）</option>
+                <option value="open">混合/开放赛道（可混入三档基准）</option>
                 <option value="pure_rl">纯 RL 赛道（ONNX + 收据核验）</option>
               </select>
             </div>
-            <div class="field" style="grid-column:1/-1;"><label>每对组合种子数</label>
+            <div class="field"><label>地图池</label>
+              <select id="newTournMaps">
+                <option value="public" selected>公开 2 图（终结之谷 + 瀞灵廷）</option>
+                <option value="all">全部 8 张原版图（含 6 张隐藏图）</option>
+                <option value="hidden">仅 6 张竞赛盲测隐藏图</option>
+                <option value="standard_arena">经典单图（standard_arena）</option>
+              </select>
+            </div>
+            <div class="field"><label>每对每图种子数</label>
               <select id="newTournSeeds">
-                <option value="1" selected>1 种子（32 场 BO3/对 · 快速）</option>
-                <option value="2">2 种子（64 场 BO3/对）</option>
-                <option value="3">3 种子（96 场 BO3/对）</option>
-                <option value="5">5 种子（160 场 BO3/对 · 正式决赛）</option>
+                <option value="1" selected>1 种子（32 BO3/图）</option>
+                <option value="2">2 种子（64 BO3/图）</option>
+                <option value="3">3 种子（96 BO3/图）</option>
+                <option value="5">5 种子（160 BO3/图）</option>
+              </select>
+            </div>
+            <div class="field"><label>并发进程数</label>
+              <select id="newTournWorkers">
+                <option value="1">1（单进程严格计时）</option>
+                <option value="2" selected>2（双核并发 · 推荐）</option>
+                <option value="4">4（四核加速）</option>
+              </select>
+            </div>
+            <div class="field"><label>录像存储</label>
+              <select id="newTournReplayMode">
+                <option value="compact" selected>紧凑动作流（省 50x 空间）</option>
+                <option value="full">完整逐帧快照</option>
               </select>
             </div>
           </div>
-          <div class="field" style="margin-bottom:14px;">
+          <div class="field" style="margin-bottom:12px;">
             <label>勾选参赛选手（至少 2 个）</label>
             <div class="check-list" id="newTournBotChecks"></div>
           </div>
@@ -1119,12 +1269,19 @@ const CANVAS_THEMES = {
 let currentTheme = localStorage.getItem("bvn_arena_theme") || "paper";
 if (!CANVAS_THEMES[currentTheme]) currentTheme = "paper";
 
-let appBots = { submissions: [], builtins: [] };
+let appBots = { submissions: [], builtins: [], strong_benchmark_ready: false };
+let appMaps = [];
 let tournamentsMeta = [];
 let standaloneReplays = [];
 let activeTourn = null;
+let activeExcludedBots = new Set();
+let activeAnchorBot = "";
 let selectedBotSpec = null;
 let lbSort = { key: "score_rate", asc: false };
+let liveSession = null;
+let liveLoopTimer = null;
+let liveStepping = false;
+const liveKeys = new Set();
 
 function applyTheme(name) {
   currentTheme = CANVAS_THEMES[name] ? name : "paper";
@@ -1226,8 +1383,13 @@ function cssVar(name) {
 /* ==================== LOAD DATA ==================== */
 async function loadAllData() {
   try {
-    const [botsRes, tournRes] = await Promise.all([apiGet("/api/bots"), apiGet("/api/tournaments")]);
+    const [botsRes, tournRes, mapsRes] = await Promise.all([
+      apiGet("/api/bots"),
+      apiGet("/api/tournaments"),
+      apiGet("/api/maps").catch(() => ({ maps: [] })),
+    ]);
     appBots = botsRes;
+    appMaps = mapsRes.maps || [];
     tournamentsMeta = tournRes.tournaments || [];
     standaloneReplays = tournRes.standalone_replays || [];
     renderBotsMasterDetail();
@@ -1238,7 +1400,7 @@ async function loadAllData() {
         ? activeTourn.id
         : tournamentsMeta[0].id;
       document.getElementById("tournSelect").value = target;
-      await selectTournament(target);
+      await selectTournament(target, { resetFilters: false });
     }
     try {
       const active = await apiGet("/api/tournament/active");
@@ -1290,25 +1452,80 @@ function renderTournSelectorAndArchive() {
 
 async function pickTournFromArchive(tId) {
   document.getElementById("tournSelect").value = tId;
-  await selectTournament(tId);
+  await selectTournament(tId, { resetFilters: true });
   switchTournSub("overview");
 }
 
 let tournamentRequest = 0;
-async function selectTournament(tId) {
+async function selectTournament(tId, opts = { resetFilters: true }) {
+  if (opts?.resetFilters) {
+    activeExcludedBots.clear();
+    activeAnchorBot = "";
+  }
   const request = ++tournamentRequest;
   try {
-    const tournament = await apiGet("/api/tournaments/" + encodeURIComponent(tId));
+    const qs = new URLSearchParams();
+    if (activeExcludedBots.size > 0) qs.set("exclude", [...activeExcludedBots].join(","));
+    if (activeAnchorBot) qs.set("anchor", activeAnchorBot);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    const tournament = await apiGet("/api/tournaments/" + encodeURIComponent(tId) + suffix);
     if (request !== tournamentRequest) return;
     activeTourn = tournament;
+    const mapsBadge = Array.isArray(activeTourn.maps) && activeTourn.maps.length
+      ? `<span class="pill neutral">${activeTourn.maps.length} 图</span>`
+      : "";
     document.getElementById("tournMetaBadge").innerHTML =
       `<span class="pill ${activeTourn.track === "pure_rl" ? "ok" : "accent"}">${escHtml(activeTourn.track || "open")}</span>` +
-      `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames ?? 15}f</span>`;
+      `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames ?? 15}f</span>` + mapsBadge;
+    renderTournFilterBar();
     renderTournOverview();
     renderTournSelectorAndArchive();
   } catch (err) {
     if (request === tournamentRequest) showToast("加载赛事失败: " + err.message);
   }
+}
+
+function toggleExcludeBot(botName) {
+  if (!activeTourn) return;
+  const allBots = activeTourn.filter_meta?.all_bots || activeTourn.leaderboard.map(r => r.bot);
+  if (activeExcludedBots.has(botName)) {
+    activeExcludedBots.delete(botName);
+  } else {
+    if (allBots.length - activeExcludedBots.size <= 2) {
+      showToast("筛选对比至少需保留 2 个选手");
+      return;
+    }
+    activeExcludedBots.add(botName);
+    if (activeAnchorBot === botName) activeAnchorBot = "";
+  }
+  selectTournament(activeTourn.id, { resetFilters: false });
+}
+
+function renderTournFilterBar() {
+  const bar = document.getElementById("tournFilterBar");
+  const chipsHost = document.getElementById("tournFilterChips");
+  const anchorSel = document.getElementById("tournAnchorSelect");
+  const resetBtn = document.getElementById("btnResetTournFilter");
+  const meta = activeTourn?.filter_meta;
+  const allBots = meta?.all_bots || [];
+  if (allBots.length < 2) { bar.style.display = "none"; return; }
+  bar.style.display = "flex";
+  chipsHost.innerHTML = `<span style="font-size:11.5px;color:var(--text-3);font-weight:600;margin-right:2px;">筛选对比（点击排除/恢复）：</span>` +
+    allBots.map(b => {
+      const ex = activeExcludedBots.has(b);
+      return `<button class="bot-chip ${ex ? "excluded" : ""}" onclick="toggleExcludeBot(${jsAttr(b)})" title="${ex ? "点击恢复该选手" : "点击临时排除该选手并重算榜单"}">${ex ? "✕" : "✓"} ${escHtml(b)}</button>`;
+    }).join("");
+
+  const included = meta?.included_bots || allBots;
+  anchorSel.innerHTML = `<option value="">默认均值 1500</option>` +
+    included.map(b => `<option value="${escHtml(b)}" ${activeAnchorBot === b ? "selected" : ""}>锚点 ${escHtml(b)} = 0</option>`).join("");
+  anchorSel.onchange = () => {
+    activeAnchorBot = anchorSel.value;
+    selectTournament(activeTourn.id, { resetFilters: false });
+  };
+  const dirty = activeExcludedBots.size > 0 || Boolean(activeAnchorBot);
+  resetBtn.style.display = dirty ? "inline-flex" : "none";
+  resetBtn.onclick = () => selectTournament(activeTourn.id, { resetFilters: true });
 }
 
 function sortLeaderboard(key) {
@@ -1366,9 +1583,13 @@ function renderTournOverview() {
       <tbody>
         ${lb.map((r, i) => {
           const rank = r.rank ?? (i + 1);
+          const statTag = r.stat_rank != null ? `<span class="card-sub" title="统计并列组（95% 差值区间含 0 判并列）"> T${r.stat_rank}</span>` : "";
+          const ciTxt = (r.bt_ci_low != null && r.bt_ci_high != null)
+            ? `<div class="card-sub">[${Math.round(r.bt_ci_low)}, ${Math.round(r.bt_ci_high)}]</div>`
+            : "";
           return `
           <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches(${jsAttr(r.bot)})">
-            <td><span class="rank-badge ${rank <= 3 ? "r" + rank : ""}">${rank}</span></td>
+            <td><span class="rank-badge ${rank <= 3 ? "r" + rank : ""}">${rank}</span>${statTag}</td>
             <td><strong>${escHtml(r.bot)}</strong></td>
             <td class="muted">${r.wins}-${r.losses}-${t.total_series != null ? (r.unresolved_series ?? "未记录") : r.draws}
               ${r.round_wins == null ? "" : `<div class="card-sub">小局 ${r.round_wins}胜 / ${r.round_losses}负 / ${r.round_draws}平 · 未决 ${r.unresolved_rounds ?? "未记录"}</div>`}</td>
@@ -1378,12 +1599,12 @@ function renderTournOverview() {
                 <strong>${Number(r.score_rate).toFixed(1)}%</strong>
               </div>
             </td>
-            <td class="num">${Number(r.bt_elo).toFixed(1)}</td>
+            <td class="num"><strong>${Number(r.bt_elo).toFixed(1)}</strong>${ciTxt}</td>
             <td class="num"><span class="pos">${r.ko_kills}</span> <span class="muted">/</span> <span class="neg">${r.ko_deaths}</span></td>
             <td class="num">${Number(r.avg_damage).toFixed(0)} <span class="muted">/</span> <span class="neg">-${Number(r.avg_hp_lost).toFixed(0)}</span></td>
             <td class="num ${r.net_hp_diff >= 0 ? "pos" : "neg"}">${r.net_hp_diff >= 0 ? "+" : ""}${Number(r.net_hp_diff).toFixed(0)}</td>
             <td class="num">${fighterRate(r.weakest_fighter_wr, 1)}</td>
-            <td class="num">${r.best_combo}</td>
+            <td class="num">${r.best_combo ?? r.max_combo ?? 0}</td>
             <td class="num muted">${Number(r.p99_latency_ms).toFixed(2)}</td>
           </tr>
         `;
@@ -1441,6 +1662,56 @@ function renderTournOverview() {
       </tbody>
     </table>
   `;
+
+  // 4x4 Fighter Matchup Heatmap
+  const fmat = t.fighter_matchup_matrix || {};
+  const fids = ["ichigo", "naruto", "sasuke", "uryuu"];
+  const fmHost = document.getElementById("fighterMatrixHost");
+  if (fmHost) {
+    fmHost.innerHTML = `
+      <table>
+        <thead><tr><th>角色 \\ 对位</th>${fids.map(f => `<th class="num" style="color:${FIGHTER_COLORS[f]};">${FIGHTER_LABELS[f]}</th>`).join("")}</tr></thead>
+        <tbody>
+          ${fids.map(f1 => `<tr><td><strong style="color:${FIGHTER_COLORS[f1]};">${FIGHTER_FULL[f1]}</strong></td>${fids.map(f2 => {
+            const cell = fmat[f1]?.[f2];
+            if (!cell || cell.score_rate == null) return `<td class="num muted">—</td>`;
+            const v = cell.score_rate;
+            const alphaMax = isDark ? 0.30 : 0.18;
+            const bg = v > 53
+              ? `rgba(20,143,86,${Math.min(alphaMax, (v - 50) / 100)})`
+              : (v < 47 ? `rgba(201,59,59,${Math.min(alphaMax, (50 - v) / 100)})` : "transparent");
+            const col = v > 55 ? "var(--ok)" : (v < 45 ? "var(--danger)" : "var(--text)");
+            return `<td class="num" style="background:${bg};color:${col};font-weight:650;" title="${cell.wins}胜 ${cell.losses}负 ${cell.draws}平 (${cell.games}局)">${v.toFixed(1)}%</td>`;
+          }).join("")}</tr>`).join("")}
+        </tbody>
+      </table>
+    `;
+  }
+
+  // AI Tactical 5-Axis Profile
+  const tpHost = document.getElementById("tacticalProfileHost");
+  const tprofs = t.tactical_profiles || {};
+  if (tpHost) {
+    tpHost.innerHTML = `
+      <table>
+        <thead><tr><th>选手</th><th class="num">场均伤害</th><th class="num">均连段</th><th class="num">防御/局</th><th class="num">幽步/局</th><th class="num">灵替/局</th><th class="num">破防/局</th></tr></thead>
+        <tbody>
+          ${t.leaderboard.map(r => {
+            const p = tprofs[r.bot] || r.tactical_profile || {};
+            return `<tr>
+              <td><strong>${escHtml(r.bot)}</strong></td>
+              <td class="num">${fmtNum(p.avg_damage, 0)}</td>
+              <td class="num">${fmtNum(p.avg_combo, 2)}</td>
+              <td class="num">${fmtNum(p.blocks_per_round, 2)}</td>
+              <td class="num">${fmtNum(p.ghost_per_round, 2)}</td>
+              <td class="num">${fmtNum(p.escapes_per_round, 2)}</td>
+              <td class="num">${fmtNum(p.guard_breaks_per_round, 2)}</td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    `;
+  }
 
   const fltBot = document.getElementById("fltBot");
   const prevBot = fltBot.value;
@@ -1581,8 +1852,9 @@ function renderBotsMasterDetail() {
   document.getElementById("botListScroll").innerHTML = `
     <div class="bot-group-lbl">参赛 AI 成品</div>
     ${appBots.submissions.length ? appBots.submissions.map(rowHtml).join("") : `<div style="padding:8px 10px;font-size:11.5px;color:var(--text-3);">暂无提交，放入 submissions/ 后刷新</div>`}
-    <div class="bot-group-lbl" style="margin-top:8px;">官方内置基准</div>
+    <div class="bot-group-lbl" style="margin-top:8px;">三档官方基准（低 / 中 / 高）</div>
     ${appBots.builtins.map(rowHtml).join("")}
+    ${appBots.strong_benchmark_ready ? "" : `<div style="padding:8px 10px;font-size:11px;color:var(--text-3);border:1px dashed var(--border-strong);border-radius:8px;margin-top:4px;">高级基准：待训练（放置于 <code>submissions/strong_rl_benchmark</code> 后自动激活）</div>`}
   `;
 
   const b = all.find(x => x.spec === selectedBotSpec) || all[0];
@@ -1678,20 +1950,41 @@ function renderCurveSvg(curve) {
 /* ==================== PLAY & LAUNCHER ==================== */
 function renderPlayForms() {
   const all = [...appBots.submissions, ...appBots.builtins];
-  const opts = all.map(b => `<option value="${escHtml(b.spec)}">${escHtml(b.name)} (${b.kind === "submission" ? "AI成品" : "内置"})</option>`).join("");
+  const opts = all.map(b => `<option value="${escHtml(b.spec)}">${escHtml(b.name)} (${b.benchmark_tier || (b.kind === "submission" ? "AI成品" : "基准")})</option>`).join("");
   const p1Sel = document.getElementById("exP1Bot");
   const p2Sel = document.getElementById("exP2Bot");
-  const prev1 = p1Sel.value, prev2 = p2Sel.value;
-  p1Sel.innerHTML = opts; p2Sel.innerHTML = opts;
+  const liveP2Sel = document.getElementById("liveP2Bot");
+  const prev1 = p1Sel.value, prev2 = p2Sel.value, prevLive = liveP2Sel.value;
+  p1Sel.innerHTML = opts; p2Sel.innerHTML = opts; liveP2Sel.innerHTML = opts;
   if (prev1) p1Sel.value = prev1;
   if (prev2) p2Sel.value = prev2;
   else if (all.length > 1) p2Sel.selectedIndex = 1;
+  if (prevLive) liveP2Sel.value = prevLive;
+  else {
+    const hellOpt = all.findIndex(b => b.spec === "builtin:HELL");
+    if (hellOpt >= 0) liveP2Sel.selectedIndex = hellOpt;
+  }
+
+  const mapOpts = (appMaps.length ? appMaps : [
+    { map_id: "shumatsu_no_tani", short_name: "终结之谷", pool: "public", platforms_count: 5 },
+    { map_id: "seireitei", short_name: "瀞灵廷", pool: "public", platforms_count: 3 },
+  ]).map(m => {
+    const tag = m.pool === "public" ? "公开" : (m.pool === "hidden" ? "隐藏竞赛" : "经典");
+    return `<option value="${escHtml(m.map_id)}">[${tag}] ${escHtml(m.short_name)} (${m.platforms_count}台)</option>`;
+  }).join("");
+  for (const id of ["exMapSelect", "liveMapSelect"]) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const prev = el.value;
+    el.innerHTML = mapOpts;
+    if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
+  }
 
   document.getElementById("newTournBotChecks").innerHTML = all.map(b => `
     <label class="check-pill">
-      <input type="checkbox" value="${escHtml(b.spec)}" ${b.kind === "submission" || b.name === "L3_Tactical" || b.name === "L2_Aggressive" ? "checked" : ""} />
+      <input type="checkbox" value="${escHtml(b.spec)}" ${b.kind === "submission" || b.name === "COM_Hell" || b.name === "COM_VeryHard" ? "checked" : ""} />
       <span>${escHtml(b.name)}</span>
-      <span class="pill ${b.track === "pure_rl" ? "ok" : "neutral"}">${b.kind === "submission" ? escHtml(b.arch) : "内置"}</span>
+      <span class="pill ${b.track === "pure_rl" ? "ok" : "neutral"}">${escHtml(b.benchmark_tier || (b.kind === "submission" ? b.arch : "基准"))}</span>
     </label>
   `).join("");
 }
@@ -1711,13 +2004,130 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
       p2_spec: document.getElementById("exP2Bot").value,
       p1_fighter: document.getElementById("exP1Fighter").value,
       p2_fighter: document.getElementById("exP2Fighter").value,
+      map_id: document.getElementById("exMapSelect").value,
       seed: seed.valueAsNumber,
       obs_delay_frames: delay.valueAsNumber,
     });
+    stopLiveDuelUI(false);
     loadReplayObj(data);
     switchTab("theater");
   } catch (err) {
     showToast("开赛失败: " + err.message);
+  }
+};
+
+/* ==================== LIVE KEYBOARD PLAY VS AI ==================== */
+function readHumanAction() {
+  const w = liveKeys.has("KeyW") || liveKeys.has("ArrowUp");
+  const s = liveKeys.has("KeyS") || liveKeys.has("ArrowDown");
+  const a = liveKeys.has("KeyA") || liveKeys.has("ArrowLeft");
+  const d = liveKeys.has("KeyD") || liveKeys.has("ArrowRight");
+  if (liveKeys.has("Space")) return 18; // ESCAPE
+  if (liveKeys.has("KeyH")) return 17;  // GHOST_STEP
+  if (liveKeys.has("KeyI")) return s ? 16 : (w ? 15 : 14); // BISHA_SUPER / BISHA_UP / BISHA
+  if (liveKeys.has("KeyO")) return 13;  // THROW
+  if (liveKeys.has("KeyU")) return s ? 11 : (w ? 12 : 10); // SU / WU / RANGED
+  if (liveKeys.has("KeyJ")) return s ? 8 : (w ? 9 : 7);    // SJ / WJ / ATTACK
+  if (liveKeys.has("KeyL")) return 6;   // DASH
+  if (liveKeys.has("KeyK")) return 5;   // GUARD
+  if (w) return 3;                      // JUMP
+  if (s) return 4;                      // JUMP_DOWN
+  if (a && !d) return 1;                // MOVE_LEFT
+  if (d && !a) return 2;                // MOVE_RIGHT
+  return 0;                             // NOOP
+}
+
+function stopLiveDuelUI(keepReplay = true) {
+  if (liveLoopTimer) { clearInterval(liveLoopTimer); liveLoopTimer = null; }
+  liveSession = null;
+  liveStepping = false;
+  liveKeys.clear();
+  document.getElementById("liveDuelBar")?.classList.remove("active");
+  const ctrl = document.getElementById("replayControlsBar");
+  if (ctrl) ctrl.style.display = "";
+  if (!keepReplay) bvnAudio.pauseBgm();
+}
+
+async function finishLiveDuel(finalReplay) {
+  stopLiveDuelUI(true);
+  if (finalReplay) {
+    loadReplayObj(finalReplay);
+    curFrame = Math.max(0, replay.frames.length - 1);
+    playing = false;
+    document.getElementById("btnPlay").textContent = "重播 (Space)";
+    draw();
+    showToast("对局结束！可拖动时间轴慢放复盘");
+  }
+}
+
+document.getElementById("btnStopLiveDuel").onclick = async () => {
+  if (!liveSession) return;
+  const sid = liveSession.session_id;
+  stopLiveDuelUI(true);
+  try {
+    const res = await apiPost("/api/play/stop", { session_id: sid });
+    if (res.replay) finishLiveDuel(res.replay);
+  } catch (err) {
+    showToast("结束对局失败: " + err.message);
+  }
+};
+
+document.getElementById("btnStartLiveDuel").onclick = async () => {
+  bvnAudio.ensureCtx();
+  stopLiveDuelUI(false);
+  showToast("正在连接实战房间...");
+  try {
+    const res = await apiPost("/api/play/start", {
+      p1_fighter: document.getElementById("liveP1Fighter").value,
+      p2_fighter: document.getElementById("liveP2Fighter").value,
+      p2_spec: document.getElementById("liveP2Bot").value,
+      map_id: document.getElementById("liveMapSelect").value,
+      seed: Math.floor(Math.random() * 90000) + 1,
+      obs_delay_frames: 15,
+    });
+    liveSession = { session_id: res.session_id };
+    loadReplayObj(res.replay);
+    playing = true;
+    document.getElementById("liveDuelBar").classList.add("active");
+    document.getElementById("replayControlsBar").style.display = "none";
+    document.getElementById("liveDuelHint").textContent = "实战进行中 (60Hz)";
+    switchTab("theater");
+    bvnAudio.syncBgm(true);
+
+    liveLoopTimer = setInterval(async () => {
+      if (!liveSession || liveStepping) return;
+      liveStepping = true;
+      const act = readHumanAction();
+      try {
+        const st = await apiPost("/api/play/step", {
+          session_id: liveSession.session_id,
+          action: act,
+          steps: 2,
+        });
+        if (!liveSession) return;
+        for (const fr of st.frames || []) {
+          const prev = replay.frames[replay.frames.length - 1];
+          replay.frames.push(fr);
+          if (fr.events?.length) eventHistory.push({ frame: fr.frame, events: fr.events });
+          spawnFXForFrame(fr, prev);
+        }
+        if (st.stats) replay.stats = st.stats;
+        curFrame = replay.frames.length - 1;
+        scrubber.max = Math.max(0, curFrame);
+        renderTheaterStats();
+        draw();
+        if (st.done && st.replay) {
+          await finishLiveDuel(st.replay);
+        }
+      } catch (err) {
+        stopLiveDuelUI(true);
+        showToast("实战中断: " + err.message);
+      } finally {
+        liveStepping = false;
+      }
+    }, 33);
+  } catch (err) {
+    showToast("无法启动真人实战: " + err.message);
   }
 };
 
@@ -1788,6 +2198,9 @@ document.getElementById("btnStartTourn").onclick = async () => {
       bots: checked,
       track: document.getElementById("newTournTrack").value,
       seeds: parseInt(document.getElementById("newTournSeeds").value, 10),
+      maps: document.getElementById("newTournMaps").value,
+      workers: parseInt(document.getElementById("newTournWorkers").value, 10),
+      replay_mode: document.getElementById("newTournReplayMode").value,
     });
     attachTournamentJobPoll(job);
   } catch (err) { btn.disabled = false; statusEl.textContent = err.message; }
@@ -2029,8 +2442,8 @@ const bvnAudio = {
 /* ==================== REPLAY WATCH & 60 FPS BVN THEATER ==================== */
 async function watchTournamentMatch(matchIndex) {
   if (!activeTourn) return;
-  const m = activeTourn.matches[matchIndex];
-  if (!m) return;
+  // Filtered rows keep the original archive index used by /api/replay.
+  if (!activeTourn.matches.some(m => m.match_index === matchIndex)) return;
   bvnAudio.ensureCtx();
   showToast("正在加载 60 FPS 录像...");
   await watchReplay({
@@ -2063,6 +2476,8 @@ function applySelectedStage() {
   const selVal = document.getElementById("stageSelect")?.value || "auto";
   if (selVal !== "auto") {
     activeStage = bvnAssets.maps.find(m => m.id === selVal) || bvnAssets.maps[0];
+  } else if (replay?.map?.map_id && bvnAssets.maps.some(m => m.id === replay.map.map_id)) {
+    activeStage = bvnAssets.maps.find(m => m.id === replay.map.map_id);
   } else if (replay) {
     const f1 = replay.p1.faction, f2 = replay.p2.faction;
     let pool = bvnAssets.maps;
@@ -2720,15 +3135,17 @@ function drawCutinBanner() {
 }
 
 function updateDynamicCamera(fr) {
+  const mapW = replay?.map?.width || 1200;
   const useCam = document.getElementById("chkCam")?.checked;
   if (!useCam || !fr) {
-    cam.cx = 600; cam.cy = 310; cam.zoom = 1.0;
+    cam.cx = mapW * 0.5; cam.cy = 310; cam.zoom = Math.min(1.0, 1200 / mapW);
     return;
   }
   const f1 = fr.fighters[0], f2 = fr.fighters[1];
   const dx = Math.abs(f1.x - f2.x);
-  // Smooth BVN zoom: 1.40x close sword clash -> 1.04x full-stage zoning
-  const targetZoom = Math.max(1.03, Math.min(1.40, 1.56 - dx / 920));
+  // Smooth BVN zoom: 1.40x close sword clash -> 1.03x full-stage zoning (auto-fits wider snowfield!)
+  const minZoom = Math.max(0.68, Math.min(1.03, 1200 / mapW));
+  const targetZoom = Math.max(minZoom, Math.min(1.40, 1.56 - dx / 920));
   const targetCx = (f1.x + f2.x) * 0.5;
   const avgY = (worldToCanvasY(f1.y + 45) + worldToCanvasY(f2.y + 45)) * 0.5;
   const targetCy = Math.min(460, Math.max(250, avgY - 40));
@@ -2738,10 +3155,9 @@ function updateDynamicCamera(fr) {
   cam.cx += (targetCx - cam.cx) * lerp;
   cam.cy += (targetCy - cam.cy) * lerp;
 
-  // Clamp camera strictly inside 1200x620 stage bounds (zero black border bleed!)
   const halfW = 600 / cam.zoom;
   const halfH = 310 / cam.zoom;
-  cam.cx = Math.max(halfW, Math.min(1200 - halfW, cam.cx));
+  cam.cx = halfW * 2 >= mapW ? mapW * 0.5 : Math.max(halfW, Math.min(mapW - halfW, cam.cx));
   cam.cy = Math.max(halfH, Math.min(620 - halfH, cam.cy));
 }
 
@@ -2755,13 +3171,14 @@ function draw() {
     else { ctx.fillStyle = "#101420"; ctx.fillRect(0, 0, 1200, 620); }
     ctx.fillStyle = "rgba(10, 14, 24, 0.55)"; ctx.fillRect(0, 0, 1200, 620);
     ctx.fillStyle = "#e2e8f0"; ctx.font = "600 16px 'Segoe UI', 'Microsoft YaHei UI', sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("请从「赛事战绩 → 单局回放」点击任意对局，或在「表演赛」点击开打进入观战", 600, 315);
+    ctx.fillText("请从「赛事战绩 → 单局回放」点击任意对局，或在「表演赛」开打 / 上手挑战 AI", 600, 315);
     return;
   }
 
+  const mapW = replay.map?.width || 1200;
   const fr = replay.frames[curFrame];
   const delayedFr = replay.frames[Math.max(0, curFrame - replay.obs_delay_frames)];
-  const isFinal = curFrame >= replay.frames.length - 30;
+  const isFinal = !liveSession && replay.frames.length > 1 && curFrame >= replay.frames.length - 30;
   updateDynamicCamera(fr);
 
   // ==================== WORLD SPACE (WITH DYNAMIC BVN CAMERA & SCREEN SHAKE) ====================
@@ -2774,14 +3191,14 @@ function draw() {
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-cam.cx, -cam.cy);
 
-  // 1) Authentic Original BVN Stage Backdrop
+  // 1) Authentic Original BVN Stage Backdrop (scales seamlessly across 1160..1800px stages)
   const mapImg = activeStage ? bvnAssets.mapImgs[activeStage.id] : null;
   if (mapImg) {
-    ctx.drawImage(mapImg, 0, 0, 1200, 620);
+    ctx.drawImage(mapImg, 0, 0, mapW, 620);
   } else {
     const grad = ctx.createLinearGradient(0, 0, 0, 620);
     grad.addColorStop(0, ct.skyTop); grad.addColorStop(1, ct.skyBot);
-    ctx.fillStyle = grad; ctx.fillRect(0, 0, 1200, 620);
+    ctx.fillStyle = grad; ctx.fillRect(0, 0, mapW, 620);
   }
 
   // Iconic BVN Bisha / Super screen-darkening dim behind fighters!
@@ -2960,6 +3377,11 @@ function draw() {
 }
 
 function tick(ts) {
+  if (liveSession) {
+    lastTs = ts;
+    requestAnimationFrame(tick);
+    return;
+  }
   if (playing && replay?.frames.length) {
     if (!lastTs) lastTs = ts;
     const dt = Math.min(0.06, (ts - lastTs) / 1000); lastTs = ts;
@@ -3013,11 +3435,18 @@ scrubber.oninput = (e) => {
 };
 ["chkFX", "chkCam", "chkBoxes", "chkDelayGhost", "chkLabels"].forEach(id => { document.getElementById(id).onchange = () => draw(); });
 window.addEventListener("keydown", (e) => {
+  if (liveSession && document.getElementById("tab-theater").classList.contains("active")) {
+    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
+    liveKeys.add(e.code);
+    return;
+  }
   if (!document.getElementById("tab-theater").classList.contains("active") || !replay) return;
   if (e.code === "Space") { e.preventDefault(); document.getElementById("btnPlay").click(); }
   if (e.code === "ArrowLeft") { e.preventDefault(); document.getElementById("btnPrev").click(); }
   if (e.code === "ArrowRight") { e.preventDefault(); document.getElementById("btnNext").click(); }
 });
+window.addEventListener("keyup", (e) => { liveKeys.delete(e.code); });
+window.addEventListener("blur", () => { liveKeys.clear(); });
 
 applyTheme(currentTheme);
 initBvnAssets();

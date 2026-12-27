@@ -1,13 +1,49 @@
-"""Verify archived native frames from the original policy inputs and recorded adjudication."""
+"""Verify and expand archived replays (both full-frame and compact action-stream formats)."""
 import gzip
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 from . import _bvn_core
 from .budget import compute_ruleset_fingerprint
 from .constants import DECISION_TIMEOUT_MS, competition_rules
 from .env import BvnDualEnv
+
+
+def strip_replay_frames(replay: dict[str, Any]) -> dict[str, Any]:
+    """Convert a full replay payload into a compact action-stream replay (50-100x smaller)."""
+    compact = {k: v for k, v in replay.items() if k != "frames"}
+    compact["format_version"] = "bvn_replay_compact_v1"
+    return compact
+
+
+def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
+    """Deterministically reconstruct full per-frame snapshots from a compact replay."""
+    if "frames" in replay and isinstance(replay["frames"], list) and replay["frames"]:
+        return replay
+    map_info = replay.get("map") or {}
+    map_id = map_info.get("map_id") if isinstance(map_info, dict) else None
+    env = BvnDualEnv(
+        replay["p1"]["fighter_id"],
+        replay["p2"]["fighter_id"],
+        data_dir,
+        replay["obs_delay_frames"],
+        replay["mirror_p2"],
+        True,
+        replay["seed"],
+        map_id=map_id,
+    )
+    env.reset(replay["seed"])
+    for pair in replay.get("actions", []):
+        _, _, _, _, done, _ = env.step(int(pair[0]), int(pair[1]))
+        if done:
+            break
+    rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
+    expanded = dict(replay)
+    expanded["format_version"] = "bvn_replay_v1"
+    expanded["frames"] = rebuilt["frames"]
+    return expanded
 
 
 def verify_replay(path: str | Path, data_dir=None) -> dict:
@@ -19,11 +55,23 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
         raise ValueError("Kernel mismatch or historical replay without kernel identity")
     if replay.get("ruleset_fingerprint") != compute_ruleset_fingerprint(data_dir):
         raise ValueError("Replay ruleset fingerprint mismatch")
-    frames, actions = replay["frames"], replay["actions"]
-    if len(frames) != len(actions) + 1:
+    actions = replay["actions"]
+    is_compact = replay.get("format_version") == "bvn_replay_compact_v1" and "frames" not in replay
+    frames = None if is_compact else replay["frames"]
+    if frames is not None and len(frames) != len(actions) + 1:
         raise ValueError("Frame and action counts differ")
-    env = BvnDualEnv(replay["p1"]["fighter_id"], replay["p2"]["fighter_id"], data_dir,
-                     replay["obs_delay_frames"], replay["mirror_p2"], True, replay["seed"])
+    map_info = replay.get("map") or {}
+    map_id = map_info.get("map_id") if isinstance(map_info, dict) else None
+    env = BvnDualEnv(
+        replay["p1"]["fighter_id"],
+        replay["p2"]["fighter_id"],
+        data_dir,
+        replay["obs_delay_frames"],
+        replay["mirror_p2"],
+        True,
+        replay["seed"],
+        map_id=map_id,
+    )
     env.reset(replay["seed"])
     done = False
     last_damage_frame = 0
@@ -43,7 +91,7 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     for key in ("p1", "p2"):
         if any(replay[key].get(k) != v for k, v in rebuilt[key].items()):
             raise ValueError("Fighter metadata differs from simulation")
-    if frames != rebuilt["frames"]:
+    if frames is not None and frames != rebuilt["frames"]:
         raise ValueError("Archived frames differ from deterministic simulation")
     stats, verdict = replay["stats"], replay["adjudication"]
     reason, winner = verdict["reason"], verdict["winner"]
@@ -89,4 +137,11 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
     if stats != expected_stats:
         raise ValueError("Archived stats differ from adjudicated simulation")
-    return {"seed": replay["seed"], "frames": len(actions), "winner": winner, "finish_reason": reason}
+    return {
+        "seed": replay["seed"],
+        "map_id": map_id or rebuilt["map"]["map_id"],
+        "format": "compact" if is_compact else "full",
+        "frames": len(actions),
+        "winner": winner,
+        "finish_reason": reason,
+    }

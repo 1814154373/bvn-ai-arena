@@ -265,13 +265,15 @@ impl CompiledFighter {
 pub struct GameDataBundle {
     pub rules: RulesConfig,
     pub map: MapConfig,
+    pub maps: HashMap<String, MapConfig>,
     pub fighters: HashMap<String, CompiledFighter>,
 }
 
 impl GameDataBundle {
     pub fn load_from_dir(data_dir: &Path) -> Result<Self, String> {
         let rules_path = data_dir.join("rules").join("sports_v1.json");
-        let map_path = data_dir.join("maps").join("standard_arena.json");
+        let maps_dir = data_dir.join("maps");
+        let map_path = maps_dir.join("standard_arena.json");
         let rules_str = fs::read_to_string(&rules_path)
             .map_err(|e| format!("Failed to read rules {:?}: {}", rules_path, e))?;
         let map_str = fs::read_to_string(&map_path)
@@ -280,6 +282,23 @@ impl GameDataBundle {
             serde_json::from_str(&rules_str).map_err(|e| format!("Invalid rules JSON: {}", e))?;
         let map: MapConfig =
             serde_json::from_str(&map_str).map_err(|e| format!("Invalid map JSON: {}", e))?;
+
+        let mut maps = HashMap::new();
+        maps.insert(map.map_id.clone(), map.clone());
+        for dir in [maps_dir.clone(), maps_dir.join("hidden")] {
+            if let Ok(entries) = fs::read_dir(&dir) {
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    if path.extension().and_then(|s| s.to_str()) == Some("json") && path.is_file() {
+                        let s = fs::read_to_string(&path)
+                            .map_err(|e| format!("Failed to read map {:?}: {}", path, e))?;
+                        let cfg: MapConfig = serde_json::from_str(&s)
+                            .map_err(|e| format!("Invalid map JSON {:?}: {}", path, e))?;
+                        maps.insert(cfg.map_id.clone(), cfg);
+                    }
+                }
+            }
+        }
 
         let roster_order = ["ichigo", "naruto", "sasuke", "uryuu"];
         let mut fighters = HashMap::new();
@@ -295,7 +314,18 @@ impl GameDataBundle {
         Ok(Self {
             rules,
             map,
+            maps,
             fighters,
         })
+    }
+
+    pub fn resolve_map(&self, map_id: Option<&str>) -> Result<&MapConfig, String> {
+        match map_id {
+            None | Some("") => Ok(&self.map),
+            Some(id) => self
+                .maps
+                .get(id)
+                .ok_or_else(|| format!("Unknown map_id: {}", id)),
+        }
     }
 }

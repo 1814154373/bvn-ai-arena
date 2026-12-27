@@ -126,6 +126,28 @@ impl MatchEngine {
         mirror_p2: bool,
         record_replay: bool,
     ) -> Result<Self, String> {
+        Self::new_with_map(
+            bundle,
+            p1_id,
+            p2_id,
+            seed,
+            obs_delay_override,
+            mirror_p2,
+            record_replay,
+            None,
+        )
+    }
+
+    pub fn new_with_map(
+        bundle: &GameDataBundle,
+        p1_id: &str,
+        p2_id: &str,
+        seed: u64,
+        obs_delay_override: Option<usize>,
+        mirror_p2: bool,
+        record_replay: bool,
+        map_id: Option<&str>,
+    ) -> Result<Self, String> {
         let p1_cfg = bundle
             .fighters
             .get(p1_id)
@@ -141,7 +163,7 @@ impl MatchEngine {
         if let Some(d) = obs_delay_override {
             rules.obs_delay_frames = d;
         }
-        let map = bundle.map.clone();
+        let map = bundle.resolve_map(map_id)?.clone();
         let (spawn_p1, spawn_p2) = symmetric_spawn_positions(&map, &rules, seed);
         let f1 = FighterRuntime::new(&p1_cfg, &rules, spawn_p1, 1.0);
         let f2 = FighterRuntime::new(&p2_cfg, &rules, spawn_p2, -1.0);
@@ -1881,6 +1903,18 @@ impl MatchEngine {
             p1_guard_breaks: self.fighters[0].guard_breaks_inflicted,
             p2_guard_breaks: self.fighters[1].guard_breaks_inflicted,
         }
+    }
+
+    pub fn current_snapshot_json(&self) -> Result<String, String> {
+        let snap = self
+            .delay_buffer
+            .back()
+            .ok_or_else(|| "Empty frame buffer".to_string())?;
+        serde_json::to_string(snap).map_err(|e| format!("Snapshot serialization failed: {}", e))
+    }
+
+    pub fn map_json(&self) -> Result<String, String> {
+        serde_json::to_string(&self.map).map_err(|e| format!("Map serialization failed: {}", e))
     }
 
     pub fn export_replay_json(&self, p1_bot_name: &str, p2_bot_name: &str) -> Result<String, String> {

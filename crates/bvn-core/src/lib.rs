@@ -22,7 +22,7 @@ mod py_bindings {
     #[pymethods]
     impl PyMatchEngine {
         #[new]
-        #[pyo3(signature = (data_dir, p1_id="ichigo", p2_id="naruto", seed=0, obs_delay_frames=None, mirror_p2=true, record_replay=false))]
+        #[pyo3(signature = (data_dir, p1_id="ichigo", p2_id="naruto", seed=0, obs_delay_frames=None, mirror_p2=true, record_replay=false, map_id=None))]
         fn new(
             data_dir: &str,
             p1_id: &str,
@@ -31,10 +31,11 @@ mod py_bindings {
             obs_delay_frames: Option<usize>,
             mirror_p2: bool,
             record_replay: bool,
+            map_id: Option<&str>,
         ) -> PyResult<Self> {
             let bundle = GameDataBundle::load_from_dir(Path::new(data_dir))
                 .map_err(PyValueError::new_err)?;
-            let inner = MatchEngine::new(
+            let inner = MatchEngine::new_with_map(
                 &bundle,
                 p1_id,
                 p2_id,
@@ -42,6 +43,7 @@ mod py_bindings {
                 obs_delay_frames,
                 mirror_p2,
                 record_replay,
+                map_id,
             )
             .map_err(PyValueError::new_err)?;
             Ok(Self { inner })
@@ -110,6 +112,21 @@ mod py_bindings {
                 .map_err(PyValueError::new_err)
         }
 
+        fn current_snapshot_json(&self) -> PyResult<String> {
+            self.inner
+                .current_snapshot_json()
+                .map_err(PyValueError::new_err)
+        }
+
+        fn map_json(&self) -> PyResult<String> {
+            self.inner.map_json().map_err(PyValueError::new_err)
+        }
+
+        #[getter]
+        fn map_id(&self) -> String {
+            self.inner.map.map_id.clone()
+        }
+
         #[getter]
         fn obs_delay_frames(&self) -> usize {
             self.inner.rules.obs_delay_frames
@@ -134,7 +151,7 @@ mod py_bindings {
     #[pymethods]
     impl PyVecMatchEngine {
         #[new]
-        #[pyo3(signature = (data_dir, matchups, base_seed=0, obs_delay_frames=None, mirror_p2=true, auto_reset=true))]
+        #[pyo3(signature = (data_dir, matchups, base_seed=0, obs_delay_frames=None, mirror_p2=true, auto_reset=true, map_ids=None))]
         fn new(
             data_dir: &str,
             matchups: Vec<(String, String)>,
@@ -142,19 +159,26 @@ mod py_bindings {
             obs_delay_frames: Option<usize>,
             mirror_p2: bool,
             auto_reset: bool,
+            map_ids: Option<Vec<String>>,
         ) -> PyResult<Self> {
             let bundle = GameDataBundle::load_from_dir(Path::new(data_dir))
                 .map_err(PyValueError::new_err)?;
-            let inner = VecMatchEngine::new(
+            let inner = VecMatchEngine::new_with_maps(
                 bundle,
                 &matchups,
                 base_seed,
                 obs_delay_frames,
                 mirror_p2,
                 auto_reset,
+                map_ids.as_deref(),
             )
             .map_err(PyValueError::new_err)?;
             Ok(Self { inner })
+        }
+
+        #[getter]
+        fn map_ids(&self) -> Vec<String> {
+            self.inner.envs.iter().map(|e| e.map.map_id.clone()).collect()
         }
 
         #[getter]
@@ -400,5 +424,32 @@ mod tests {
         assert!(!m1[Action::JumpDown as usize]);
         assert!(m1[Action::Attack as usize]);
         assert!(m1[Action::Guard as usize]);
+    }
+
+    #[test]
+    fn test_multi_map_loading_and_distance_scale_invariance() {
+        let bundle = GameDataBundle::load_from_dir(&data_dir()).unwrap();
+        for mid in [
+            "standard_arena",
+            "shumatsu_no_tani",
+            "seireitei",
+            "las_noches",
+            "konoha_mura",
+            "konoha_roof",
+            "karakura",
+            "uchiha_mura",
+            "snowfield",
+        ] {
+            let m = bundle.resolve_map(Some(mid)).expect(mid);
+            assert_eq!(m.map_id, mid);
+            let mut eng = MatchEngine::new_with_map(&bundle, "ichigo", "naruto", 7, None, true, false, Some(mid)).unwrap();
+            let res = eng.step(Action::MoveRight as u8, Action::MoveRight as u8);
+            assert!(res.obs_p1.iter().all(|v| v.is_finite()));
+        }
+        // Verify rel_dx uses canonical 1200px scale across wide snowfield (1800) and seireitei (1200)
+        let e_wide = MatchEngine::new_with_map(&bundle, "ichigo", "naruto", 0, None, true, false, Some("snowfield")).unwrap();
+        let (o1, _) = e_wide.current_observations();
+        let true_dx = e_wide.fighters[1].x - e_wide.fighters[0].x;
+        assert!((o1[2] * 1200.0 - true_dx).abs() < 1e-2);
     }
 }

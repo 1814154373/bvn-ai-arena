@@ -71,6 +71,7 @@ def main():
         def run(*cmd):
             subprocess.run(list(map(str, cmd)), cwd=outside, check=True, timeout=180)
         run(cli, "--help")
+        run(cli, "tournament", "--help")
         run(cli, "bench", "--num-envs", "2", "--steps", "10")
         replay = outside / "installed-match.replay.json"
         run(cli, "match", "--p1", "builtin:L3", "--p2", "builtin:L1_SPAM_ATTACK",
@@ -92,7 +93,8 @@ def main():
                         page.on("pageerror", lambda exc: errors.append(str(exc)))
                         page.goto(f"http://127.0.0.1:{server.server_port}/")
                         page.locator("[data-tab=bots]").click()
-                        expect(page.locator("#botListScroll")).to_contain_text("L3_Tactical")
+                        expect(page.locator("#botListScroll")).to_contain_text("COM_Hell")
+                        expect(page.locator("#botListScroll")).to_contain_text("COM_VeryHard")
                         page.goto((hub.viewer_dir / "index.html").as_uri())
                         expect(page.locator("#ruleBadge")).to_have_text("等待载入录像")
                         page.locator("#fileInput").set_input_files(replay)
