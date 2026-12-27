@@ -142,7 +142,8 @@ def compute_shaped_reward(
 ) -> np.ndarray:
     rew = (dmg_p1 - dmg_p2) / 100.0
     dist = np.abs(obs_p1[:, OBS_INDEX["rel_dx"]])
-    rew -= 0.0005 * np.clip(dist - 0.35, 0.0, 1.0)
+    # Auto-reset returns the NEXT spawn on terminal steps.
+    rew -= np.where(dones, 0.0, 0.0005 * np.clip(dist - 0.35, 0.0, 1.0))
     win_bonus = np.where(dones & (winners == 1), 3.0, 0.0)
     loss_pen = np.where(dones & (winners == 2), -3.0, 0.0)
     return (rew + win_bonus + loss_pen).astype(np.float32)
@@ -688,6 +689,7 @@ def train(args: argparse.Namespace) -> Path:
             "device": str(device),
             "hardware": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine(),
             "matchups": env.matchups,
+            "map_ids_by_env": env.map_ids,
             "training_clock": "first_rollout_to_final_update",
             "setup_seconds": setup_seconds,
             "through_export_seconds": time.perf_counter() - started,

@@ -97,6 +97,10 @@ class MatchRecord:
     round_number: int | None = None
     replay_sha256: str | None = None
     map_id: str = DEFAULT_MAP_ID
+    p1_qi_start: float = 0.0
+    p2_qi_start: float = 0.0
+    p1_qi_end: float = 0.0
+    p2_qi_end: float = 0.0
 
 
 @dataclass
@@ -165,6 +169,8 @@ def _run_match_with_runners(
     abort: Callable[[], bool] | None = None,
     map_id: str | None = None,
     replay_mode: str = "full",
+    initial_qi_p1: float | None = None,
+    initial_qi_p2: float | None = None,
 ) -> MatchRecord:
     env = BvnDualEnv(
         p1_fighter=p1_fighter,
@@ -179,7 +185,10 @@ def _run_match_with_runners(
     w1.reset_match_stats()
     w2.reset_match_stats()
 
-    o1, o2 = env.reset(seed=seed)
+    o1, o2 = env.reset(seed=seed, initial_qi_p1=initial_qi_p1, initial_qi_p2=initial_qi_p2)
+    init_st = env.stats()
+    p1_qi_start = float(init_st["p1_qi"])
+    p2_qi_start = float(init_st["p2_qi"])
     w1.reset(p1_fighter, p2_fighter, side=0, seed=seed)
     w2.reset(p2_fighter, p1_fighter, side=1, seed=seed)
 
@@ -248,6 +257,7 @@ def _run_match_with_runners(
         replay["kernel_sha256"] = _bvn_core.KERNEL_SHA256
         replay["ruleset_fingerprint"] = compute_ruleset_fingerprint(data_dir)
         replay["num_actions"] = NUM_ACTIONS
+        replay["initial_qi"] = [p1_qi_start, p2_qi_start]
         replay["adjudication"] = {"winner": winner, "reason": reason,
                                   "p1_dq": w1.disqualified, "p2_dq": w2.disqualified}
         for key, spec, runner in (("p1", p1_spec, w1), ("p2", p2_spec, w2)):
@@ -325,6 +335,10 @@ def _run_match_with_runners(
         replay_path=saved_replay,
         replay_sha256=compute_file_sha256(saved_replay) if saved_replay else None,
         map_id=env.map_id,
+        p1_qi_start=p1_qi_start,
+        p2_qi_start=p2_qi_start,
+        p1_qi_end=float(st["p1_qi"]),
+        p2_qi_end=float(st["p2_qi"]),
     )
 
 
@@ -345,6 +359,8 @@ def play_match(
     spec_labels: dict[str, str] | None = None,
     map_id: str | None = None,
     replay_mode: str = "full",
+    initial_qi_p1: float | None = None,
+    initial_qi_p2: float | None = None,
 ) -> MatchRecord:
     """Run a single 1v1 match. When `isolated=True` and specs are strings, runs each bot in its own OS process."""
     max_hp_map = _fighter_max_hp_map(data_dir)
@@ -389,6 +405,8 @@ def play_match(
                 p2_spec=labels.get(p2_bot, p2_bot),
                 map_id=map_id,
                 replay_mode=replay_mode,
+                initial_qi_p1=initial_qi_p1,
+                initial_qi_p2=initial_qi_p2,
             )
 
     b1 = load_bot_from_spec(p1_bot) if isinstance(p1_bot, str) else p1_bot
@@ -421,6 +439,8 @@ def play_match(
         p2_spec=labels.get(p2_bot, p2_bot) if isinstance(p2_bot, str) else None,
         map_id=map_id,
         replay_mode=replay_mode,
+        initial_qi_p1=initial_qi_p1,
+        initial_qi_p2=initial_qi_p2,
     )
 
 
@@ -557,6 +577,7 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
     r_first = _worker_get_runner(first)
     r_second = _worker_get_runner(second)
     score = [0, 0]
+    carry_qi: list[float | None] = [None, None]
     reason = "unresolved"
     round_records: list[dict[str, Any]] = []
     lat_samples: dict[str, list[float]] = {
@@ -569,6 +590,7 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
         a, b = (second, first) if reverse else (first, second)
         ra, rb = (r_second, r_first) if reverse else (r_first, r_second)
         fighters = (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
+        qi_a, qi_b = (carry_qi[1], carry_qi[0]) if reverse else (carry_qi[0], carry_qi[1])
         rp = (
             output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
             if (output_dir is not None and replay_mode != "none")
@@ -588,7 +610,15 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
             p2_spec=cfg["public_specs"][b],
             map_id=map_id,
             replay_mode=replay_mode,
+            initial_qi_p1=qi_a,
+            initial_qi_p2=qi_b,
         )
+        if reverse:
+            carry_qi[1] = rec.p1_qi_end
+            carry_qi[0] = rec.p2_qi_end
+        else:
+            carry_qi[0] = rec.p1_qi_end
+            carry_qi[1] = rec.p2_qi_end
         if rp is not None and output_dir is not None:
             rec.replay_path = str(rp.relative_to(output_dir)).replace("\\", "/")
         rec.series_id = sid
@@ -1107,6 +1137,7 @@ class TournamentRunner:
                     seed = int(task["seed"])
                     map_id = str(task["map_id"])
                     score = [0, 0]
+                    carry_qi: list[float | None] = [None, None]
                     reason = "unresolved"
                     round_recs: list[MatchRecord] = []
                     round_lats: dict[str, list[float]] = {
@@ -1122,6 +1153,7 @@ class TournamentRunner:
                         fighters = (
                             (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
                         )
+                        qi_a, qi_b = (carry_qi[1], carry_qi[0]) if reverse else (carry_qi[0], carry_qi[1])
                         rp = (
                             self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
                             if (self.output_dir is not None and self.replay_mode != "none")
@@ -1155,7 +1187,15 @@ class TournamentRunner:
                             abort=abort,
                             map_id=map_id,
                             replay_mode=self.replay_mode,
+                            initial_qi_p1=qi_a,
+                            initial_qi_p2=qi_b,
                         )
+                        if reverse:
+                            carry_qi[1] = rec.p1_qi_end
+                            carry_qi[0] = rec.p2_qi_end
+                        else:
+                            carry_qi[0] = rec.p1_qi_end
+                            carry_qi[1] = rec.p2_qi_end
                         if rp is not None and self.output_dir is not None:
                             rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
                         rec.series_id, rec.round_number = sid, n + 1

@@ -11,16 +11,16 @@ from bvn_arena.replay import verify_replay
 def test_mask_excludes_even_extreme_finite_logits(tmp_path, deterministic):
     import onnx
     from onnx import TensorProto, helper, numpy_helper
-    output = numpy_helper.from_array(np.full((1, 20), -2e9, dtype=np.float32))
+    output = numpy_helper.from_array(np.full((1, 21), -2e9, dtype=np.float32))
     graph = helper.make_graph(
         [helper.make_node("Constant", [], ["logits"], value=output)], "low",
         [helper.make_tensor_value_info("obs", TensorProto.FLOAT, [1, 84])],
-        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 20])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 21])],
     )
     path = tmp_path / "policy.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9), path)
     bot = OnnxPolicyBot(str(path), deterministic=deterministic, mask_invalid_actions=True)
-    mask = np.zeros(20, dtype=bool)
+    mask = np.zeros(21, dtype=bool)
     mask[7] = True
     assert bot.act(np.zeros(84), mask) == 7
 
@@ -120,7 +120,7 @@ def test_legacy_19_logit_policy_fails_before_first_decision(tmp_path):
     )
     path = tmp_path / "historical.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9), path)
-    with pytest.raises(ValueError, match="action space 19.*20 actions"):
+    with pytest.raises(ValueError, match="action space 19.*21 actions"):
         OnnxPolicyBot(path)
 
 
@@ -161,7 +161,7 @@ def test_action_19_replay_and_historical_compact_refusal(tmp_path):
         "    def reset(self,*args,**kw): self.calls = 0\n"
         "    def act(self, obs):\n"
         "        self.calls += 1\n"
-        "        return 0 if self.calls <= 4 else 20\n"
+        "        return 0 if self.calls <= 4 else 21\n"
         "def create_bot(): return Entry()\n",
         encoding="utf-8",
     )
@@ -172,7 +172,7 @@ def test_action_19_replay_and_historical_compact_refusal(tmp_path):
     assert not result.p1_dq and result.p2_dq and result.winner == 1
     assert verify_replay(replay_path)["winner"] == result.winner
     compact = strip_replay_frames(full)
-    assert compact["num_actions"] == 20
+    assert compact["num_actions"] == 21
     assert expand_replay(compact)["frames"] == full["frames"]
     for key, value in (("kernel_sha256", "a" * 64),
                        ("ruleset_fingerprint", "b" * 64),

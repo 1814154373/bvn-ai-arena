@@ -5,6 +5,45 @@ use std::path::Path;
 
 fn default_ghost_scales() -> [f32; 3] { [0.7, 0.4, 0.0] }
 fn one_frame() -> u32 { 1 }
+fn default_hurt_gap() -> u32 { 4 }
+fn default_defense_gap() -> u32 { 4 }
+fn default_guard_chip_rate() -> f32 { 0.05 }
+fn default_true() -> bool { true }
+fn default_guard_break_damage_rate() -> f32 { 0.10 }
+fn default_guard_break_stamina_rate() -> f32 { 0.90 }
+fn default_guard_energy_damage_rate() -> f32 { 0.20 }
+fn default_guard_energy_damage_cap() -> f32 { 50.0 }
+fn default_hurt_y_add_ground() -> f32 { 4.0 }
+fn default_hurt_y_add_air() -> f32 { 4.5 }
+fn default_hurt_fly_min_frames() -> u32 { 12 }
+fn default_heavy_down_vy_threshold() -> f32 { -9.5 }
+fn default_bounce_vy_min() -> f32 { 4.0 }
+fn default_bounce_vy_max() -> f32 { 9.0 }
+fn default_knockdown_frames_heavy() -> u32 { 54 }
+fn default_fast_wakeup_window_frames() -> u32 { 20 }
+fn default_fast_wakeup_max_combo_damage() -> f32 { 480.0 }
+fn default_corner_pushback_dist() -> f32 { 100.0 }
+fn default_corner_pushback_scale() -> f32 { 1.1 }
+fn default_steel_armor_damage_rate() -> f32 { 0.65 }
+fn default_super_steel_armor_damage_rate() -> f32 { 0.30 }
+fn default_dropped_combo_min_hits() -> u32 { 1 }
+fn default_stamina_overload_delay_frames() -> u32 { 96 }
+fn default_qi_gain_defender_rate() -> f32 { 0.08 }
+fn default_qi_gain_melee_rate() -> f32 { 0.17 }
+fn default_qi_gain_projectile_rate() -> f32 { 0.10 }
+fn default_qi_gain_hit_cap() -> f32 { 20.0 }
+
+/// BVN 3.7 + 3.8.8 hit reaction class.
+/// - `Normal` (3.7 hurtType=0): standing/air hitstun with air-juggle lift.
+/// - `Launch` (3.7 hurtType=1): airborne HurtFly (juggleable after hit-gap, bounces on floor).
+/// - `DirectDown` (3.8.8 L83): immediate unjuggleable knockdown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HurtType {
+    Normal,
+    Launch,
+    DirectDown,
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RulesConfig {
@@ -12,6 +51,8 @@ pub struct RulesConfig {
     pub name: String,
     pub fps: u32,
     pub round_time_frames: u32,
+    #[serde(default)]
+    pub stall_watchdog_frames: u32,
     pub hp_multiplier: f32,
     pub obs_delay_frames: usize,
     pub obs_delay_ms: u32,
@@ -44,6 +85,8 @@ pub struct RulesConfig {
     pub stamina_regen_normal: f32,
     pub stamina_regen_overload: f32,
     pub dash_stamina_cost: f32,
+    pub escape_qi_cost: f32,
+    pub escape_min_stamina: f32,
     pub escape_stamina_cost: f32,
     pub escape_cooldown_frames: u32,
     pub reiatsu_burst_damage: f32,
@@ -69,6 +112,60 @@ pub struct RulesConfig {
     pub body_push_min_dist: f32,
     #[serde(default)]
     pub spawn_jitter_x: f32,
+    #[serde(default = "default_hurt_gap")]
+    pub hurt_gap_frames: u32,
+    #[serde(default = "default_defense_gap")]
+    pub defense_gap_frames: u32,
+    #[serde(default = "default_guard_chip_rate")]
+    pub guard_chip_rate: f32,
+    #[serde(default = "default_true")]
+    pub guard_chip_lethal: bool,
+    #[serde(default = "default_guard_break_damage_rate")]
+    pub guard_break_damage_rate: f32,
+    #[serde(default = "default_guard_break_stamina_rate")]
+    pub guard_break_stamina_rate: f32,
+    #[serde(default = "default_guard_energy_damage_rate")]
+    pub guard_energy_damage_rate: f32,
+    #[serde(default = "default_guard_energy_damage_cap")]
+    pub guard_energy_damage_cap: f32,
+    #[serde(default = "default_hurt_y_add_ground")]
+    pub hurt_y_add_ground: f32,
+    #[serde(default = "default_hurt_y_add_air")]
+    pub hurt_y_add_air: f32,
+    #[serde(default = "default_hurt_fly_min_frames")]
+    pub hurt_fly_min_frames: u32,
+    #[serde(default = "default_heavy_down_vy_threshold")]
+    pub heavy_down_vy_threshold: f32,
+    #[serde(default = "default_bounce_vy_min")]
+    pub bounce_vy_min: f32,
+    #[serde(default = "default_bounce_vy_max")]
+    pub bounce_vy_max: f32,
+    #[serde(default = "default_knockdown_frames_heavy")]
+    pub knockdown_frames_heavy: u32,
+    #[serde(default = "default_fast_wakeup_window_frames")]
+    pub fast_wakeup_window_frames: u32,
+    #[serde(default = "default_fast_wakeup_max_combo_damage")]
+    pub fast_wakeup_max_combo_damage: f32,
+    #[serde(default = "default_corner_pushback_dist")]
+    pub corner_pushback_dist: f32,
+    #[serde(default = "default_corner_pushback_scale")]
+    pub corner_pushback_scale: f32,
+    #[serde(default = "default_steel_armor_damage_rate")]
+    pub steel_armor_damage_rate: f32,
+    #[serde(default = "default_super_steel_armor_damage_rate")]
+    pub super_steel_armor_damage_rate: f32,
+    #[serde(default = "default_dropped_combo_min_hits")]
+    pub dropped_combo_min_hits: u32,
+    #[serde(default = "default_stamina_overload_delay_frames")]
+    pub stamina_overload_delay_frames: u32,
+    #[serde(default = "default_qi_gain_defender_rate")]
+    pub qi_gain_defender_rate: f32,
+    #[serde(default = "default_qi_gain_melee_rate")]
+    pub qi_gain_melee_rate: f32,
+    #[serde(default = "default_qi_gain_projectile_rate")]
+    pub qi_gain_projectile_rate: f32,
+    #[serde(default = "default_qi_gain_hit_cap")]
+    pub qi_gain_hit_cap: f32,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -109,6 +206,8 @@ pub struct ProjectileSpec {
     pub vy: f32,
     pub ttl: u32,
     pub damage: f32,
+    #[serde(default)]
+    pub hit_damages: Vec<f32>,
     pub hitstun: u32,
     pub blockstun: u32,
     pub guard_damage: f32,
@@ -117,23 +216,55 @@ pub struct ProjectileSpec {
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
     pub breaks_guard: bool,
+    #[serde(default)]
+    pub breaks_guard_from_hit: u32,
     /// Explicit strong-break class: ordinary guard-breaking strikes only lock their own hit.
     #[serde(default)]
     pub strong_guard_break: bool,
+    #[serde(default)]
+    pub anti_guard: bool,
     pub is_knockdown: bool,
+    #[serde(default)]
+    pub hurt_type: Option<HurtType>,
+    #[serde(default)]
+    pub direct_down_frames: u32,
     pub no_escape: bool,
     pub is_super: bool,
     pub piercing: bool,
+    #[serde(default)]
+    pub hit_interval: u32,
+    #[serde(default = "one_frame")]
+    pub max_hits: u32,
+    #[serde(default)]
+    pub hit_vx: Option<f32>,
+    #[serde(default)]
+    pub hit_vy: Option<f32>,
+    #[serde(default)]
+    pub bullet_hp: f32,
     pub color: String,
+}
+
+impl ProjectileSpec {
+    pub fn effective_hurt_type(&self) -> HurtType {
+        if !self.is_knockdown {
+            HurtType::Normal
+        } else {
+            self.hurt_type.unwrap_or(HurtType::Launch)
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MoveSpec {
     pub id: String,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
     pub total_frames: u32,
     pub startup: u32,
     pub active: u32,
     pub qi_cost: f32,
+    #[serde(default)]
+    pub qi_gain_cast: f32,
     pub stamina_cost: f32,
     pub air_only: bool,
     pub ground_only: bool,
@@ -143,6 +274,8 @@ pub struct MoveSpec {
     pub move_end_frame: u32,
     pub hitbox: Option<HitboxSpec>,
     pub damage: f32,
+    #[serde(default)]
+    pub hit_damages: Vec<f32>,
     pub hitstun: u32,
     pub blockstun: u32,
     pub guard_damage: f32,
@@ -151,23 +284,55 @@ pub struct MoveSpec {
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
     pub breaks_guard: bool,
+    #[serde(default)]
+    pub breaks_guard_from_hit: u32,
     /// Explicit strong-break class: ordinary guard-breaking strikes only lock their own hit.
     #[serde(default)]
     pub strong_guard_break: bool,
+    #[serde(default)]
+    pub anti_guard: bool,
     pub is_throw: bool,
+    #[serde(default)]
+    pub throw_intervals: Vec<u32>,
+    #[serde(default)]
+    pub throw_grab_qi: f32,
     pub is_knockdown: bool,
+    #[serde(default)]
+    pub hurt_type: Option<HurtType>,
+    #[serde(default)]
+    pub direct_down_frames: u32,
     pub no_escape: bool,
     pub deflects_projectiles: bool,
     #[serde(default)]
     pub hit_interval: u32,
+    #[serde(default)]
+    pub max_hits: u32,
+    #[serde(default)]
+    pub hit_pull_x: f32,
     pub invuln_frames: [u32; 2],
     pub super_armor_frames: [u32; 2],
+    #[serde(default)]
+    pub super_steel_frames: [u32; 2],
     pub counter_frames: [u32; 2],
     pub counter_followup: Option<String>,
     pub cancel_on_hit: Vec<String>,
     pub cancel_on_block: Vec<String>,
     pub cancel_window: [u32; 2],
     pub projectiles: Vec<ProjectileSpec>,
+}
+
+impl MoveSpec {
+    pub fn effective_hurt_type(&self) -> HurtType {
+        if !self.is_knockdown {
+            HurtType::Normal
+        } else if let Some(ht) = self.hurt_type {
+            ht
+        } else if self.is_throw {
+            HurtType::DirectDown
+        } else {
+            HurtType::Launch
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

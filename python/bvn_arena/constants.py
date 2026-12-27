@@ -3,7 +3,7 @@ from enum import IntEnum
 from pathlib import Path
 
 OBS_DIM = 84
-NUM_ACTIONS = 20
+NUM_ACTIONS = 21
 ROSTER = ("ichigo", "naruto", "sasuke", "uryuu")
 
 # Two official public training/open maps from original BVN; remaining 6 stay in data/maps/hidden/
@@ -54,6 +54,7 @@ class Action(IntEnum):
     GHOST_RISE = 17
     ESCAPE = 18
     GHOST_DOWN = 19
+    THROW_SKILL = 20
 
 
 ACTION_NAMES = [a.name for a in Action]

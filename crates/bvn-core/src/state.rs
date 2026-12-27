@@ -1,7 +1,7 @@
-use crate::config::{CompiledFighter, MapConfig, RulesConfig};
+use crate::config::{CompiledFighter, HurtType, MapConfig, RulesConfig};
 use serde::{Deserialize, Serialize};
 
-pub const NUM_ACTIONS: usize = 20;
+pub const NUM_ACTIONS: usize = 21;
 pub const OBS_DIM: usize = 84;
 pub const MAX_OBS_PROJECTILES: usize = 4;
 
@@ -28,6 +28,7 @@ pub enum Action {
     GhostRise = 17,
     Escape = 18,
     GhostDown = 19,
+    ThrowSkill = 20,
 }
 
 impl Action {
@@ -52,6 +53,7 @@ impl Action {
             17 => Action::GhostRise,
             18 => Action::Escape,
             19 => Action::GhostDown,
+            20 => Action::ThrowSkill,
             _ => Action::Noop,
         }
     }
@@ -82,6 +84,20 @@ pub enum FighterStateKind {
     Substitution = 11,
     ReiatsuBurst = 12,
     GhostStep = 13,
+}
+
+/// Sub-phases inside `FighterStateKind::Knockdown` matching 5DPLAY 3.7 `FighterHurtFlyType`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[repr(u8)]
+pub enum KnockdownPhase {
+    #[default]
+    None = 0,
+    /// Airborne launch (`HURT_FLY_ING`): juggleable once `be_hit_gap == 0` unless `knockdown_protected`.
+    AirFly = 1,
+    /// Floor bounce (`HURT_DOWN_TAN`): opens fast-wakeup window, invulnerable.
+    Bounce = 2,
+    /// Lying on floor (`HURT_FLY_LIE`): invulnerable until `Wakeup`.
+    Lie = 3,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -130,6 +146,26 @@ pub struct FighterRuntime {
     pub state_frame: u32,
     pub stun_remaining: u32,
     pub invuln_frames: u32,
+    #[serde(default)]
+    pub be_hit_gap: u32,
+    #[serde(default)]
+    pub knockdown_phase: KnockdownPhase,
+    #[serde(default)]
+    pub hurt_fly_min_frames: u32,
+    #[serde(default)]
+    pub hurt_y_max: f32,
+    #[serde(default)]
+    pub is_heavy_down: bool,
+    #[serde(default)]
+    pub lie_frames_remaining: u32,
+    #[serde(default)]
+    pub fast_wakeup_window: u32,
+    #[serde(default)]
+    pub combo_damage_taken: f32,
+    #[serde(default)]
+    pub cast_hits_dealt: u32,
+    #[serde(default)]
+    pub super_armor_timer: u32,
     pub current_move_idx: Option<usize>,
     /// Unique per fighter and reset; missiles retain this ID after a move ends.
     pub cast_id: u64,
@@ -143,9 +179,11 @@ pub struct FighterRuntime {
     pub ghost_dash_window: u8,
     pub guard_side: f32,
     pub ghost_landing_lag: bool,
+    pub ghost_lunge_dir: f32,
     pub move_has_hit: bool,
     pub move_was_blocked: bool,
     pub last_hit_frame: u32,
+    pub last_hit_damage: f32,
     pub hit_no_escape: bool,
     pub combo_hits_taken: u32,
     pub combo_stun_meter: f32,
@@ -189,6 +227,16 @@ impl FighterRuntime {
             state_frame: 0,
             stun_remaining: 0,
             invuln_frames: 0,
+            be_hit_gap: 0,
+            knockdown_phase: KnockdownPhase::None,
+            hurt_fly_min_frames: 0,
+            hurt_y_max: 0.0,
+            is_heavy_down: false,
+            lie_frames_remaining: 0,
+            fast_wakeup_window: 0,
+            combo_damage_taken: 0.0,
+            cast_hits_dealt: 0,
+            super_armor_timer: 0,
             current_move_idx: None,
             cast_id: 0,
             melee_contact: false,
@@ -201,9 +249,11 @@ impl FighterRuntime {
             ghost_dash_window: 0,
             guard_side: 0.0,
             ghost_landing_lag: false,
+            ghost_lunge_dir: 0.0,
             move_has_hit: false,
             move_was_blocked: false,
             last_hit_frame: 0,
+            last_hit_damage: 0.0,
             hit_no_escape: false,
             combo_hits_taken: 0,
             combo_stun_meter: 0.0,
@@ -276,9 +326,36 @@ impl FighterRuntime {
         false
     }
 
+    pub fn in_super_steel(&self, fighter: &CompiledFighter) -> bool {
+        if self.super_armor_timer > 0 {
+            return true;
+        }
+        if self.state != FighterStateKind::Attack {
+            return false;
+        }
+        if let Some(m_idx) = self.current_move_idx {
+            let [s, e] = fighter.moves[m_idx].spec.super_steel_frames;
+            if e > 0 && self.state_frame >= s && self.state_frame <= e {
+                return true;
+            }
+        }
+        false
+    }
+
     pub fn can_receive_hit(&self) -> bool {
-        self.invuln_frames == 0
-            && !matches!(self.state, FighterStateKind::Knockdown | FighterStateKind::Wakeup)
+        if self.invuln_frames > 0
+            || self.be_hit_gap > 0
+            || self.state == FighterStateKind::Wakeup
+        {
+            return false;
+        }
+        if self.state == FighterStateKind::Knockdown {
+            // Protected knockdown is invulnerable everywhere; ordinary Knockdown is
+            // invulnerable on Bounce/Lie (or legacy None), while AirFly stays juggleable!
+            return !self.knockdown_protected
+                && self.knockdown_phase == KnockdownPhase::AirFly;
+        }
+        true
     }
 
     /// Shared sports/live eligibility for BOTH atomic directional moves.
@@ -286,7 +363,7 @@ impl FighterRuntime {
     pub fn can_ghost_step(&self, rules: &RulesConfig, cfg: &CompiledFighter) -> bool {
         if !rules.allow_ghost_step || self.guard_release_left > 0
             || self.qi < rules.ghost_step_min_qi.max(rules.ghost_step_qi_cost)
-            || self.stamina < rules.ghost_step_stamina_cost { return false; }
+            || self.stamina_overload { return false; }
         match self.state {
             FighterStateKind::Idle | FighterStateKind::Walk |
             FighterStateKind::Jump | FighterStateKind::Guard => true,
@@ -294,7 +371,7 @@ impl FighterRuntime {
             // Supers, hit/block stun, knockdown, wakeup and other locked states cannot.
             FighterStateKind::Attack => self.current_move_idx
                 .and_then(|idx| cfg.moves.get(idx))
-                .is_some_and(|mv| !matches!(mv.spec.id.as_str(),
+                .is_some_and(|mv| !(mv.spec.is_throw && self.cast_hits_dealt > 0) && !matches!(mv.spec.id.as_str(),
                     "bisha" | "air_bisha" | "bisha_up" | "bisha_super")),
             _ => false,
         }
@@ -305,8 +382,10 @@ impl FighterRuntime {
             && self.state == FighterStateKind::Hitstun
             && !self.hit_no_escape
             && !self.combo_escape_locked
-            && self.escape_cd == 0
-            && self.stamina >= rules.escape_stamina_cost
+            // Next input is dispatched after cooldowns tick.
+            && self.escape_cd <= 1
+            && self.qi >= rules.escape_qi_cost
+            && self.stamina >= rules.escape_min_stamina
     }
 }
 
@@ -331,12 +410,25 @@ pub struct ProjectileRuntime {
     pub knockback_y: f32,
     pub qi_gain_hit: f32,
     pub qi_gain_block: f32,
+    pub hit_damages: Vec<f32>,
     pub breaks_guard: bool,
+    pub breaks_guard_from_hit: u32,
     pub strong_guard_break: bool,
+    pub anti_guard: bool,
     pub is_knockdown: bool,
+    pub hurt_type: HurtType,
+    pub direct_down_frames: u32,
     pub no_escape: bool,
     pub is_super: bool,
     pub piercing: bool,
+    pub hit_interval: u32,
+    pub max_hits: u32,
+    pub hits_landed: u32,
+    pub last_hit_frame: u32,
+    pub hit_vx: Option<f32>,
+    pub hit_vy: Option<f32>,
+    pub hp: f32,
+    pub hp_max: f32,
     pub has_hit_target: bool,
     pub color: String,
     pub alive: bool,
@@ -379,6 +471,8 @@ pub struct FighterSnapshot {
     pub combo_escape_locked: bool,
     #[serde(default)]
     pub knockdown_protected: bool,
+    #[serde(default)]
+    pub knockdown_phase: u8,
     pub move_remaining_frames: u32,
     pub move_has_hit_or_blocked: bool,
     pub can_ghost_step: bool,
@@ -456,6 +550,7 @@ impl FighterSnapshot {
             ghost_chain_count: rt.ghost_chain_count,
             combo_escape_locked: rt.combo_escape_locked,
             knockdown_protected: rt.knockdown_protected,
+            knockdown_phase: rt.knockdown_phase as u8,
             move_remaining_frames: move_rem,
             move_has_hit_or_blocked: rt.move_has_hit || rt.move_was_blocked,
             can_ghost_step: rt.can_ghost_step(rules, cfg),

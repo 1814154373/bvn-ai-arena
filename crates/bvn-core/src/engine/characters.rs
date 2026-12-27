@@ -1,4 +1,4 @@
-//! Character-specific controls layered onto the shared 20-action policy ABI.
+//! Character-specific controls layered onto the shared 21-action policy ABI.
 //! The handbook confirms the mechanics, not the exact windows/angles/costs.
 //! We derive those from the existing Arena move profiles; see docs/character-mechanics.md.
 use super::*;
@@ -35,7 +35,7 @@ impl MatchEngine {
         }
     }
 
-    fn character_move(&self, i: usize) -> Option<&crate::config::MoveSpec> {
+    pub(super) fn character_move(&self, i: usize) -> Option<&crate::config::MoveSpec> {
         if self.fighters[i].state != FighterStateKind::Attack {
             return None;
         }
@@ -72,7 +72,7 @@ impl MatchEngine {
             .move_idx("skill_up")
             .and_then(|n| self.fighter_cfgs[i].moves[n].spec.projectiles.first())
             .map(|p| p.vy.atan2(p.vx).abs())
-            .unwrap_or(base.abs());
+            .unwrap_or_else(|| base.abs().max(0.75));
         let t =
             (self.character[i].aim_ticks as f32 / ps.spawn_frame.max(1) as f32).clamp(-1.0, 1.0);
         let target = if t < 0.0 { -up } else { up };
@@ -131,6 +131,7 @@ impl MatchEngine {
                 | "skill_up"
                 | "ranged"
                 | "skill_special_up"
+                | "bisha"
         ) || sf < m.startup + m.active
             || sf >= m.total_frames
         {

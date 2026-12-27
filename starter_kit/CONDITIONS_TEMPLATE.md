@@ -5,7 +5,7 @@
 ## 1. 统一竞赛条件
 - **仓库基线 Commit**：`<git rev-parse HEAD>`
 - **内核 SHA-256 (`KERNEL_SHA256`)**：`<填写>`
-- **本届规则、接口与联合指纹**：`sports_v3`；观测 84 / 动作 20（17 幽腾、18 灵替、19 下幽步）；`RULES_FP`：`<填写本次实测值>`；显式登记当前内核、规则与选手模型的身份，旧 19 动作结果不并榜。
+- **本届规则、接口与联合指纹**：`sports_v5`；观测 84 / 动作 21（20 第二投、17 幽腾、18 灵替、19 下幽步）；`RULES_FP`：`<填写本次实测值>`；显式登记当前内核、规则与选手模型的身份，旧 19 或 20 动作结果不并榜。
 - **赛道**：`pure_rl`（单文件 ONNX + `training_receipt.json`）或 `open`
 - **公开训练地图池**：`shumatsu_no_tani`（终结之谷）、`seireitei`（瀞灵廷）
 - **正式盲测隐藏地图池**：`las_noches`、`konoha_mura`、`konoha_roof`、`karakura`、`uchiha_mura`、`snowfield`（赛时揭晓）

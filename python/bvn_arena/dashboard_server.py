@@ -44,6 +44,7 @@ from .scoring import (
 
 # Wall-clock warmup for humans only. Never feed countdown/idle frames to the engine.
 LIVE_READY_COUNTDOWN_MS = 3000
+LIVE_ROUND_TRANSITION_MS = 1800
 
 # Official 3-tier benchmark lineup shown in UI & challenge ladder:
 #   Low  = COM_VeryHard (builtin:VERY_HARD)
@@ -163,7 +164,7 @@ class ArenaHubService:
             f2 = str(mm.get("p2_fighter", "naruto"))
             mhp1 = self.max_hp_map.get(f1, 1000.0)
             mhp2 = self.max_hp_map.get(f2, 1000.0)
-            if raw.get("ruleset") not in {"sports_v2", self.rules["ruleset_id"]}:
+            if raw.get("ruleset") not in {"sports_v2", "sports_v3", "sports_v4", self.rules["ruleset_id"]}:
                 mhp1 /= self.rules["hp_multiplier"]
                 mhp2 /= self.rules["hp_multiplier"]
             p1_hp = float(mm.get("p1_hp", 0.0))
@@ -760,13 +761,23 @@ class ArenaHubService:
             p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
         )
 
+        is_practice_dummy = p2_resolved.strip().lower() == "builtin:l0"
+        wins_needed = 1 if is_practice_dummy else _integer_option(req, "series_wins", 2, 1, 5)
+        initial_qi = _integer_option(req, "initial_qi", 100, 0, 300)
         # The native constructor reads the entire bundle eagerly. Keep local
         # keyboard duels separate from the competition rules and receipt hashes.
         with tempfile.TemporaryDirectory(prefix="bvn-live-") as tmp:
             root = Path(tmp)
             (root / "rules").mkdir()
-            rules = dict(self.rules, ruleset_id="arena_live_v2", initial_qi=100, auto_direct=True,
-                         ghost_step_qi_cost=60, substitution_stamina_refund=100)
+            rules = dict(
+                self.rules,
+                ruleset_id="arena_live_v2",
+                initial_qi=initial_qi,
+                auto_direct=True,
+                training_mode=is_practice_dummy,
+                ghost_step_qi_cost=60,
+                substitution_stamina_refund=100,
+            )
             (root / "rules/sports_v1.json").write_text(json.dumps(rules), encoding="utf-8")
             for folder in ("fighters", "maps"):
                 for source in (self.data_dir / folder).rglob("*.json"):
@@ -786,6 +797,14 @@ class ArenaHubService:
             self._play_sessions[sid] = {
                 "env": env,
                 "bot": ai_bot,
+                "p1_fighter": f1,
+                "p2_fighter": f2,
+                "seed": seed,
+                "wins_needed": wins_needed,
+                "round_number": 1,
+                "series_score": [0, 0],
+                "carry_qi": [float(initial_qi), float(initial_qi)],
+                "round_replays": [],
                 "accepts_mask": accepts_mask,
                 "obs_p2": o2,
                 "done": False,
@@ -796,6 +815,9 @@ class ArenaHubService:
             "session_id": sid,
             "replay": initial_replay,
             "phase": "waiting_ready",
+            "round_number": 1,
+            "wins_needed": wins_needed,
+            "series_score": [0, 0],
         }
 
     @staticmethod
@@ -863,15 +885,79 @@ class ArenaHubService:
                 _, o2, _, _, done, _ = env.step(human_action, a2)
                 sess["obs_p2"] = o2
                 frames.append(json.loads(env.current_snapshot_json()))
-            sess["done"] = done
+
+            st = env.stats()
+            wins_needed = int(sess.get("wins_needed", 1))
+            cur_round = int(sess.get("round_number", 1))
+            score = sess.setdefault("series_score", [0, 0])
+
+            if not done:
+                return {
+                    "frames": frames,
+                    "done": False,
+                    "round_done": False,
+                    "round_number": cur_round,
+                    "wins_needed": wins_needed,
+                    "series_score": list(score),
+                    "stats": st,
+                }
+
+            # Round finished: record round score & end-of-round qi for BO3 carryover
+            round_winner = int(st.get("winner", 0))
+            if round_winner == 1:
+                score[0] += 1
+            elif round_winner == 2:
+                score[1] += 1
+            carry_qi = [float(st["p1_qi"]), float(st["p2_qi"])]
+            sess["carry_qi"] = carry_qi
+            series_done = max(score) >= wins_needed or cur_round >= 2 * wins_needed - 1
+
+            if not series_done:
+                sess["round_replays"].append(json.loads(env.export_replay_json("真人玩家 (P1)", bot.name)))
+                next_round = cur_round + 1
+                sess["round_number"] = next_round
+                next_seed = int(sess["seed"]) + next_round - 1
+                _, o2 = env.reset(
+                    seed=next_seed,
+                    initial_qi_p1=carry_qi[0],
+                    initial_qi_p2=carry_qi[1],
+                )
+                bot.reset(sess["p2_fighter"], sess["p1_fighter"], side=1, seed=next_seed)
+                sess["obs_p2"] = o2
+                sess["done"] = False
+                sess["start_after"] = time.monotonic() + LIVE_ROUND_TRANSITION_MS / 1000
+                next_replay = json.loads(env.export_replay_json("真人玩家 (P1)", bot.name))
+                return {
+                    "frames": frames,
+                    "done": False,
+                    "round_done": True,
+                    "round_winner": round_winner,
+                    "round_number": next_round,
+                    "wins_needed": wins_needed,
+                    "series_score": list(score),
+                    "carry_qi": carry_qi,
+                    "countdown_ms": LIVE_ROUND_TRANSITION_MS,
+                    "next_replay": next_replay,
+                    "stats": st,
+                }
+
+            sess["done"] = True
+            series_winner = 1 if score[0] > score[1] else (2 if score[1] > score[0] else 0)
             out: dict[str, Any] = {
                 "frames": frames,
-                "done": done,
-                "stats": env.stats(),
+                "done": True,
+                "round_done": True,
+                "series_done": True,
+                "round_winner": round_winner,
+                "series_winner": series_winner,
+                "round_number": cur_round,
+                "wins_needed": wins_needed,
+                "series_score": list(score),
+                "carry_qi": carry_qi,
+                "stats": st,
+                "replay": json.loads(env.export_replay_json("真人玩家 (P1)", bot.name)),
             }
-            if done:
-                out["replay"] = json.loads(env.export_replay_json("真人玩家 (P1)", bot.name))
-                self._play_sessions.pop(sid, None)
+            self._play_sessions.pop(sid, None)
             return out
 
     def stop_play_session(self, req: dict[str, Any]) -> dict[str, Any]:
@@ -1052,7 +1138,7 @@ def make_handler(service: ArenaHubService):
                     return
                 if path == "/api/play/start":
                     # Reject stale dashboards before allocating a bot or a playable room.
-                    if body.get("input_protocol") != 2:
+                    if body.get("input_protocol") != 3:
                         raise ValueError("对战页面仍使用旧版输入规则。请关闭旧窗口，重新打开更新后的竞技场。")
                     self._send_json(HTTPStatus.OK, service.start_play_session(body))
                     return

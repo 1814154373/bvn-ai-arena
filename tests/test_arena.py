@@ -98,14 +98,14 @@ def test_roster_and_obs_delay_025s_fighter_and_projectiles() -> None:
     for f in range(3, 16):
         o1, o2, _, _, _, _ = env.step(Action.NOOP, Action.NOOP)
         assert abs(float(o1[OBS_INDEX["opp_x"]]) - init_opp_x) < 1e-6
-        if f >= 11:
+        if f >= 14:
             assert o2[OBS_INDEX["proj_start"]] == 1.0
             assert o1[OBS_INDEX["proj_start"]] == 0.0
 
     o1, _, _, _, _, _ = env.step(Action.NOOP, Action.NOOP)
     assert abs(float(o1[OBS_INDEX["opp_x"]]) - init_opp_x) > 1e-4
 
-    for _ in range(10):
+    for _ in range(13):
         o1, _, _, _, _, _ = env.step(Action.NOOP, Action.NOOP)
     assert o1[OBS_INDEX["proj_start"]] == 1.0
     assert o1[OBS_INDEX["proj_start"] + 1] == 1.0
@@ -200,7 +200,7 @@ def test_vec_env_batch_stepping_and_masks() -> None:
 def test_bleach_reiatsu_burst_vs_naruto_substitution() -> None:
     for p2_fighter in ("ichigo", "naruto"):
         env = BvnDualEnv("ichigo", p2_fighter, obs_delay_frames=0, seed=0)
-        o1, o2 = env.reset(seed=0)
+        o1, o2 = env.reset(seed=0, initial_qi_p2=100)
         for _ in range(38):
             o1, o2, _, _, _, _ = env.step(Action.MOVE_RIGHT, Action.MOVE_RIGHT)
         o1, o2, _, _, _, _ = env.step(Action.ATTACK, Action.NOOP)
@@ -385,7 +385,7 @@ def test_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
     torch = pytest.importorskip("torch")
     pytest.importorskip("onnxruntime")
 
-    # A. Recurrent GRU ONNX policy: (obs [1, 84], h_in [1, 1, 32]) -> (logits [1, 20], h_out [1, 1, 32])
+    # A. Recurrent GRU ONNX policy: (obs [1, 84], h_in [1, 1, 32]) -> (logits [1, 21], h_out [1, 1, 32])
     class GruActor(torch.nn.Module):
         def __init__(self) -> None:
             super().__init__()
@@ -438,7 +438,7 @@ def test_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
         runner.reset("ichigo", "naruto", 0, 1)
         assert runner.act(np.zeros(OBS_DIM, dtype=np.float32), only_atk) == 7
 
-    # B. Frame-stacking ONNX policy: obs_seq [1, 4, 84] -> logits [1, 20]
+    # B. Frame-stacking ONNX policy: obs_seq [1, 4, 84] -> logits [1, 21]
     class StackActor(torch.nn.Module):
         def __init__(self) -> None:
             super().__init__()

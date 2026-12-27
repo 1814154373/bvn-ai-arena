@@ -49,9 +49,14 @@ mod py_bindings {
             Ok(Self { inner })
         }
 
-        #[pyo3(signature = (seed=0))]
-        fn reset(&mut self, seed: u64) -> (Vec<f32>, Vec<f32>) {
-            let (o1, o2) = self.inner.reset(seed);
+        #[pyo3(signature = (seed=0, initial_qi_p1=None, initial_qi_p2=None))]
+        fn reset(
+            &mut self,
+            seed: u64,
+            initial_qi_p1: Option<f32>,
+            initial_qi_p2: Option<f32>,
+        ) -> (Vec<f32>, Vec<f32>) {
+            let (o1, o2) = self.inner.reset_with_qi(seed, initial_qi_p1, initial_qi_p2);
             (o1.to_vec(), o2.to_vec())
         }
 
@@ -86,6 +91,8 @@ mod py_bindings {
             d.set_item("finish_reason", s.finish_reason)?;
             d.set_item("p1_hp", s.p1_hp)?;
             d.set_item("p2_hp", s.p2_hp)?;
+            d.set_item("p1_qi", s.p1_qi)?;
+            d.set_item("p2_qi", s.p2_qi)?;
             d.set_item("p1_damage_dealt", s.p1_damage_dealt)?;
             d.set_item("p2_damage_dealt", s.p2_damage_dealt)?;
             d.set_item("p1_hits_landed", s.p1_hits_landed)?;
@@ -400,7 +407,7 @@ mod tests {
         assert!(m1[Action::GhostRise as usize], "action_mask must allow GhostStep when ready");
         eng.step(Action::GhostRise as u8, Action::Noop as u8);
         assert_eq!(eng.fighters[0].ghost_steps_used, 1);
-        assert!((eng.fighters[0].qi - 60.0).abs() < 1e-3);
+        assert!((eng.fighters[0].qi - 20.0).abs() < 1e-3);
     }
 
     #[test]

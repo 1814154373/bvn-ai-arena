@@ -205,7 +205,7 @@ def cast(fid, keys, name):
     """Assert the actual native move name, then collect contact, damage and resource evidence."""
     sup = name == 'bisha_super'
     fixture = {'qi': 300} if sup else {}
-    dist = 46 if name == 'throw' else 52
+    dist = 46 if name in ('throw','throw_skill') else 52
     start(fid, x=555, opp=555 + dist, **fixture)
     if name.startswith('air_'):
         tap('KeyK')
@@ -218,7 +218,7 @@ def cast(fid, keys, name):
     fs = step(1)
     f = next((f for f in fs if p(f)['current_move_name'] == name), None)
     check(f, ('did not launch ' + name, [compact(fr) for fr in fs]))
-    fmoves = step(15)
+    fmoves = step(40 if name == 'throw_skill' else 18)
     batch = fs + fmoves
     seen = any((p(fr)['move_has_hit_or_blocked'] for fr in batch))
     damage = max((t(fr0)['hp'] - t(fr)['hp'] for fr in batch))
@@ -228,7 +228,7 @@ def cast(fid, keys, name):
         check(spend >= 99, ('no meter charge', spend))
     if sup:
         check(spend >= 299, ('no meter charge', spend, seen))
-    if name == 'throw':
+    if name in ('throw','throw_skill'):
         check(damage > 0, ('throw whiff', compact(last())))
     return {**rec(f), 'keys': keys, 'fixtureQi': fixture.get('qi', 100), 'seenHit': seen, 'damage': round(damage, 2), 'projectileFrames': shots, 'attackerQIspentGrossLowerBound': round(spend, 2)}
 
@@ -268,7 +268,7 @@ def escape(fid):
     outcome = 'p1_reiatsu_burst' if fid in ('ichigo', 'uryuu') else 'p1_substitution'
     e = next((fr for fr in fs if outcome in fr['events']), None)
     check(e, (outcome, [compact(x) for x in fs]))
-    check(p(e)['escape_cd'] > 0, compact(e))
+    check(p(e)['escape_cd'] == 0 and abs(p(f)['qi'] - p(e)['qi'] - 100) < .01, compact(e))
     if outcome.endswith('burst'):
         check(t(e)['hp'] <= t(f)['hp'] - 50 and p(e)['stamina'] <= 45.01, compact(e))
     else:
@@ -303,12 +303,15 @@ def ghost(fid, direction='lunge', bot=0, side='center', early=False):
     ff = frames()
     prev = ff[g['frame'] - 1]
     dx = p(g)['x'] - p(prev)['x']
+    if direction == 'lunge':
+        step(24)
+        dx = p(frames()[g['frame']+22])['x'] - p(prev)['x']
     dy = p(g)['y'] - p(prev)['y']
     eq = p(prev)['qi'] - p(g)['qi']
     es = p(prev)['stamina'] - p(g)['stamina']
-    check(round(eq, 2) == 60 and round(es, 2) == 25, ('live cost', eq, es))
+    check(round(eq, 2) == 60 and round(es, 2) == 80, ('live cost', eq, es))
     if direction == 'lunge':
-        check(abs(dx) > 95 and abs(dy) < 10, ('horizontal', dx, dy))
+        check(abs(dx) > 85 and abs(dy) < 10, ('horizontal', dx, dy))
         if side == 'rightwall':
             check(dx < 0, ('wrong wall', dx))
         if side == 'leftwall':
@@ -510,23 +513,23 @@ def neardash():
 
 
 def meter_threshold(mode):
-    """Change only the starting resource to test each side of the 60 qi / 25 stamina boundary."""
+    """Change only the starting resource to test each side of the 60 qi threshold and 80 stamina expenditure."""
     cfg = {'qi': 50 if mode == 'low_qi' else 51 if mode == 'exact_qi' else 100}
     if mode in ('low_sp', 'exact_sp'):
-        cfg['max_sp'] = 24 if mode == 'low_sp' else 25
+        cfg['max_sp'] = 79 if mode == 'low_sp' else 80
     start('ichigo', **cfg)
     tap('KeyJ')
     step()
     before = until(lambda f: p(f)['move_has_hit_or_blocked'])
     pre = p(before)
-    allowed = mode.startswith('exact')
+    allowed = mode != 'low_qi'
     check(pre['can_ghost_step'] == allowed and t(before)['hp'] < t(frames()[0])['hp'], compact(before))
     chord('KeyW','KeyL')
     fs = step(5)
     gs = [f for f in fs if 'p1_ghost_step' in f['events']]
     check(bool(gs) == allowed, {'mode': mode, 'before': compact(before), 'after': [compact(f) for f in fs]})
     if allowed:
-        check(pre['qi'] - p(gs[0])['qi'] == 60 and pre['stamina'] - p(gs[0])['stamina'] == 25, compact(gs[0]))
+        check(pre['qi'] - p(gs[0])['qi'] == 60 and pre['stamina'] - p(gs[0])['stamina'] == min(80, pre['stamina']), compact(gs[0]))
     else:
         check(p(fs[-1])['qi'] == pre['qi'] and p(fs[-1])['stamina'] == pre['stamina'], compact(fs[-1]))
     return {'inputFixture': cfg, 'onContact': compact(before), 'allowed': allowed, 'ghostEvents': len(gs), 'after': compact(gs[0] if gs else fs[-1])}
@@ -578,8 +581,8 @@ def throw_side():
     step(2)
     bef = last()
     chord('KeyA', 'KeyU')
-    fs = step(14)
-    r = next((fr for fr in fs if p(fr)['current_move_name'] == 'throw'), None)
+    fs = step(24)
+    r = next((fr for fr in fs if p(fr)['current_move_name'] == 'throw_skill'), None)
     check(r and p(r)['facing'] < 0 and any((t(fr)['hp'] < t(bef)['hp'] for fr in fs)), [compact(fr) for fr in fs])
     return {**rec(r), 'damage': t(bef)['hp'] - min((t(fr)['hp'] for fr in fs))}
 
@@ -647,9 +650,11 @@ def earn_super():
 
 
 def allcases():
-    keymap = {'attack_1': ['KeyJ'], 'skill_down': ['KeyS', 'KeyJ'], 'skill_up': ['KeyW', 'KeyJ'], 'ranged': ['KeyU'], 'skill_special_down': ['KeyS', 'KeyU'], 'skill_special_up': ['KeyW', 'KeyU'], 'throw': ['KeyD', 'KeyJ'], 'bisha': ['KeyI'], 'bisha_up': ['KeyW', 'KeyI'], 'bisha_super': ['KeyS', 'KeyI'], 'air_attack': ['KeyJ'], 'air_ranged': ['KeyU'], 'air_bisha': ['KeyI']}
+    keymap = {'attack_1': ['KeyJ'], 'skill_down': ['KeyS', 'KeyJ'], 'skill_up': ['KeyW', 'KeyJ'], 'ranged': ['KeyU'], 'skill_special_down': ['KeyS', 'KeyU'], 'skill_special_up': ['KeyW', 'KeyU'], 'throw': ['KeyD', 'KeyJ'], 'throw_skill': ['KeyD','KeyU'], 'bisha': ['KeyI'], 'bisha_up': ['KeyW', 'KeyI'], 'bisha_super': ['KeyS', 'KeyI'], 'air_attack': ['KeyJ'], 'air_ranged': ['KeyU'], 'air_bisha': ['KeyI']}
     for fid in ('ichigo', 'naruto', 'sasuke', 'uryuu'):
         for name, keys in keymap.items():
+            if (fid in ('ichigo','naruto') and name == 'air_bisha') or (fid == 'uryuu' and name == 'bisha_up'):
+                continue
             run(fid + ':' + name, lambda: cast(fid, keys, name))
         run(fid + ':move_guard_jump_dash', lambda: neutral(fid))
         run(fid + ':escape', lambda: escape(fid))

@@ -1,4 +1,4 @@
-"""Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v3`.
+"""Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v5`.
 
 Single continuous BudgetedVecEnv training session with:
   * Dense KO-aligned reward shaping (net damage, spacing, anti-stall, time cost,
@@ -569,7 +569,7 @@ STAGE3_LATE_POOL = {
     "builtin:L1_SPAM_ATTACK": 0.10,
     "__snaps__": 0.15,
 }
-OFFENSIVE_ACTIONS = np.array([7, 8, 9, 10, 11, 12, 13, 14, 15, 16], dtype=np.int64)
+OFFENSIVE_ACTIONS = np.array([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], dtype=np.int64)
 ALL_OPPONENT_SPECS = [
     "builtin:L1_SPAM_ATTACK",
     "builtin:L1_SPAM_RANGED",

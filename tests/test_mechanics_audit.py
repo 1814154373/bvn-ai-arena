@@ -62,8 +62,10 @@ def at(f, n, i=0):
 def test_held_front_guard_has_no_single_frame_hole(make, second):
     env = make()
     f = replay(env, {1:A.ATTACK, second:A.ATTACK}, A.GUARD)
-    assert p(f[-1], 1)["hp"] == p(f[0], 1)["hp"]
+    # BVN 3.8.8.6 held guard takes 5% chip on blocked attacks (40 + 50 -> 4.5 chip), never a clean hit.
+    assert env.stats()["p1_hits_landed"] == 0
     assert env.stats()["p2_blocks"] == 2  # neither attack may have simply missed
+    assert p(f[0], 1)["hp"] - p(f[-1], 1)["hp"] == pytest.approx(4.5, abs=0.05)
 
 
 @pytest.mark.parametrize("roster_id", ROSTER)
@@ -84,9 +86,9 @@ def test_older_projectile_cannot_confirm_new_cast_of_same_move(make):
     # Stress cast identity: first slow shot arrives while another U is active.
     def slow(moves):
         moves["ranged"]["projectiles"][0].update(vx=4.0, ttl=120)
-    f = replay(make(gap=230, mod_moves=slow), {1:A.RANGED, 32:A.RANGED}, end=58)
+    f = replay(make(gap=260, mod_moves=slow), {1:A.RANGED, 38:A.RANGED}, end=68)
     hits = [n for n in range(1,len(f)) if at(f,n,1)["hp"] < at(f,n-1,1)["hp"]]
-    assert hits and hits[0] > 32
+    assert hits and hits[0] > 38
     assert at(f,hits[0])["current_move_name"] == "ranged"
     assert not at(f,hits[0])["move_has_hit_or_blocked"]
     assert at(f,hits[0])["can_ghost_step"]  # ordinary free movement is independent of projectile ownership
@@ -95,21 +97,22 @@ def test_older_projectile_cannot_confirm_new_cast_of_same_move(make):
 def test_ghost_distance_and_guardstun_release(make):
     f = replay(make(), {1:A.ATTACK,8:A.GHOST_DOWN}, {**dict.fromkeys(range(1,9), A.GUARD), 9:A.DASH}, end=12)
     assert "p1_ghost_step" in f[8]["events"]
-    assert abs(at(f,8)["x"]-at(f,7)["x"]) == pytest.approx(140, abs=1e-3)
+    assert abs(at(f,12)["x"]-at(f,7)["x"]) == pytest.approx(16, abs=1e-3)
     assert at(f,7,1)["stun_remaining"] > 0 and at(f,8,1)["stun_remaining"] == 0
     assert at(f,9,1)["state"] == 3  # defender can dash, not merely change facing
 
 
-@pytest.mark.parametrize("roster_id,damage",list(zip(ROSTER, [75,78,76,68])))
+@pytest.mark.parametrize("roster_id,damage",list(zip(ROSTER, [50,50,50,50])))
 def test_throw_breaks_guard_only_on_contact(make,roster_id,damage):
     near = make(p1=roster_id,gap=46)
     near_mask = near.action_masks()[0].copy()
-    f = replay(near, {1:A.THROW}, A.GUARD, end=28)
+    f = replay(near, {1:A.THROW}, A.GUARD, end=54)
     assert near.stats()["p1_damage_dealt"] == pytest.approx(damage)
-    assert any(p(t,1)["state"] == 9 for t in f)
+    # Real BVN 3.8.8.6 D+J throw deals 50 dmg with hurtType=0 (60f Hitstun, no instant KD).
+    assert any(p(t,1)["state"] == 6 and p(t,1)["stun_remaining"] >= 50 for t in f)
     far = make(p1=roster_id,gap=480)
     assert np.array_equal(near_mask, far.action_masks()[0]), "current range leaked via mask"
-    f = replay(far, {1:A.THROW}, A.GUARD, end=28)
+    f = replay(far, {1:A.THROW}, A.GUARD, end=54)
     assert any(p(t)["current_move_name"] == "throw" for t in f), "a whiff is legal"
     assert p(f[-1],1)["hp"] == p(f[0],1)["hp"]
 
@@ -129,22 +132,23 @@ def test_throw_mask_cannot_leak_changed_enemy_before_250ms(make):
 
 
 def test_ghost_followup_suppresses_meter_and_scales_different_skill(make):
-    f = replay(make(),{1:A.SKILL_DOWN,11:A.GHOST_DOWN,12:A.ATTACK})
+    # Real 3.8.8.6 Ichigo S+U (skill_special_down) lands on frame 8 with hurtType=0 (33f hitstun).
+    f = replay(make(),{1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.ATTACK})
     assert at(f,10,1)["hp"] < at(f,0,1)["hp"]
     first = at(f,11,1)["hp"]
     after = [fr for fr in f[12:] if p(fr,1)["hp"]<first]
     assert after, "different follow-up must still connect"
-    # Fixed data: ordinary second-hit jab without ghost modifier deals 42 * .92.
+    # Fixed data: ordinary jab deals 40.0 (3.8.8.6 powerRate=1.0), ghost follow-up scales it by 0.70 -> 28.0.
     dmg = first-p(after[0],1)["hp"]
-    assert 0 < dmg < 42 * .92 - .02
+    assert 0 < dmg < 40.0 - 0.02
     assert p(after[0])["qi"] == pytest.approx(at(f,11)["qi"])
 
 
 def test_repeat_skill_no_more_damage_and_forces_knockdown(make):
-    f = replay(make(), {1:A.SKILL_DOWN,11:A.GHOST_DOWN,12:A.SKILL_DOWN})
+    f = replay(make(), {1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.SKILL_SPECIAL_DOWN})
     initial_damage = at(f,0,1)["hp"] - at(f,10,1)["hp"]
     assert initial_damage > 0
-    assert at(f,12)["current_move_name"] == "skill_down"
+    assert at(f,12)["current_move_name"] == "skill_special_down"
     assert min(p(t,1)["hp"] for t in f[11:]) == pytest.approx(at(f,10,1)["hp"])
     assert any(p(t,1)["state"] == 9 for t in f[12:26])
 
@@ -158,12 +162,12 @@ def test_dropped_combo_enters_knockdown_not_idle(make):
 
 
 def test_protected_knockdown_cannot_fast_wake_but_normal_throw_can(make):
-    # Lower the combo threshold only in this fixture; no need to force a 10-hit route.
+    # Lower the combo threshold only in this fixture; real 3.8.8.6 S+J (Launch) opens fast-wake on floor bounce.
     for is_protected in (False,True):
         env = make(rule_overrides={"combo_max_hits":1} if is_protected else {})
-        attacker={1:A.ATTACK if is_protected else A.THROW}
-        defender={n:A.DASH for n in range(12,85)}
-        f = replay(env, attacker, defender, end=90)
+        attacker={1:A.ATTACK if is_protected else A.SKILL_DOWN}
+        defender={n:A.DASH for n in range(18,90)}
+        f = replay(env, attacker, defender, end=95)
         assert any(p(fr,1)["state"] == 9 for fr in f)
         fast = any("p2_fast_wakeup" in fr["events"] for fr in f)
         assert fast == (not is_protected)
@@ -173,7 +177,7 @@ def test_atomic_action_and_observation_sizes(make):
     env=make()
     o1,o2=env.reset(seed=21)
     assert o1.shape == o2.shape == (OBS_DIM,) and OBS_DIM==84
-    assert len(env.action_masks()[0]) == 20
+    assert len(env.action_masks()[0]) == 21
     # Existing non-ghost controls retain their numbers. New v3 policies require 20 outputs.
     assert [int(a) for a in (A.NOOP,A.GUARD,A.THROW,A.GHOST_RISE,A.ESCAPE,A.GHOST_DOWN)] == [0,5,13,17,18,19]
 
@@ -223,12 +227,15 @@ def test_air_ghost_direction_is_an_input_not_hidden_autotarget(make):
 
 
 def test_guard_needs_prior_commitment_not_a_zero_frame_parry(make):
-    def damage(first_guard_frame):
+    def outcome(first_guard_frame):
         env=make()
         replay(env, {1:A.ATTACK}, dict.fromkeys(range(first_guard_frame,20),A.GUARD),end=21)
-        return env.stats()["p1_damage_dealt"]
-    assert damage(1)==0
-    assert damage(7)>0  # this jab contacts on frame seven
+        st = env.stats()
+        return st["p1_damage_dealt"], st["p1_hits_landed"], st["p2_blocks"]
+    dmg1, hits1, blocks1 = outcome(1)
+    dmg6, hits6, blocks6 = outcome(6)  # 3.8.8.6 Ichigo jab (startup=5) contacts on frame 6
+    assert hits1 == 0 and blocks1 == 1 and dmg1 == pytest.approx(40.0 * 0.05, abs=0.05)
+    assert hits6 == 1 and blocks6 == 0 and dmg6 >= 40.0 - 0.01
 
 
 def test_head_on_airborne_bodies_do_not_swap_through_each_other(make):
@@ -271,24 +278,27 @@ def test_super_locks_only_current_hit_unless_strong_break(make, strong):
     def controlled(moves):
         m=moves["bisha"]
         m.update(move_vx=0,move_vy=0)
-        m["projectiles"][0].update(strong_guard_break=strong,hitstun=75,knockback_x=0,knockback_y=0,is_knockdown=False)
-    f=replay(make(mod_moves=controlled),{1:A.BISHA,42:A.ATTACK},{50:A.ESCAPE},end=56)
+        m["projectiles"][0].update(
+            strong_guard_break=strong,hitstun=85,knockback_x=0,knockback_y=0,
+            is_knockdown=False,hurt_type="normal",max_hits=1,piercing=False,
+        )
+    f=replay(make(mod_moves=controlled),{1:A.BISHA,46:A.ATTACK},{55:A.ESCAPE},end=62)
     hits=[n for n in range(1,len(f)) if at(f,n,1)["hp"]<at(f,n-1,1)["hp"]]
     assert len(hits)==2 and at(f,hits[-1])["current_move_name"]=="attack_1"
     assert not at(f,hits[0],1)["can_escape"]
     assert at(f,hits[-1],1)["can_escape"] == (not strong)
-    assert (at(f,50,1)["escape_cd"] == 0) == strong
+    assert (at(f,55,1)["qi"] < at(f,54,1)["qi"]) == (not strong)
 
 
-def test_v3_20_logit_onnx_runs_on_matching_env_mask(make,tmp_path):
-    # A tiny identity graph using the 84-wide observation + v3 20-wide mask contract.
+def test_v5_21_logit_onnx_runs_on_matching_env_mask(make,tmp_path):
+    # A tiny identity graph using the 84-wide observation + v5 21-wide mask contract.
     # No training, large model, GPU, or network required.
     import onnx
     from onnx import helper, TensorProto
     from bvn_arena import OnnxPolicyBot
     obs=helper.make_tensor_value_info("obs",TensorProto.FLOAT,[1,84])
-    mask=helper.make_tensor_value_info("action_mask",TensorProto.FLOAT,[1,20])
-    logits=helper.make_tensor_value_info("logits",TensorProto.FLOAT,[1,20])
+    mask=helper.make_tensor_value_info("action_mask",TensorProto.FLOAT,[1,21])
+    logits=helper.make_tensor_value_info("logits",TensorProto.FLOAT,[1,21])
     g=helper.make_graph([helper.make_node("Identity",["action_mask"],["logits"])],"v3_agent",[obs,mask],[logits])
     model=helper.make_model(g,opset_imports=[helper.make_opsetid("",17)])
     model.ir_version=9
@@ -298,7 +308,7 @@ def test_v3_20_logit_onnx_runs_on_matching_env_mask(make,tmp_path):
     o,_=env.reset()
     legal=env.action_masks()[0]
     a=OnnxPolicyBot(target,mask_invalid_actions=True).act(o,legal)
-    assert 0 <= a < 20 and legal[a]
+    assert 0 <= a < 21 and legal[a]
 
 def test_training_override_keeps_normal_hitstun_recovery(make):
     frames = replay(make(rule_overrides={"training_mode": True}), {1: A.ATTACK})
@@ -319,7 +329,7 @@ def test_blocked_ghost_same_frame_dash_works_on_either_player(make):
         assert at(frames, 8, i)["invuln_frames"] > 0
 
 
-@pytest.mark.parametrize("invuln,expected_damage", [(0, 75), (10, 0)])
+@pytest.mark.parametrize("invuln,expected_damage", [(0, 50), (10, 0)])
 def test_throw_checks_target_invulnerability_independent_of_range(make, invuln, expected_damage):
     # Cancel only the defender's horizontal dash motion in this fixture. Both
     # variants therefore occupy exactly the same space during the active grab.
@@ -327,8 +337,8 @@ def test_throw_checks_target_invulnerability_independent_of_range(make, invuln, 
         gap=46, p2="naruto",
         mod_defender=lambda cfg: cfg.update(dash_speed=0, dash_invuln_frames=invuln),
     )
-    frames = replay(env, {1: A.THROW}, {6: A.DASH}, end=23)
-    assert at(frames, 6, 1)["state"] == 3
+    frames = replay(env, {1: A.THROW}, {5: A.DASH}, end=48)
+    assert at(frames, 5, 1)["state"] == 3
     assert env.stats()["p1_damage_dealt"] == pytest.approx(expected_damage)
 
 @pytest.mark.parametrize(
@@ -347,18 +357,21 @@ def test_sasuke_late_second_or_fourth_tap_spawns_a_fireball(make, frames_to_pres
     assert "ranged" in moves
     assert moves.index(required_swords[-1]) < moves.index("ranged")
     if required_swords[-1] == "z_attack_4":
-        # Sword four knocks down. A valid cancel still launches a fireball,
-        # but it must not damage or confirm on a prone target.
+        # Real 3.8.8.6 Sasuke J4 (z_attack_4) has hurtType=0 (Hitstun, state==6), so the
+        # canceled fireball connects directly into Hitstun and deals full 60 damage.
         cast = moves.index("ranged")
-        assert at(frames, cast, 1)["state"] == 9
-        assert frames[48]["projectiles"]
-        assert all(p(fr, 1)["hp"] == at(frames, cast, 1)["hp"]
-                   and not p(fr)["move_has_hit_or_blocked"] for fr in frames[cast:])
+        assert at(frames, cast, 1)["state"] == 6
+        assert any(
+            p(fr)["current_move_name"] == "ranged"
+            and p(fr)["move_has_hit_or_blocked"]
+            and p(fr, 1)["hp"] < at(frames, cast, 1)["hp"]
+            for fr in frames[cast + 1:]
+        )
         guarded = replay(make(p1="sasuke", gap=55, center=1107.5),
                          dict.fromkeys(frames_to_press, A.ATTACK), A.GUARD, end=56)
-        assert at(guarded, 48)["current_move_name"] == "ranged"
-        assert at(guarded, 48)["move_has_hit_or_blocked"]
-        assert at(guarded, 48, 1)["state"] == 7
+        assert at(guarded, 46)["current_move_name"] == "ranged"
+        assert at(guarded, 46)["move_has_hit_or_blocked"]
+        assert at(guarded, 46, 1)["state"] == 7
         return
     # At this near-wall spacing the fireball touches on its spawn frame and is
     # retired before replay capture. Assert the owning cast confirms and deals
@@ -378,29 +391,31 @@ def test_sasuke_held_j_chain_does_not_accidentally_fireball(make):
     moves = [p(fr)["current_move_name"] for fr in frames]
     assert "z_attack_4" in moves and "ranged" not in moves
 
-@pytest.mark.parametrize("second_start,continues", [(14, True), (15, False)])
+@pytest.mark.parametrize("second_start,continues", [(13, True), (14, False)])
 def test_contact_on_last_stun_frame_beats_drop_but_not_one_frame_late(make, second_start, continues):
-    # First jab lands on frame 7 with 17 stun frames. Make the second contact
-    # unambiguous by using a stationary, broad hit region active for just one frame.
+    # First jab (startup=5) lands on frame 6 with 17 stun frames (last stun frame = 22).
+    # Allow attack_1 -> skill_down cancel only in this controlled fixture to test the exact 1f boundary.
     def single_frame(moves):
+        moves["attack_1"]["hitstun"] = 17
+        moves["attack_1"]["cancel_on_hit"].append("skill_down")
         move = moves["skill_down"]
         move.update(startup=10, active=1, hit_interval=0, move_vx=0, move_vy=0)
         move["hitbox"].update(ox=0, w=360, h=260)
     frames = replay(make(mod_moves=single_frame), {1: A.ATTACK, second_start: A.SKILL_DOWN}, end=30)
-    assert at(frames, 7, 1)["state"] == 6
+    assert at(frames, 6, 1)["state"] == 6
     assert at(frames, second_start)["current_move_name"] == "skill_down"
-    earlier_hp = at(frames, 23, 1)["hp"]
-    assert (at(frames, 25, 1)["hp"] < earlier_hp) == continues
+    earlier_hp = at(frames, 22, 1)["hp"]
+    assert (at(frames, 24, 1)["hp"] < earlier_hp) == continues
     if continues:
-        assert at(frames, 24, 1)["combo_hits_taken"] == 2
+        assert at(frames, 23, 1)["combo_hits_taken"] == 2
     else:
-        assert at(frames, 24, 1)["knockdown_protected"]
+        assert at(frames, 23, 1)["knockdown_protected"]
 
 
 def test_ordinary_guard_break_only_blocks_escape_for_its_own_hit(make):
     def ordinary_break(moves):
         moves["attack_1"].update(breaks_guard=True, no_escape=True, strong_guard_break=False)
-    frames = replay(make(mod_moves=ordinary_break), {1: A.ATTACK, 12: A.SKILL_DOWN}, end=30)
+    frames = replay(make(mod_moves=ordinary_break), {1: A.ATTACK, 10: A.ATTACK}, end=30)
     hits = [n for n in range(1, len(frames)) if at(frames, n, 1)["hp"] < at(frames, n-1, 1)["hp"]]
     assert len(hits) == 2
     assert not at(frames, hits[0], 1)["can_escape"]
@@ -413,13 +428,13 @@ def test_ordinary_guard_break_only_blocks_escape_for_its_own_hit(make):
 def test_corner_rethrows_allow_wakeup_and_jump(make, attacker, defender, side):
     pair = (attacker, defender) if side == 0 else (defender, attacker)
     env = make(p1=pair[0], p2=pair[1], center=1145 if side == 0 else 55, gap=46)
-    throws = {n: A.THROW for n in range(1, 91)}
-    jumps = {n: A.JUMP for n in range(12, 91)}
+    throws = {n: A.THROW for n in range(1, 176)}
+    jumps = {n: A.JUMP for n in range(12, 176)}
     inputs = (throws, jumps) if side == 0 else (jumps, throws)
-    frames = replay(env, *inputs, end=90)
+    frames = replay(env, *inputs, end=175)
     target = [p(frame, 1-side) for frame in frames]
     hits = [n for n in range(1, len(target)) if target[n]["hp"] < target[n-1]["hp"]]
-    assert hits and hits[0] < 12
+    assert hits and 33 < hits[0] < 46
     assert all(target[n-1]["state"] not in (9, 10) for n in hits)
     states = [f["state"] for f in target]
     assert states.index(9) < states.index(10) < states.index(2)
@@ -431,13 +446,397 @@ def test_low_stamina_defender_recovers_before_next_throw():
     env = BvnDualEnv("ichigo", "ichigo", seed=42, map_id="standard_arena",
                      record_replay=True, mirror_p2=True)
     env.reset(42)
-    for n in range(1, 301):
+    for n in range(1, 341):
         defense = A.DASH if n == 1 or n > 95 else A.MOVE_LEFT if n == 95 else A.MOVE_RIGHT
         env.step(A.MOVE_RIGHT if n <= 203 else A.THROW, defense)
     frames = json.loads(env.export_replay_json("rush", "dash"))["frames"]
     target = [p(frame, 1) for frame in frames]
     down = [f for f in target if f["state"] == 9 and f["on_ground"]]
-    assert down and min(f["stamina"] for f in down) < 5
-    assert max(f["stamina"] for f in down) >= 10
+    assert min(f["stamina"] for f in target[200:260]) < 5
+    assert down and max(f["stamina"] for f in down) >= 25
     assert any(f["state"] == 10 for f in target)
     assert all(b["hp"] == a["hp"] for a, b in zip(target, target[1:]) if a["state"] in (9, 10))
+
+
+@pytest.mark.parametrize(
+    "fighter,act,gap,expected_hits",
+    [
+        ("ichigo", A.BISHA, 70, [100.0, 100.0, 150.0]),
+        ("ichigo", A.BISHA, 175, [100.0, 100.0, 150.0]),
+        ("ichigo", A.BISHA_UP, 60, [300.0]),
+        ("ichigo", A.BISHA_SUPER, 80, [550.0]),
+        ("ichigo", A.BISHA_SUPER, 180, [550.0]),
+        ("naruto", A.BISHA, 65, [20.0] * 8 + [160.0]),
+        ("naruto", A.BISHA, 175, [20.0] * 8 + [160.0]),
+        ("naruto", A.BISHA_UP, 60, [20.0] * 5 + [40.0]),
+        ("naruto", A.BISHA_SUPER, 75, [10.0, 10.0, 10.0, 30.0] + [50.0] * 8 + [100.0]),
+        ("naruto", A.BISHA_SUPER, 175, [10.0, 10.0, 10.0, 30.0] + [50.0] * 8 + [100.0]),
+        ("sasuke", A.BISHA, 70, [350.0]),
+        ("sasuke", A.BISHA, 175, [350.0]),
+        ("sasuke", A.BISHA_UP, 60, [30.0, 30.0, 30.0, 30.0, 50.0, 100.0]),
+        ("sasuke", A.BISHA_SUPER, 75, [40.0, 120.0, 80.0, 80.0, 20.0, 20.0, 20.0, 20.0, 20.0, 180.0]),
+        ("sasuke", A.BISHA_SUPER, 175, [40.0, 120.0, 80.0, 80.0, 20.0, 20.0, 20.0, 20.0, 20.0, 180.0]),
+        ("uryuu", A.BISHA, 80, [300.0]),
+        ("uryuu", A.BISHA, 175, [300.0]),
+        ("uryuu", A.BISHA_SUPER, 80, [70.0, 70.0, 70.0, 70.0, 270.0]),
+        ("uryuu", A.BISHA_SUPER, 175, [70.0, 70.0, 70.0, 70.0, 270.0]),
+    ],
+)
+def test_all_four_fighters_supers_deliver_full_multihit_without_hit1_knockdown(make, fighter, act, gap, expected_hits):
+    env = make(p1=fighter, p2="naruto", gap=gap, qi=300)
+    frames = replay(env, {1: act}, end=120)
+    hits = [
+        round(at(frames, n - 1, 1)["hp"] - at(frames, n, 1)["hp"], 2)
+        for n in range(1, len(frames))
+        if at(frames, n, 1)["hp"] < at(frames, n - 1, 1)["hp"] - 1e-4
+    ]
+    assert hits == expected_hits, f"{fighter} {act} @ gap={gap}: got {hits}, expected {expected_hits}"
+    # Every multi-hit super must keep defender out of Knockdown on hit 1 so all follow-ups connect
+    if len(expected_hits) > 1:
+        first_hit_frame = next(
+            n for n in range(1, len(frames))
+            if at(frames, n, 1)["hp"] < at(frames, n - 1, 1)["hp"] - 1e-4
+        )
+        assert at(frames, first_hit_frame, 1)["state"] != 9
+
+
+@pytest.mark.parametrize(
+    "fighter,cmds,gap,expected_hits,expected_dmg",
+    [
+        ("ichigo", {1: A.ATTACK, 8: A.ATTACK, 17: A.ATTACK, 27: A.BISHA}, 52, 6, 510.0),
+        ("ichigo", {1: A.ATTACK, 8: A.ATTACK, 17: A.ATTACK, 27: A.BISHA_UP}, 52, 4, 460.0),
+        ("ichigo", {1: A.SKILL_UP, 20: A.BISHA_UP}, 55, 4, 400.0),
+        ("ichigo", {1: A.SKILL_SPECIAL_DOWN, 14: A.BISHA_SUPER}, 55, 2, 660.0),
+        ("naruto", {1: A.ATTACK, 8: A.ATTACK, 16: A.ATTACK, 26: A.ATTACK, 36: A.BISHA}, 52, 13, 470.0),
+        ("naruto", {1: A.RANGED, 18: A.SKILL_SPECIAL_DOWN, 36: A.SKILL_DOWN}, 58, 9, 300.0),
+        ("sasuke", {1: A.ATTACK, 7: A.ATTACK, 14: A.ATTACK, 23: A.ATTACK, 34: A.BISHA}, 52, 5, 520.0),
+        ("sasuke", {1: A.SKILL_SPECIAL_UP, 18: A.BISHA}, 52, 8, 390.0),
+        ("uryuu", {1: A.ATTACK, 10: A.ATTACK, 24: A.ATTACK, 38: A.BISHA}, 60, 7, 480.0),
+        ("uryuu", {1: A.ATTACK, 10: A.ATTACK, 24: A.ATTACK, 38: A.BISHA_SUPER}, 60, 11, 730.0),
+    ],
+)
+def test_all_four_fighters_combo_and_juggle_routes_connect(make, fighter, cmds, gap, expected_hits, expected_dmg):
+    env = make(p1=fighter, p2="naruto", gap=gap, qi=300)
+    frames = replay(env, cmds, end=120)
+    hits = [n for n in range(1, len(frames)) if at(frames, n, 1)["hp"] < at(frames, n - 1, 1)["hp"] - 1e-4]
+    dmg = at(frames, 0, 1)["hp"] - at(frames, len(frames) - 1, 1)["hp"]
+    assert len(hits) == expected_hits, f"{fighter} combo landed {len(hits)} != {expected_hits} hits"
+    assert dmg == pytest.approx(expected_dmg, abs=0.1), f"{fighter} combo dealt {dmg:.1f} != {expected_dmg}"
+
+
+def test_small_skills_do_not_instantly_knock_down_in_training_mode(make):
+    # Exact 3.8.8.6 hurtType=0 ground skills across all 4 fighters keep opponent in Hitstun (never instant KD).
+    normal_skills = [
+        ("ichigo", A.SKILL_UP, 55, [20.0, 20.0, 60.0]),
+        ("ichigo", A.SKILL_SPECIAL_DOWN, 55, [110.0]),
+        ("naruto", A.SKILL_UP, 55, [20.0, 10.0]),
+        ("naruto", A.RANGED, 75, [20.0, 20.0, 20.0]),
+        ("naruto", A.SKILL_SPECIAL_DOWN, 55, [20.0, 20.0, 20.0, 20.0, 20.0]),
+        ("sasuke", A.SKILL_DOWN, 55, [20.0, 20.0, 60.0]),
+        ("sasuke", A.RANGED, 70, [60.0]),
+        ("uryuu", A.SKILL_UP, 55, [20.0, 80.0]),
+        ("uryuu", A.SKILL_SPECIAL_DOWN, 65, [20.0, 20.0, 20.0, 20.0]),
+    ]
+    for fighter, act, gap, exp_hits in normal_skills:
+        env = make(p1=fighter, p2="naruto", gap=gap, rule_overrides={"training_mode": True})
+        frames = replay(env, {1: act}, end=70)
+        hits = [
+            round(at(frames, n - 1, 1)["hp"] - at(frames, n, 1)["hp"], 2)
+            for n in range(1, len(frames))
+            if at(frames, n, 1)["hp"] < at(frames, n - 1, 1)["hp"] - 1e-4
+        ]
+        assert hits == exp_hits, f"{fighter} {act}: got {hits}, expected {exp_hits}"
+        assert any(p(fr, 1)["state"] == 6 for fr in frames), f"{fighter} {act} missed"
+        assert not any(p(fr, 1)["state"] == 9 for fr in frames), f"{fighter} {act} caused unexpected KD"
+
+    # Real 3.8.8.6 disabled moves (Ichigo KI, Naruto KI, Uryuu W+I) and 0-dmg mobility (Sasuke W+J, Uryuu S+J).
+    for fighter, cmds in [
+        ("ichigo", {1: A.JUMP, 10: A.BISHA}),
+        ("naruto", {1: A.JUMP, 10: A.BISHA}),
+        ("uryuu", {1: A.BISHA_UP}),
+        ("sasuke", {1: A.SKILL_UP}),
+        ("uryuu", {1: A.SKILL_DOWN}),
+    ]:
+        env = make(p1=fighter, p2="naruto", gap=55, qi=300, rule_overrides={"training_mode": True})
+        frames = replay(env, cmds, end=45)
+        assert p(frames[-1], 1)["hp"] == p(frames[0], 1)["hp"], f"{fighter} {cmds} should deal 0 dmg"
+
+    # Real 3.8.8.6 isBreakDef guard stamina drain: 100 stamina holds at 10 (Ichigo/Naruto S+J), <= 90 breaks.
+    for fighter, brk_cmds in [
+        ("ichigo", {1: A.ATTACK, 9: A.ATTACK, 18: A.SKILL_DOWN}),
+        ("naruto", {1: A.RANGED, 30: A.SKILL_DOWN}),
+    ]:
+        env_hold = make(p1=fighter, p2="ichigo", gap=55, rule_overrides={"training_mode": True})
+        f_hold = replay(env_hold, {1: A.SKILL_DOWN}, A.GUARD, end=40)
+        assert min(p(fr, 1)["stamina"] for fr in f_hold) == pytest.approx(10.0, abs=0.5)
+        assert not any("p2_guard_break" in fr["events"] for fr in f_hold)
+        assert p(f_hold[0], 1)["hp"] - p(f_hold[-1], 1)["hp"] == pytest.approx(7.0, abs=0.1)
+
+        # After normal blockstring chips stamina <= 90, S+J's -90 stamina drain breaks guard!
+        env_brk = make(p1=fighter, p2="ichigo", gap=55, rule_overrides={"training_mode": True})
+        f_brk = replay(env_brk, brk_cmds, A.GUARD, end=60)
+        assert any("p2_guard_break" in fr["events"] for fr in f_brk)
+
+    # Real 3.8.8.6 heavy slam moves (hity >= 10): Ichigo KU, Naruto KU, Uryuu KI emit heavy_slam (no bounce).
+    for fighter, cmds, gap, exp_dmg in [
+        ("ichigo", {1: A.JUMP, 14: A.RANGED}, 70, 120.0),
+        ("naruto", {1: A.JUMP, 10: A.RANGED}, 85, 80.0),
+        ("uryuu", {1: A.JUMP, 14: A.BISHA}, 75, 280.0),
+    ]:
+        env = make(p1=fighter, p2="ichigo", gap=gap, qi=300, rule_overrides={"training_mode": True})
+        frames = replay(env, cmds, end=90)
+        assert p(frames[0], 1)["hp"] - p(frames[-1], 1)["hp"] == pytest.approx(exp_dmg, abs=0.1)
+        assert any("p2_heavy_slam" in fr["events"] for fr in frames), f"{fighter} heavy slam missing"
+        assert not any("p2_floor_bounce" in fr["events"] for fr in frames), f"{fighter} heavy slam should not bounce"
+
+
+def test_practice_dummy_live_session_enables_training_mode():
+    from pathlib import Path
+    from bvn_arena.dashboard_server import ArenaHubService
+    svc = ArenaHubService(Path(__file__).resolve().parents[1])
+    dummy_res = svc.start_play_session({"p1_fighter": "ichigo", "p2_fighter": "naruto", "p2_spec": "builtin:L0"})
+    try:
+        sess = svc._play_sessions[dummy_res["session_id"]]
+        # Walk close to the dummy, land a jab, then wait for stun recovery.
+        for _ in range(120):
+            sess["env"].step(int(A.MOVE_RIGHT), int(A.NOOP))
+        sess["env"].step(int(A.ATTACK), int(A.NOOP))
+        for _ in range(50):
+            sess["env"].step(int(A.NOOP), int(A.NOOP))
+        rep = json.loads(sess["env"].export_replay_json("p1", "p2"))
+        states = [fr["fighters"][1]["state"] for fr in rep["frames"]]
+        assert 6 in states, "expected jab to hit practice dummy"
+        start = states.index(6)
+        assert next(s for s in states[start + 1:] if s != 6) == 0, "builtin:L0 should recover to Idle (training_mode)"
+    finally:
+        svc.stop_play_session({"session_id": dummy_res["session_id"], "discard": True})
+
+
+def test_3886_exact_qi_stamina_and_guard_break_formulas(make):
+    # 1. Exact 3.8.8.6 attacker & defender qi gain on BOTH clean hit and guarded block (starting from qi=0)
+    qi_cases = [
+        ("ichigo", A.ATTACK, 55, 6.8, 3.2),
+        ("ichigo", A.SKILL_DOWN, 55, 25.0, 11.2),
+        ("ichigo", A.RANGED, 80, 17.0, 9.6),
+        ("naruto", A.ATTACK, 55, 3.4, 1.6),
+        ("naruto", A.RANGED, 75, 11.0, 4.8),
+        ("uryuu", A.ATTACK, 65, 3.0, 2.4),
+        ("uryuu", A.RANGED, 80, 19.0, 11.2),
+    ]
+    for fighter, act, gap, exp_q1, exp_q2 in qi_cases:
+        for guard_mode in (A.NOOP, A.GUARD):
+            env = make(p1=fighter, p2="ichigo" if fighter != "ichigo" else "naruto",
+                       gap=gap, qi=0, rule_overrides={"training_mode": True})
+            frames = replay(env, {1: act}, guard_mode, end=65)
+            assert p(frames[-1], 0)["qi"] == pytest.approx(exp_q1, abs=0.05), (fighter, act, guard_mode)
+            assert p(frames[-1], 1)["qi"] == pytest.approx(exp_q2, abs=0.05), (fighter, act, guard_mode)
+
+    # 2. Skill cast +5.0 qi on whiff (sasuke W+J, uryuu S+J, naruto W+J far)
+    for fighter, act in [("sasuke", A.SKILL_UP), ("uryuu", A.SKILL_DOWN), ("naruto", A.SKILL_UP)]:
+        env = make(p1=fighter, p2="ichigo", gap=350, qi=0, rule_overrides={"training_mode": True})
+        frames = replay(env, {1: act}, end=30)
+        assert p(frames[-1], 0)["qi"] == pytest.approx(5.0, abs=0.05), (fighter, act)
+
+    # 3. Exact 3.8.8.6 dash stamina cost = 20.0 (100 -> 80), 48f delay, +1.0/f standing recovery
+    env_dash = make(p1="ichigo", p2="naruto", gap=300, qi=0, rule_overrides={"training_mode": True})
+    f_dash = replay(env_dash, {2: A.DASH}, end=70)
+    assert min(p(fr, 0)["stamina"] for fr in f_dash) == pytest.approx(80.0, abs=0.05)
+    assert p(f_dash[49], 0)["stamina"] == pytest.approx(80.0, abs=0.05)
+    assert p(f_dash[51], 0)["stamina"] == pytest.approx(82.0, abs=0.05)
+
+    # 4. Real 3.8.8.6 uryuu S+I vs full 100-stamina guard (start both at 250 qi with fixture qi_cost=250 >= 100):
+    #    4x70 chip (3.5 each, -14 sp each -> 44 sp, +5.6 qi each -> +22.4) +
+    #    hit 5 (270, needs 50 > 44 -> breaks! 10% dmg = 27 -> total 41.0 dmg, +20.0 cap qi -> +42.4, 96f overload pause)
+    env_ug = make(
+        p1="uryuu", p2="ichigo", gap=80, qi=250,
+        rule_overrides={"training_mode": True},
+        mod_moves=lambda mv: mv["bisha_super"].update(qi_cost=250.0),
+    )
+    f_ug = replay(env_ug, {1: A.BISHA_SUPER}, {n: A.GUARD for n in range(1, 70)}, end=180)
+    assert p(f_ug[0], 1)["hp"] - p(f_ug[-1], 1)["hp"] == pytest.approx(41.0, abs=0.1)
+    assert p(f_ug[-1], 1)["qi"] - p(f_ug[0], 1)["qi"] == pytest.approx(42.4, abs=0.1)
+    assert p(f_ug[-1], 0)["qi"] == pytest.approx(0.0, abs=0.05)
+    assert any("p2_guard_break" in fr["events"] for fr in f_ug)
+    brk_frame = next(fr["frame"] for fr in f_ug if "p2_guard_break" in fr["events"])
+    assert p(f_ug[brk_frame + 90], 1)["stamina"] == pytest.approx(0.0, abs=0.05)
+    assert p(f_ug[brk_frame + 97], 1)["stamina"] == pytest.approx(0.6, abs=0.01)
+
+    # 5. Defender qi single-hit 20.0 cap on ichigo S+I (550 dmg -> +20.0 qi, not +44.0)
+    env_cap = make(
+        p1="ichigo", p2="naruto", gap=80, qi=250,
+        rule_overrides={"training_mode": True},
+        mod_moves=lambda mv: mv["bisha_super"].update(qi_cost=250.0),
+    )
+    f_cap = replay(env_cap, {1: A.BISHA_SUPER}, end=60)
+    assert p(f_cap[0], 1)["hp"] - p(f_cap[-1], 1)["hp"] == pytest.approx(550.0, abs=0.1)
+    assert p(f_cap[-1], 1)["qi"] - p(f_cap[0], 1)["qi"] == pytest.approx(20.0, abs=0.05)
+    assert p(f_cap[-1], 0)["qi"] == pytest.approx(0.0, abs=0.05)
+
+
+def test_bo3_round_qi_carryover_in_tournament_and_live_play():
+    from pathlib import Path
+    import time
+    from bvn_arena import TournamentRunner, create_baseline_bot
+    from bvn_arena.dashboard_server import ArenaHubService
+
+    # 1. TournamentRunner BO3 carries each contestant's end-of-round qi across side-swapped rounds
+    runner = TournamentRunner(
+        bots=[create_baseline_bot("L2"), create_baseline_bot("L3")],
+        fighters=("ichigo",),
+        seeds_per_pair=1,
+        isolated=False,
+    )
+    res = runner.run()
+    by_series: dict[int, list[dict]] = {}
+    for m in res["matches"]:
+        by_series.setdefault(m["series_id"], []).append(m)
+    checked_transitions = 0
+    for rounds in by_series.values():
+        rounds.sort(key=lambda r: r["round_number"])
+        assert rounds[0]["p1_qi_start"] == pytest.approx(0.0, abs=1e-3)
+        assert rounds[0]["p2_qi_start"] == pytest.approx(0.0, abs=1e-3)
+        for prev_r, next_r in zip(rounds, rounds[1:]):
+            # Sides swap every round: previous P1 becomes next P2 and vice versa
+            assert next_r["p1_qi_start"] == pytest.approx(prev_r["p2_qi_end"], abs=0.05)
+            assert next_r["p2_qi_start"] == pytest.approx(prev_r["p1_qi_end"], abs=0.05)
+            checked_transitions += 1
+    assert checked_transitions >= 2
+
+    # 2. Live human-vs-AI play session defaults to BO3 (wins_needed=2) and carries over qi into Round 2
+    svc = ArenaHubService(Path(__file__).resolve().parents[1])
+    dummy = svc.start_play_session({"p1_fighter": "ichigo", "p2_fighter": "naruto", "p2_spec": "builtin:L0"})
+    try:
+        assert dummy["wins_needed"] == 1
+    finally:
+        svc.stop_play_session({"session_id": dummy["session_id"], "discard": True})
+
+    live = svc.start_play_session({
+        "p1_fighter": "ichigo",
+        "p2_fighter": "naruto",
+        "p2_spec": "builtin:L1_SPAM_ATTACK",
+        "map_id": "standard_arena",
+        "seed": 7,
+    })
+    sid = live["session_id"]
+    try:
+        assert live["wins_needed"] == 2
+        assert live["round_number"] == 1
+        assert live["series_score"] == [0, 0]
+        sess = svc._play_sessions[sid]
+        # Skip wall-clock ready gate for deterministic unit test
+        sess["start_after"] = time.monotonic() - 1.0
+        # Play Round 1 until KO
+        r1_done_resp = None
+        for step_idx in range(2500):
+            act = int(A.MOVE_RIGHT if step_idx % 9 < 4 else (A.BISHA if step_idx % 9 == 4 else A.ATTACK))
+            resp = svc.step_play_session({"session_id": sid, "action": act, "steps": 2})
+            if resp.get("round_done"):
+                r1_done_resp = resp
+                break
+        assert r1_done_resp is not None, "Round 1 should finish by KO"
+        assert r1_done_resp["done"] is False, "BO3 must continue after Round 1"
+        assert r1_done_resp["round_number"] == 2
+        assert sum(r1_done_resp["series_score"]) == 1
+        carry_q1, carry_q2 = r1_done_resp["carry_qi"]
+        r2_f0 = r1_done_resp["next_replay"]["frames"][0]["fighters"]
+        assert r2_f0[0]["hp"] == pytest.approx(2000.0, abs=0.1)
+        assert r2_f0[1]["hp"] == pytest.approx(2000.0, abs=0.1)
+        assert r2_f0[0]["qi"] == pytest.approx(carry_q1, abs=0.1)
+        assert r2_f0[1]["qi"] == pytest.approx(carry_q2, abs=0.1)
+
+        # Skip Round 2 transition gate and finish BO3
+        sess["start_after"] = time.monotonic() - 1.0
+        final_resp = None
+        for round_attempt in range(2):
+            for step_idx in range(2500):
+                act = int(A.MOVE_RIGHT if step_idx % 9 < 4 else (A.BISHA if step_idx % 9 == 4 else A.ATTACK))
+                resp = svc.step_play_session({"session_id": sid, "action": act, "steps": 2})
+                if resp.get("done"):
+                    final_resp = resp
+                    break
+                if resp.get("round_done"):
+                    sess["start_after"] = time.monotonic() - 1.0
+                    break
+            if final_resp is not None:
+                break
+        assert final_resp is not None and final_resp["series_done"] is True
+        assert max(final_resp["series_score"]) == 2
+        assert final_resp["replay"] is not None
+    finally:
+        svc.stop_play_session({"session_id": sid, "discard": True})
+
+
+@pytest.mark.parametrize("auto_reset", [True, False])
+def test_vec_watchdog_is_per_episode(auto_reset):
+    from bvn_arena.env import BvnVecEnv
+    from bvn_arena.constants import RULES
+
+    env = BvnVecEnv(num_envs=1, auto_reset=auto_reset)
+    for _ in range(2):
+        env.reset_all()
+        for tick in range(RULES["stall_watchdog_frames"]):
+            _, _, done, winner, _, _ = env.step_batch([0], [0])
+            assert bool(done[0]) == (tick + 1 == RULES["stall_watchdog_frames"])
+            assert winner[0] == (0 if done[0] else -1)
+        assert bool(env.step_batch([0], [0])[2][0]) == (not auto_reset)
+
+
+@pytest.mark.parametrize("fighter", ROSTER)
+@pytest.mark.parametrize("seat", [0, 1])
+def test_bot_mask_reaches_entire_move_table(make, fighter, seat):
+    env = make(p1=fighter, p2=fighter, gap=52, qi=300)
+    table = json.loads((default_data_dir() / "fighters" / f"{fighter}.json").read_text(encoding="utf8"))["moves"]
+    seen = set()
+
+    def play(actions):
+        env.reset()
+        for act in actions:
+            assert env.action_masks()[seat][act], (fighter, seat, actions, act)
+            env.step(*((act, 0) if seat == 0 else (0, act)))
+            name = json.loads(env.current_snapshot_json())["fighters"][seat]["current_move_name"]
+            if name:
+                seen.add(name)
+
+    disabled = {"ichigo": {"air_bisha"}, "naruto": {"air_bisha"},
+                "uryuu": {"bisha_up"}, "sasuke": set()}[fighter]
+    assert {k for k, v in table.items() if not v.get("enabled", True)} == disabled
+    for act in [*range(7, 17), 20]:
+        if act == 15 and "bisha_up" in disabled:
+            env.reset()
+            assert not env.action_masks()[seat][act]
+        else:
+            play([act])
+    for act in (7, 10, 14):
+        if act == 14 and "air_bisha" in disabled:
+            play([3])
+            assert not env.action_masks()[seat][act]
+        else:
+            play([3, act])
+    combo = {"ichigo": [1, 8, 17], "naruto": [1, 8, 16, 26],
+             "sasuke": [1, 7, 14, 23], "uryuu": [1, 10, 24]}[fighter]
+    play([7 if t in combo else 0 for t in range(1, combo[-1] + 1)])
+    if fighter == "sasuke":
+        play([11, 0, 0, 0, 11])
+    assert seen == set(table) - disabled
+
+
+@pytest.mark.parametrize("fighter,damage,gaps", [
+    ("ichigo", [150], []), ("naruto", [20]*6, [8]*5),
+    ("sasuke", [150], []), ("uryuu", [20,150], [26]),
+])
+def test_v5_throw_skill_native_hit_sequence(make, fighter, damage, gaps):
+    frames = replay(make(p1=fighter, gap=46), {1:A.THROW_SKILL}, A.GUARD, end=120)
+    hits = [(n, at(frames,n-1,1)["hp"]-at(frames,n,1)["hp"])
+            for n in range(1,len(frames)) if at(frames,n-1,1)["hp"]>at(frames,n,1)["hp"]]
+    assert [d for _,d in hits] == damage
+    assert [b[0]-a[0] for a,b in zip(hits,hits[1:])] == gaps
+
+
+@pytest.mark.parametrize("fighter,restores", [("naruto",True),("sasuke",True),("ichigo",False),("uryuu",False)])
+def test_v5_escape_resource_and_refund(make, fighter, restores):
+    frames = replay(make(p2=fighter,qi=100), {1:A.ATTACK}, {12:A.ESCAPE}, end=14)
+    pre, post = at(frames,11,1), at(frames,12,1)
+    assert post["qi"] == pytest.approx(pre["qi"] - 100)
+    assert post["stamina"] == (100 if restores else 0)
+    assert post["hp"] == (at(frames,0,1)["hp"] if restores else pre["hp"])
+    assert post["escape_cd"] == 0

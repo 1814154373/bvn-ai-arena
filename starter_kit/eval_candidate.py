@@ -1,7 +1,7 @@
 """Fast in-process BO3 evaluator for comparing candidate ONNX policies (decision modes).
 
 This is a development helper; official numbers come from `bvn-arena tournament`.
-It mirrors the sports_v3 BO3 structure: 16 ordered fighter pairs per seed, side
+It mirrors the sports_v5 BO3 structure: 16 ordered fighter pairs per seed, side
 swap between games, per-game bot resets, and the 3600-frame no-damage watchdog.
 
 Example:
@@ -25,18 +25,19 @@ from bvn_arena import (
     load_bot_from_spec,
 )
 
-STALL_FRAMES = 3600
-MAX_GAME_FRAMES = 20000
+from bvn_arena.constants import RULES
+
+STALL_FRAMES = RULES["stall_watchdog_frames"]
 
 
-def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int):
+def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int, carry=(None, None)):
     if our_side == 0:
         p1f, p2f = our_fighter, opp_fighter
     else:
         p1f, p2f = opp_fighter, our_fighter
     env = BvnDualEnv(p1_fighter=p1f, p2_fighter=p2f, obs_delay_frames=DEFAULT_OBS_DELAY_FRAMES,
                      mirror_p2=True, record_replay=False, seed=seed)
-    o1, o2 = env.reset(seed=seed)
+    o1, o2 = env.reset(seed, carry[our_side], carry[1 - our_side])
     our_bot.reset_match_stats()
     opp_bot.reset_match_stats()
     our_bot.reset(our_fighter, opp_fighter, side=our_side, seed=seed)
@@ -72,13 +73,16 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
         else:
             frames_since_damage += 1
         if done:
+            stats = env.stats()
+            meters = (stats["p1_qi"], stats["p2_qi"])
+            carry = (meters[our_side], meters[1 - our_side])
             w = int(info["winner"])
             if w == 0:
-                return 0, frames, dmg_for, dmg_against  # double KO draw
+                return 0, frames, dmg_for, dmg_against, carry  # double KO draw
             our_won = (w == 1) if our_side == 0 else (w == 2)
-            return (1 if our_won else 2), frames, dmg_for, dmg_against
-        if frames_since_damage >= STALL_FRAMES or frames >= MAX_GAME_FRAMES:
-            return -1, frames, dmg_for, dmg_against  # unresolved
+            return (1 if our_won else 2), frames, dmg_for, dmg_against, carry
+        if frames_since_damage >= STALL_FRAMES:
+            return -1, frames, dmg_for, dmg_against, carry  # unresolved
 
 
 def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
@@ -99,10 +103,11 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                     pair_seed = seed * 100000 + pi * 1000 + pj * 100
                     game_seed = pair_seed
                     our_wins = opp_wins = 0
+                    carry = (None, None)
                     for g in range(3):
                         side = g % 2  # game1 side0, game2 side1, game3 side0
                         game_seed += 1
-                        res, frames, df, da = play_game(our_bot, opp_bot, f1, f2, side, game_seed)
+                        res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry)
                         frames_sum += frames
                         dmg_for_sum += df
                         dmg_against_sum += da

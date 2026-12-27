@@ -506,7 +506,7 @@ function drawHUD(fr) {
     // Action & cooldown line
     ctx.fillStyle = "#94a3b8";
     ctx.font = "11px Consolas";
-    const actName = (f.last_action===17 && !["sports_v3","arena_live_v2"].includes(replay.ruleset_id) ? "GHOST (legacy)" : ACTION_NAMES[f.last_action]) || f.last_action;
+    const actName = (f.last_action===17 && !["sports_v3","sports_v4","arena_live_v2"].includes(replay.ruleset_id) ? "GHOST (legacy)" : ACTION_NAMES[f.last_action]) || f.last_action;
     const escTxt = f.escape_cd > 0 ? `灵替CD:${(f.escape_cd / 60).toFixed(1)}s` : "灵替就绪";
     const ovTxt = f.stamina_overload ? " [耐力过载]" : "";
     ctx.fillText(`输入:${actName} | 气:${Math.floor(f.qi)} | ${escTxt}${ovTxt}`, isLeft ? x0 : x0 + barW, 99);

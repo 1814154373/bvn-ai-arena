@@ -58,8 +58,8 @@ for (const [dir,aim] of [["KeyW",3],["ArrowDown",4]]) {
 const p1 = {on_ground:true, state:0, x:50, y:0, facing:1, hurtbox:{x1:26,x2:74}};
 const p2 = {...p1,x:97,facing:-1,hurtbox:{x1:75,x2:119}};
 for (const [key, fallback] of [["KeyJ",7], ["KeyU",10]]) {
-  assert.equal(chord(["KeyD",key],p1,p2)[0],13);
-  assert.equal(chord(["KeyA",key],p2,p1)[0],13);
+  assert.equal(chord(["KeyD",key],p1,p2)[0],key==="KeyJ" ? 13 : 20);
+  assert.equal(chord(["KeyA",key],p2,p1)[0],key==="KeyJ" ? 13 : 20);
   assert.equal(chord([key],p1,p2)[0],fallback);
   for (const overrides of [{y:1},{invuln_frames:1},{state:6},{state:9},{state:10},{on_ground:false},{hurtbox:{x1:76,x2:120}}]) {
     assert.equal(chord(["KeyD",key],p1,{...p2,...overrides})[0],fallback);
@@ -81,7 +81,19 @@ for (const code of ["KeyW","KeyJ"]) keyboard.pressLiveKey(code);
 for (const code of ["KeyJ","KeyW"]) keyboard.release(code);
 assert.deepEqual(Array.from(keyboard.readHumanActions()), [9,0]);
 assert.deepEqual(Array.from(keyboard.readHumanActions()), [0,0]);
-console.log("Keyboard checks passed: movement, taps, chords, guard release and ghost cancels.");
+// Lightweight 5-6 frame combo buffer replays late-recovery offensive taps until cast_id advances.
+keyboard.clearLiveKeys();
+keyboard.pressLiveKey("KeyI"); keyboard.release("KeyI");
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:5,cast_id:4,move_remaining_frames:4})), [14,14]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:5,cast_id:4,move_remaining_frames:2})), [14,14]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:0,cast_id:4,move_remaining_frames:0})), [14,0]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:0,cast_id:4,move_remaining_frames:0})), [0,0]);
+// Once the engine starts the buffered move (cast_id increments), buffer cancels cleanly with zero double-fire.
+keyboard.clearLiveKeys();
+keyboard.pressLiveKey("KeyU"); keyboard.release("KeyU");
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:5,cast_id:7,move_remaining_frames:5})), [10,10]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({state:5,cast_id:8,move_remaining_frames:24})), [0,0]);
+console.log("Keyboard checks passed: movement, taps, chords, guard release, combo buffer and ghost cancels.");
 const begin = script.indexOf("const MOVE_TOTAL_FRAMES = {");
 const end = script.indexOf("const BISHA_CALLOUTS = {", begin);
 const fnBegin = script.indexOf("function pickAnimAndFrame(");

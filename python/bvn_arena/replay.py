@@ -18,6 +18,16 @@ def strip_replay_frames(replay: dict[str, Any]) -> dict[str, Any]:
     return compact
 
 
+def _reset_from_archive(env: BvnDualEnv, replay: dict, data_dir) -> None:
+    rules = competition_rules(data_dir)
+    qi = replay.get("initial_qi", [rules["initial_qi"]] * 2)
+    if not isinstance(qi, list) or len(qi) != 2 or any(
+        type(q) not in (float, int) or not 0 <= q <= rules["max_qi"] for q in qi
+    ):
+        raise ValueError("Invalid initial qi in replay")
+    env.reset(replay["seed"], *qi)
+
+
 def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
     """Deterministically reconstruct full per-frame snapshots from a compact replay."""
     if "frames" in replay and isinstance(replay["frames"], list) and replay["frames"]:
@@ -44,7 +54,7 @@ def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
         replay["seed"],
         map_id=map_id,
     )
-    env.reset(replay["seed"])
+    _reset_from_archive(env, replay, data_dir)
     done = False
     for pair in replay["actions"]:
         if done or not isinstance(pair, list) or len(pair) != 2 or any(
@@ -89,7 +99,7 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
         replay["seed"],
         map_id=map_id,
     )
-    env.reset(replay["seed"])
+    _reset_from_archive(env, replay, data_dir)
     done = False
     last_damage_frame = 0
     watchdog = competition_rules(data_dir)["stall_watchdog_frames"]

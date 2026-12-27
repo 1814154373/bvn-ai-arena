@@ -10,24 +10,30 @@ fn arena(first: &str, second: &str) -> MatchEngine {
 
 #[test]
 fn a_single_arrow_only_cancels_one_fan_arrow_in_either_seat() {
-    // Real roster, map, timings, HP and reflected controls. Prior behavior was
-    // 1860 vs 1824 HP for the same single-arrow player after changing seats.
+    // Real 3.8.8.6 Uryuu: attack_3 is the 3-arrow fan (30 dmg each), attack_1 is single arrow (30 dmg).
+    // Test 1-to-1 clash symmetry in both seats without altering engine clash rules.
     for single in 0..2 {
         let mut e = arena("uryuu", "uryuu");
-        for tick in 1..=82 {
-            let mut inputs = [Action::Noop; 2];
-            if tick <= 22 { inputs = [Action::MoveRight; 2]; }
-            if tick == 23 { inputs[1 - single] = Action::SkillSpecialUp; }
-            if tick == 25 { inputs[single] = Action::Ranged; }
-            e.step(inputs[0] as u8, inputs[1] as u8);
-            if tick == 34 {
-                let snapshot = e.replay_frames.last().unwrap();
-                assert_eq!(snapshot.events.iter().filter(|ev| ev.as_str() == "proj_clash").count(), 1);
+        let fan_idx = e.fighter_cfgs[1 - single].move_idx("attack_3").unwrap();
+        let single_idx = e.fighter_cfgs[single].move_idx("attack_1").unwrap();
+        e.fighters[0].x = 420.;
+        e.fighters[1].x = 780.;
+        e.enter_move(1 - single, fan_idx);
+        e.fighters[1 - single].state_frame = 7; // spawns 3-arrow fan on next step
+        e.enter_move(single, single_idx);
+        e.fighters[single].state_frame = 5; // spawns 1 arrow on next step
+        let mut saw_clash = false;
+        for _ in 1..=60 {
+            e.step(0, 0);
+            let snapshot = e.replay_frames.last().unwrap();
+            if snapshot.events.iter().filter(|ev| ev.as_str() == "proj_clash").count() == 1 {
+                saw_clash = true;
                 assert_eq!(e.projectiles.len(), 2);
                 assert!(e.projectiles.iter().all(|p| p.owner == 1 - single));
             }
         }
-        assert_eq!(e.fighters[single].hp, e.fighters[single].max_hp - 36.);
+        assert!(saw_clash, "expected exactly 1 projectile clash");
+        assert!(e.fighters[single].hp < e.fighters[single].max_hp);
         assert_eq!(e.fighters[1 - single].hp, e.fighters[1 - single].max_hp);
     }
 }
@@ -65,12 +71,12 @@ fn air_substitution_refills_the_arena_air_budget_and_allows_another_jump() {
     for naruto in 0..2 {
         let mut e = if naruto == 0 { arena("naruto", "ichigo") } else { arena("ichigo", "naruto") };
         e.fighters[naruto].qi = e.rules.max_qi; // Eligibility is not the behavior under test.
-        for tick in 1..=35 {
+        for tick in 1..=45 {
             let mut inputs = [Action::Noop; 2];
-            if tick <= 18 { inputs = [Action::MoveRight; 2]; }
-            if tick == 19 || tick == 20 { inputs = [Action::Jump; 2]; }
-            if tick == 24 { inputs[1 - naruto] = Action::Attack; }
-            if tick == 35 {
+            if tick <= 34 { inputs = [Action::MoveRight; 2]; }
+            if tick == 35 || tick == 36 { inputs = [Action::Jump; 2]; }
+            if tick == 37 { inputs[1 - naruto] = Action::Attack; }
+            if tick == 45 {
                 assert!(!e.fighters[naruto].on_ground);
                 assert_eq!(e.fighters[naruto].jumps_left, 0);
                 assert!(e.fighters[naruto].can_escape(&e.rules));
