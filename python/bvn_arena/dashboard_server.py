@@ -757,7 +757,7 @@ class ArenaHubService:
         with tempfile.TemporaryDirectory(prefix="bvn-live-") as tmp:
             root = Path(tmp)
             (root / "rules").mkdir()
-            rules = dict(self.rules, ruleset_id="arena_live_v1", initial_qi=100,
+            rules = dict(self.rules, ruleset_id="arena_live_v1", initial_qi=100, auto_direct=True,
                          ghost_step_qi_cost=60, substitution_stamina_refund=100)
             (root / "rules/sports_v1.json").write_text(json.dumps(rules), encoding="utf-8")
             for folder in ("fighters", "maps"):

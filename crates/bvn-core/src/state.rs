@@ -117,6 +117,8 @@ pub struct FighterRuntime {
     pub max_hp: f32,
     pub stamina: f32,
     pub stamina_overload: bool,
+    #[serde(default)]
+    pub stamina_delay: u32,
     pub qi: f32,
     pub escape_cd: u32,
     pub jumps_left: u8,
@@ -172,6 +174,7 @@ impl FighterRuntime {
             max_hp: fighter.config.max_hp * rules.hp_multiplier,
             stamina: rules.max_stamina,
             stamina_overload: false,
+            stamina_delay: 0,
             qi: rules.initial_qi,
             escape_cd: 0,
             jumps_left: 2,
@@ -266,6 +269,11 @@ impl FighterRuntime {
             }
         }
         false
+    }
+
+    pub fn can_receive_hit(&self) -> bool {
+        self.invuln_frames == 0
+            && !matches!(self.state, FighterStateKind::Knockdown | FighterStateKind::Wakeup)
     }
 
     pub fn can_ghost_step(&self, rules: &RulesConfig) -> bool {

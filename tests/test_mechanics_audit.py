@@ -264,18 +264,20 @@ def test_overlapping_multihit_cast_is_not_a_repeated_skill(make):
     assert len(contacts)>=2 and at(f,contacts[1])["current_move_name"]=="skill_down"
 
 
-def test_super_escape_lock_survives_followup_non_super_hit(make):
+@pytest.mark.parametrize("strong", [False, True])
+def test_super_locks_only_current_hit_unless_strong_break(make, strong):
     # Isolate persistence instead of testing a guessed original-game combo route:
     # leave the opponent stunned in reach until the next ordinary jab lands.
     def controlled(moves):
         m=moves["bisha"]
         m.update(move_vx=0,move_vy=0)
-        m["projectiles"][0].update(hitstun=75,knockback_x=0,knockback_y=0,is_knockdown=False)
+        m["projectiles"][0].update(strong_guard_break=strong,hitstun=75,knockback_x=0,knockback_y=0,is_knockdown=False)
     f=replay(make(mod_moves=controlled),{1:A.BISHA,42:A.ATTACK},{50:A.ESCAPE},end=56)
     hits=[n for n in range(1,len(f)) if at(f,n,1)["hp"]<at(f,n-1,1)["hp"]]
     assert len(hits)==2 and at(f,hits[-1])["current_move_name"]=="attack_1"
-    assert at(f,hits[0],1)["can_escape"] is False and at(f,hits[-1],1)["can_escape"] is False
-    assert at(f,50,1)["escape_cd"]==0
+    assert not at(f,hits[0],1)["can_escape"]
+    assert at(f,hits[-1],1)["can_escape"] == (not strong)
+    assert (at(f,50,1)["escape_cd"] == 0) == strong
 
 
 def test_legacy_19_logit_onnx_runs_on_current_env_mask(make,tmp_path):
@@ -344,6 +346,20 @@ def test_sasuke_late_second_or_fourth_tap_spawns_a_fireball(make, frames_to_pres
         assert mov in moves
     assert "ranged" in moves
     assert moves.index(required_swords[-1]) < moves.index("ranged")
+    if required_swords[-1] == "z_attack_4":
+        # Sword four knocks down. A valid cancel still launches a fireball,
+        # but it must not damage or confirm on a prone target.
+        cast = moves.index("ranged")
+        assert at(frames, cast, 1)["state"] == 9
+        assert frames[48]["projectiles"]
+        assert all(p(fr, 1)["hp"] == at(frames, cast, 1)["hp"]
+                   and not p(fr)["move_has_hit_or_blocked"] for fr in frames[cast:])
+        guarded = replay(make(p1="sasuke", gap=55, center=1107.5),
+                         dict.fromkeys(frames_to_press, A.ATTACK), A.GUARD, end=56)
+        assert at(guarded, 48)["current_move_name"] == "ranged"
+        assert at(guarded, 48)["move_has_hit_or_blocked"]
+        assert at(guarded, 48, 1)["state"] == 7
+        return
     # At this near-wall spacing the fireball touches on its spawn frame and is
     # retired before replay capture. Assert the owning cast confirms and deals
     # real damage, not that the projectile necessarily lives into another frame.
@@ -389,3 +405,39 @@ def test_ordinary_guard_break_only_blocks_escape_for_its_own_hit(make):
     assert len(hits) == 2
     assert not at(frames, hits[0], 1)["can_escape"]
     assert at(frames, hits[1], 1)["can_escape"]
+
+
+@pytest.mark.parametrize("attacker", ROSTER)
+@pytest.mark.parametrize("defender", ROSTER)
+@pytest.mark.parametrize("side", [0, 1])
+def test_corner_rethrows_allow_wakeup_and_jump(make, attacker, defender, side):
+    pair = (attacker, defender) if side == 0 else (defender, attacker)
+    env = make(p1=pair[0], p2=pair[1], center=1145 if side == 0 else 55, gap=46)
+    throws = {n: A.THROW for n in range(1, 91)}
+    jumps = {n: A.JUMP for n in range(12, 91)}
+    inputs = (throws, jumps) if side == 0 else (jumps, throws)
+    frames = replay(env, *inputs, end=90)
+    target = [p(frame, 1-side) for frame in frames]
+    hits = [n for n in range(1, len(target)) if target[n]["hp"] < target[n-1]["hp"]]
+    assert hits and hits[0] < 12
+    assert all(target[n-1]["state"] not in (9, 10) for n in hits)
+    states = [f["state"] for f in target]
+    assert states.index(9) < states.index(10) < states.index(2)
+    assert len(hits) == 1 or hits[1] > states.index(2)
+
+
+def test_low_stamina_defender_recovers_before_next_throw():
+    # Fixed input stream from the seed-42 wall loop. No opponent state fed to either player.
+    env = BvnDualEnv("ichigo", "ichigo", seed=42, map_id="standard_arena",
+                     record_replay=True, mirror_p2=True)
+    env.reset(42)
+    for n in range(1, 301):
+        defense = A.DASH if n == 1 or n > 95 else A.MOVE_LEFT if n == 95 else A.MOVE_RIGHT
+        env.step(A.MOVE_RIGHT if n <= 203 else A.THROW, defense)
+    frames = json.loads(env.export_replay_json("rush", "dash"))["frames"]
+    target = [p(frame, 1) for frame in frames]
+    down = [f for f in target if f["state"] == 9 and f["on_ground"]]
+    assert down and min(f["stamina"] for f in down) < 5
+    assert max(f["stamina"] for f in down) >= 10
+    assert any(f["state"] == 10 for f in target)
+    assert all(b["hp"] == a["hp"] for a, b in zip(target, target[1:]) if a["state"] in (9, 10))

@@ -99,3 +99,72 @@ fn low_air_movement_can_cross_from_behind_but_not_head_on() {
         assert_eq!(e.fighters[0].x > e.fighters[1].x, rear);
     }
 }
+
+#[test]
+fn recovery_rates_delay_and_overload_are_state_dependent() {
+    use FighterStateKind::*;
+    let mut e = fixture();
+    e.spend_stamina(0, 80.);
+    assert!(!e.fighters[0].stamina_overload);
+    for _ in 0..48 {
+        e.update_stamina_regen(0);
+        assert_eq!(e.fighters[0].stamina, 20.);
+    }
+    for (state, rate) in [(Idle, 1.), (Guard, 0.4), (Attack, 0.55), (Wakeup, 1.), (Jump, 0.)] {
+        let f = &mut e.fighters[0];
+        f.state = state;
+        f.on_ground = state != Jump;
+        f.stamina = 20.;
+        e.update_stamina_regen(0);
+        assert!((e.fighters[0].stamina - 20. - rate).abs() < 0.001);
+    }
+    e.spend_stamina(0, 21.);
+    e.protected_knockdown(0);
+    e.update_stamina_regen(0);
+    assert_eq!(e.fighters[0].stamina, 0.);
+    e.fighters[0].on_ground = true;
+    e.update_stamina_regen(0);
+    assert_eq!(e.fighters[0].stamina, 0.3);
+    e.fighters[0].stamina = 29.9;
+    e.update_stamina_regen(0);
+    assert!(!e.fighters[0].stamina_overload);
+}
+
+#[test]
+fn ordinary_down_and_rise_reject_contacts_even_without_invulnerability_timer() {
+    for state in [FighterStateKind::Knockdown, FighterStateKind::Wakeup] {
+        for name in ["throw", "attack_1", "ranged"] {
+            let mut e = fixture();
+            let idx = e.fighter_cfgs[0].move_idx(name).unwrap();
+            e.enter_move(0, idx);
+            let spec = &e.fighter_cfgs[0].moves[idx].spec;
+            e.fighters[0].state_frame = if name == "ranged" {
+                spec.projectiles[0].spawn_frame - 1
+            } else {
+                spec.startup - 1
+            };
+            let hp = e.fighters[1].hp;
+            e.fighters[1].state = state;
+            e.step(0, 0);
+            assert_eq!(e.fighters[1].hp, hp);
+            assert_eq!(e.fighters[1].state, state);
+        }
+    }
+}
+
+#[test]
+fn live_idle_turn_and_corner_lunge_respect_side() {
+    for i in 0..2 {
+        let mut e = fixture();
+        let dir = if i == 0 { 1. } else { -1. };
+        e.rules.auto_direct = true;
+        e.fighters[i].facing = -dir;
+        e.step(0, 0);
+        assert_eq!(e.fighters[i].facing, dir);
+        let x = if i == 0 { 55. } else { e.map.width - 55. };
+        e.fighters[i].x = x;
+        e.fighters[i].facing = -dir;
+        e.trigger_ghost_step(i, Action::JumpDown, &mut vec![]);
+        assert!((e.fighters[i].x - x) * dir > 100.);
+    }
+}

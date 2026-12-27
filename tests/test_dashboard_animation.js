@@ -39,7 +39,7 @@ for (const [key, fallback] of [["KeyJ",7], ["KeyU",10]]) {
   assert.equal(chord(["KeyD",key],p1,p2)[0],13);
   assert.equal(chord(["KeyA",key],p2,p1)[0],13);
   assert.equal(chord([key],p1,p2)[0],fallback);
-  for (const overrides of [{y:1},{invuln_frames:1},{state:6},{hurtbox:{x1:76,x2:120}}]) {
+  for (const overrides of [{y:1},{invuln_frames:1},{state:6},{state:9},{state:10},{on_ground:false},{hurtbox:{x1:76,x2:120}}]) {
     assert.equal(chord(["KeyD",key],p1,{...p2,...overrides})[0],fallback);
   }
   assert.equal(chord(["KeyD",key],{...p1,facing:-1},p2)[0],fallback);

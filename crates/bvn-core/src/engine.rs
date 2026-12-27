@@ -463,8 +463,7 @@ impl MatchEngine {
                 let dx = self.fighters[opp].x - self.fighters[i].x;
                 let dy = self.fighters[opp].y - self.fighters[i].y;
                 let dist = (dx * dx + dy * dy).sqrt();
-                if dist <= self.rules.reiatsu_burst_radius && self.fighters[opp].invuln_frames == 0
-                    && !self.fighters[opp].knockdown_protected {
+                if dist <= self.rules.reiatsu_burst_radius && self.fighters[opp].can_receive_hit() {
                     self.clear_chain(opp);
                     let dir = if dx.abs() < 1e-4 {
                         self.fighters[i].facing
@@ -533,6 +532,10 @@ impl MatchEngine {
 
         // 10. Stamina regeneration & overload recovery
         for i in 0..2 {
+            if self.rules.auto_direct && self.fighters[i].state == FighterStateKind::Idle {
+                let dx = self.fighters[1 - i].x - self.fighters[i].x;
+                if dx.abs() > f32::EPSILON { self.fighters[i].facing = dx.signum(); }
+            }
             self.update_stamina_regen(i);
         }
 
@@ -592,10 +595,10 @@ impl MatchEngine {
 
     fn spend_stamina(&mut self, idx: usize, cost: f32) {
         let f = &mut self.fighters[idx];
+        if cost <= 0.0 { return; }
+        f.stamina_overload |= cost > f.stamina;
         f.stamina = (f.stamina - cost).max(0.0);
-        if f.stamina < self.rules.stamina_overload_threshold {
-            f.stamina_overload = true;
-        }
+        f.stamina_delay = self.rules.fps * 4 / 5;
     }
 
     fn trigger_escape(&mut self, i: usize, burst_triggers: &mut [bool; 2], events: &mut Vec<String>) {
@@ -700,7 +703,10 @@ impl MatchEngine {
         // Legacy Action 17 remains a horizontal ghost step; ↓+L after landing is a lunge.
         let rising = direction == Action::Jump;
         let falling = direction == Action::JumpDown && !self.fighters[i].on_ground;
-        let dir = if direction == Action::JumpDown && !falling { self.fighters[i].facing } else { dir };
+        let dir = if direction == Action::JumpDown && !falling
+            && self_x > 95.0 && self_x < self.map.width - 95.0 {
+            self.fighters[i].facing
+        } else { dir };
         let new_x = if rising || falling { self_x } else {
             (self_x + dir * self.rules.ghost_step_distance).clamp(margin, self.map.width - margin)
         };
@@ -1490,7 +1496,7 @@ impl MatchEngine {
         // Melee hits
         for attacker in 0..2 {
             let defender = 1 - attacker;
-            if self.fighters[defender].invuln_frames > 0 || self.fighters[defender].knockdown_protected { continue; }
+            if !self.fighters[defender].can_receive_hit() { continue; }
             if self.fighters[attacker].state != FighterStateKind::Attack {
                 continue;
             }
@@ -1512,7 +1518,11 @@ impl MatchEngine {
             }
             // Throw is deliberately a whiffable attack intent. Startup and policy
             // masks do not consult live enemy state; only actual contact resolves a grab.
-            if spec.is_throw && (self.fighters[defender].x - self.fighters[attacker].x) * self.fighters[attacker].facing < 0.0 { continue; }
+            if spec.is_throw && (!self.fighters[defender].on_ground
+                || self.fighters[defender].state == FighterStateKind::Hitstun
+                || (self.fighters[defender].x - self.fighters[attacker].x) * self.fighters[attacker].facing <= 0.0) {
+                continue;
+            }
             if let Some(hb) = self.fighters[attacker].active_hitbox(&self.fighter_cfgs[attacker]) {
                 if hb.intersects(&hurtboxes[defender]) {
                     let is_bisha = spec.qi_cost >= self.rules.bisha_qi_cost;
@@ -1570,7 +1580,7 @@ impl MatchEngine {
                 continue;
             }
             let defender = 1 - p.owner;
-            if self.fighters[defender].invuln_frames > 0 || self.fighters[defender].knockdown_protected { continue; }
+            if !self.fighters[defender].can_receive_hit() { continue; }
             if p.aabb().intersects(&hurtboxes[defender]) {
                 hits.push(PendingHit {
                     target_idx: defender,
@@ -1658,7 +1668,7 @@ impl MatchEngine {
                 }
             }
 
-            if self.fighters[def].knockdown_protected || counter_consumed[def] || guard_broken_now[def]
+            if !self.fighters[def].can_receive_hit() || counter_consumed[def] || guard_broken_now[def]
                 || (throw_contact[def] && !hit.is_throw) { continue; }
 
             // 1. Check Counter Stance (e.g., Sasuke Chidori Nagashi SU!)
@@ -1815,8 +1825,8 @@ impl MatchEngine {
             self.fighters[def].current_move_idx = None;
             self.fighters[def].move_has_hit = false;
             self.fighters[def].move_was_blocked = false;
-            self.fighters[def].hit_no_escape = hit.no_escape || hit.breaks_guard;
-            self.fighters[def].combo_escape_locked |= hit.is_bisha_or_super || hit.is_throw || hit.strong_guard_break;
+            self.fighters[def].hit_no_escape = hit.no_escape || hit.breaks_guard || hit.is_bisha_or_super;
+            self.fighters[def].combo_escape_locked |= hit.is_throw || hit.strong_guard_break;
             self.fighters[def].ghost_landing_lag = false;
 
             let hit_limit_triggered = self.rules.infinite_combo_protection
@@ -1865,17 +1875,32 @@ impl MatchEngine {
 
     fn update_stamina_regen(&mut self, i: usize) {
         let f = &mut self.fighters[i];
-        // Regen only when grounded and idle/walking (matching BVN: 0 regen while jumping/guarding/attacking)
-        if f.on_ground && matches!(f.state, FighterStateKind::Idle | FighterStateKind::Walk) {
-            let rate = if f.stamina_overload {
-                self.rules.stamina_regen_overload
-            } else {
-                self.rules.stamina_regen_normal
-            };
-            f.stamina = (f.stamina + rate).min(self.rules.max_stamina);
-            if f.stamina_overload && f.stamina >= self.rules.stamina_overload_threshold {
-                f.stamina_overload = false;
-            }
+        // Ground impact ends the previous expenditure delay. Fast rise
+        // spends stamina again and starts its own delay.
+        if f.state == FighterStateKind::Knockdown && f.on_ground {
+            f.stamina_delay = 0;
+        }
+        if f.stamina_delay > 0 {
+            f.stamina_delay -= 1;
+            return;
+        }
+        if !f.on_ground { return; }
+        let scale = match f.state {
+            FighterStateKind::Guard | FighterStateKind::Blockstun => 0.4,
+            FighterStateKind::Attack => 0.55,
+            FighterStateKind::Idle | FighterStateKind::Walk | FighterStateKind::Hitstun
+            | FighterStateKind::GuardBreak | FighterStateKind::Knockdown
+            | FighterStateKind::Wakeup => 1.0,
+            _ => return,
+        };
+        let rate = if f.stamina_overload {
+            self.rules.stamina_regen_overload
+        } else {
+            self.rules.stamina_regen_normal * scale
+        };
+        f.stamina = (f.stamina + rate).min(self.rules.max_stamina);
+        if f.stamina >= self.rules.stamina_overload_threshold {
+            f.stamina_overload = false;
         }
     }
 

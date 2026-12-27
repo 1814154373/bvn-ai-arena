@@ -2057,7 +2057,7 @@ function pressLiveKey(code) {
 }
 function canThrowHere(fighter, target) {
   if (!fighter?.on_ground || !target?.hurtbox || !fighter.hurtbox ||
-      ![0, 1, 4].includes(fighter.state) || target.state === 6 || target.invuln_frames > 0 ||
+      ![0, 1, 4].includes(fighter.state) || !target.on_ground || [6, 9, 10].includes(target.state) || target.invuln_frames > 0 ||
       Math.abs(fighter.y - target.y) >= 1 || (target.x - fighter.x) * fighter.facing <= 0) return false;
   const a = fighter.hurtbox, b = target.hurtbox;
   return Math.max(a.x1 - b.x2, b.x1 - a.x2) < 2;
