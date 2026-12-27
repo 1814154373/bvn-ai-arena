@@ -1,5 +1,6 @@
 """Create a source-only entrant archive from the current working tree."""
 import ast
+from io import BytesIO
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -17,21 +18,41 @@ def package(target: Path) -> None:
         "data/maps/seireitei.json", "data/maps/shumatsu_no_tani.json",
         "starter_kit/example_bot/bot.py",
     }
-    for pattern in (
-        "crates/bvn-core/src/**/*.rs", "python/bvn_arena/*.py",
-        "starter_kit/*.py", "starter_kit/*.md",
+    # Never glob a development checkout. Local probes and organizer notes can
+    # contain blind layouts even when they do not mention a single map ID.
+    for root, names in (
+        ("crates/bvn-core/src", (
+            "config.rs", "engine.rs", "lib.rs", "state.rs", "vec_env.rs",
+            "engine/boundaries.rs", "engine/characters.rs", "engine/source_parity.rs",
+        )),
+        ("python/bvn_arena", (
+            "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "bot_api.py",
+            "budget.py", "cli.py", "constants.py", "dashboard_server.py", "env.py",
+            "replay.py", "scoring.py", "training_job.py",
+        )),
+        ("starter_kit", (
+            "AGENT_PROMPT_TEMPLATE.md", "CONDITIONS_TEMPLATE.md", "NOTES_TEMPLATE.md",
+            "SPEC.md", "clock.py", "eval_candidate.py", "snapshots.py",
+            "train_ppo_baseline.py", "train_strong_benchmark.py",
+        )),
     ):
-        paths.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern))
+        paths.update(f"{root}/{name}" for name in names)
     paths.update(f"data/fighters/{name}.json" for name in ("ichigo", "naruto", "sasuke", "uryuu"))
     hidden_ids = {p.stem for p in (ROOT / "data/maps/hidden").glob("*.json")}
     constants = "python/bvn_arena/constants.py"
+    labels = {}
     for node in ast.parse((ROOT / constants).read_text(encoding="utf-8")).body:
         if isinstance(node, ast.Assign) and any(
             isinstance(t, ast.Name) and t.id == "HIDDEN_MAPS" for t in node.targets
         ):
             hidden_ids.update(ast.literal_eval(node.value))
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with ZipFile(target, "x", compression=ZIP_DEFLATED) as archive:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "MAP_NAMES" for t in node.targets
+        ):
+            labels = ast.literal_eval(node.value)
+    private = {token.casefold().encode() for mid in hidden_ids for token in (mid, labels.get(mid, mid))}
+    buffer = BytesIO()
+    with ZipFile(buffer, "w", compression=ZIP_DEFLATED) as archive:
         for name in sorted(paths):
             source = ROOT / name
             if not source.resolve().is_relative_to(ROOT):
@@ -48,12 +69,15 @@ def package(target: Path) -> None:
                     for line in lines
                     if not any(line.strip().startswith(f'"{mid}":') for mid in hidden_ids)
                 ).encode("utf-8")
-            if any(mid.encode() in data for mid in hidden_ids):
+            if any(token in data.lower() for token in private):
                 raise ValueError(f"Hidden map metadata in {name}")
             archive.writestr(name, data)
-    with ZipFile(target) as archive:
+    with ZipFile(buffer) as archive:
         if archive.testzip() or set(archive.namelist()) != paths:
             raise ValueError("Training archive verification failed")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("xb") as output:
+        output.write(buffer.getbuffer())
 
 
 if __name__ == "__main__":

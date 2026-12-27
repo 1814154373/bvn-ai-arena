@@ -219,7 +219,9 @@ def cast(fid, keys, name):
     fs = step(1)
     f = next((f for f in fs if p(f)['current_move_name'] == name), None)
     check(f, ('did not launch ' + name, [compact(fr) for fr in fs]))
-    fmoves = step(40 if name == 'throw_skill' else 18)
+    # Each HTTP request advances two frames. Include the delayed throw payoff
+    # and all six hits of the long second throw instead of grading startup alone.
+    fmoves = step(55 if name == 'throw_skill' else 26 if name == 'throw' else 18)
     batch = fs + fmoves
     seen = any((p(fr)['move_has_hit_or_blocked'] for fr in batch))
     damage = max((t(fr0)['hp'] - t(fr)['hp'] for fr in batch))
@@ -230,7 +232,8 @@ def cast(fid, keys, name):
     if sup:
         check(spend >= 299, ('no meter charge', spend, seen))
     if name in ('throw','throw_skill'):
-        check(damage > 0, ('throw whiff', compact(last())))
+        expected = 50 if name == 'throw' else {'ichigo': 150, 'sasuke': 150, 'naruto': 120, 'uryuu': 170}[fid]
+        check(damage == expected, ('throw damage', damage, expected, compact(last())))
     return {**rec(f), 'keys': keys, 'fixtureQi': fixture.get('qi', 100), 'seenHit': seen, 'damage': round(damage, 2), 'projectileFrames': shots, 'attackerQIspentGrossLowerBound': round(spend, 2)}
 
 
@@ -257,7 +260,7 @@ def neutral(fid):
     check(not p(j)['on_ground'] and p(j)['jumps_left'] == 1 and (p(jj)['jumps_left'] == 0), [compact(j), compact(jj)])
     tap('KeyL')
     dash = step()[-1]
-    check(p(dash)['state'] == 3 and p(dash)['stamina'] <= 82.01, compact(dash))
+    check(p(dash)['state'] == 3 and p(dash)['stamina'] == 80, compact(dash))
     return {'left': compact(a), 'right': compact(d), 'guard': compact(s), 'jump': p(j)['jumps_left'], 'doubleJump': p(jj)['jumps_left'], 'airDash': compact(dash)}
 
 
@@ -283,6 +286,13 @@ def ghost(fid, direction='lunge', bot=0, side='center', early=False):
     if direction == 'dive':
         opts['bot'] = {1: 3}
     start(fid, **opts)
+    # Right-side fixtures reverse spawn positions, not the initial P1 facing.
+    # Turn with the real movement key under the same manual-facing rule as AI.
+    if pos[0] > pos[1]:
+        down('KeyA')
+        step()
+        up('KeyA')
+        check(p(last())['facing'] < 0, compact(last()))
     step(1)
     if direction == 'dive':
         tap('KeyK')
@@ -320,9 +330,11 @@ def ghost(fid, direction='lunge', bot=0, side='center', early=False):
         if side == 'fromright':
             check(dx < 0, ('wrong facing', dx))
     elif direction == 'rise':
-        check(dy > 15, ('no rise', dx, dy))
+        ys = [p(ff[g['frame']+k])['y'] - p(prev)['y'] for k in range(4)]
+        check(all(abs(v-w)<0.01 for v,w in zip(ys, (0, 6, 11.95, 17.85))), ('rise', ys))
     else:
-        check(dy < -10, ('no dive', dx, dy))
+        check(abs(dy + 7.5) < 0.01 and p(ff[g['frame']+1])['y'] < p(prev)['y']-10,
+              ('dive', dx, dy))
     return {**rec(g), 'before': compact(before), 'dx': round(dx, 2), 'dy': round(dy, 2), 'meterCost': eq, 'staminaCost': es, 'source': 'on block' if bot == 5 else 'on hit', 'wall': side}
 
 
@@ -406,7 +418,7 @@ def guardtest():
     up('KeyS')
     events = [(f['frame'], f['events']) for f in fs if f['events']]
     check(any((t(f)['move_has_hit_or_blocked'] and p(f)['state'] == 7 for f in fs)), events)
-    check(p(fs[-1])['hp'] == p(fs[0])['hp'] and p(fs[-1])['stamina'] < 100, compact(fs[-1]))
+    check(p(fs[0])['hp'] - p(fs[-1])['hp'] == 2 and p(fs[-1])['stamina'] < 100, compact(fs[-1]))
     return {'events': events, **rec(fs[-1])}
 
 
@@ -509,13 +521,16 @@ def neardash():
     tap('KeyL')
     fs = step(2)
     r = next((f for f in fs if p(f)['state'] == 3), None)
-    check(r and p(r)['stamina'] == 82 and (p(fs[-1])['x'] > p(before)['x'] + 15), (compact(before), [compact(f) for f in fs]))
+    check(r and p(r)['stamina'] == 80 and (p(fs[-1])['x'] > p(before)['x'] + 15), (compact(before), [compact(f) for f in fs]))
+    check(all(abs(p(fr)['x'] - p(before)['x'] - dx) < 0.01
+              for fr, dx in zip(fs, (0, 0, 9.225, 18.45))), [compact(f) for f in fs])
     return {'before': compact(before), **rec(r)}
 
 
 def meter_threshold(mode):
     """Change only the starting resource to test each side of the 60 qi threshold and 80 stamina expenditure."""
-    cfg = {'qi': 50 if mode == 'low_qi' else 51 if mode == 'exact_qi' else 100}
+    # The opening hit earns 6.8 qi. Check just below and exactly at 60.
+    cfg = {'qi': 52.2 if mode == 'low_qi' else 53.2 if mode == 'exact_qi' else 100}
     if mode in ('low_sp', 'exact_sp'):
         cfg['max_sp'] = 79 if mode == 'low_sp' else 80
     start('ichigo', **cfg)
@@ -523,6 +538,8 @@ def meter_threshold(mode):
     step()
     before = until(lambda f: p(f)['move_has_hit_or_blocked'])
     pre = p(before)
+    if mode in ('low_qi', 'exact_qi'):
+        check(abs(pre['qi'] - (59 if mode == 'low_qi' else 60)) < 1e-4, compact(before))
     allowed = mode != 'low_qi'
     check(pre['can_ghost_step'] == allowed and t(before)['hp'] < t(frames()[0])['hp'], compact(before))
     chord('KeyW','KeyL')
@@ -530,7 +547,7 @@ def meter_threshold(mode):
     gs = [f for f in fs if 'p1_ghost_step' in f['events']]
     check(bool(gs) == allowed, {'mode': mode, 'before': compact(before), 'after': [compact(f) for f in fs]})
     if allowed:
-        check(pre['qi'] - p(gs[0])['qi'] == 60 and pre['stamina'] - p(gs[0])['stamina'] == min(80, pre['stamina']), compact(gs[0]))
+        check(abs(pre['qi'] - p(gs[0])['qi'] - 60) < 1e-4 and pre['stamina'] - p(gs[0])['stamina'] == min(80, pre['stamina']), compact(gs[0]))
     else:
         check(p(fs[-1])['qi'] == pre['qi'] and p(fs[-1])['stamina'] == pre['stamina'], compact(fs[-1]))
     return {'inputFixture': cfg, 'onContact': compact(before), 'allowed': allowed, 'ghostEvents': len(gs), 'after': compact(gs[0] if gs else fs[-1])}
@@ -579,7 +596,11 @@ def cancel_ranged():
 
 def throw_side():
     start('sasuke', x=606, opp=560)
-    step(2)
+    down('KeyA')
+    step()
+    up('KeyA')
+    step()
+    check(p(last())['facing'] < 0, compact(last()))
     bef = last()
     chord('KeyA', 'KeyU')
     fs = step(24)
@@ -596,7 +617,15 @@ def air_hit(fid, key, gap, opp_jump=False):
     fs = step(22)
     fs0 = frames()[0]
     dmg = t(fs0)['hp'] - min((t(f)['hp'] for f in fs))
-    check(dmg > 0, ('projectile missed target', fid, key, gap))
+    if fid == 'naruto':
+        # This is a traveling melee attack, not a projectile. The 3.8.8.6
+        # 205-gap trial also missed. The 140-gap trial dealt one 80 HP hit.
+        # Our jump timing differs, so these are project contact regressions.
+        check(any(p(f)['current_move_name'] == 'air_ranged' for f in fs), 'no airborne launch')
+        check(not any(f['projectiles'] for f in fs), 'unexpected projectile')
+        check(dmg == (80 if gap == 140 else 0), ('air skill damage', gap, dmg))
+    else:
+        check(dmg > 0, ('projectile missed target', fid, key, gap))
     return {'damage': dmg, 'gap': gap, 'projectiles': sum((any((pr['owner'] == 0 for pr in f['projectiles'])) for f in fs))}
 
 
@@ -627,7 +656,8 @@ def reversedghost():
     up('KeyW')
     fs = step(3)
     g = next((fr for fr in fs if 'p1_ghost_step' in fr['events']), None)
-    check(g and p(g)['y'] > 15, ('reverse ghost chord', [compact(fr) for fr in fs]))
+    check(g and p(g)['y'] == 0 and abs(p(frames()[g['frame']+3])['y']-17.85)<0.01,
+          ('reverse ghost chord', [compact(fr) for fr in fs]))
     return rec(g)
 
 
@@ -689,7 +719,8 @@ def allcases():
     run('ichigo:ranged_to_bisha', cancel_ranged)
     run('sasuke:right_side_throw', throw_side)
     run('ichigo:natural_300_super', earn_super)
-    run('naruto:air_ranged_contact', lambda: air_hit('naruto', 'KeyU', 208))
+    run('naruto:air_ranged_contact', lambda: air_hit('naruto', 'KeyU', 140))
+    run('naruto:air_ranged_far', lambda: air_hit('naruto', 'KeyU', 208))
     run('uryuu:air_attack_contact', lambda: air_hit('uryuu', 'KeyJ', 100, True))
     run('uryuu:air_ranged_contact', lambda: air_hit('uryuu', 'KeyU', 105, True))
 

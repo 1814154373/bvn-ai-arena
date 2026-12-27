@@ -180,6 +180,10 @@ pub struct FighterRuntime {
     pub guard_side: f32,
     pub ghost_landing_lag: bool,
     pub ghost_lunge_dir: f32,
+    /// Age of a measured grounded rise while it remains uninterrupted.
+    pub rise_age: Option<u32>,
+    #[serde(default)]
+    pub ghost_diving: bool,
     pub move_has_hit: bool,
     pub move_was_blocked: bool,
     pub last_hit_frame: u32,
@@ -250,6 +254,8 @@ impl FighterRuntime {
             guard_side: 0.0,
             ghost_landing_lag: false,
             ghost_lunge_dir: 0.0,
+            rise_age: None,
+            ghost_diving: false,
             move_has_hit: false,
             move_was_blocked: false,
             last_hit_frame: 0,

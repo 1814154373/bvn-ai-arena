@@ -10,6 +10,7 @@ import hashlib
 import os
 from pathlib import Path
 import shutil
+import json
 import subprocess
 import sys
 import tempfile
@@ -50,8 +51,19 @@ def main():
         env.setdefault("CARGO_TARGET_DIR", str(tmp/"target"))
         make_checkout(tmp/"A", variant=True)
         make_checkout(tmp/"B", variant=False)
+        kit = tmp / "entrant.zip"
+        subprocess.run([sys.executable, str(ROOT/"scripts/package_training_kit.py"), str(kit)], check=True)
+        with zipfile.ZipFile(kit) as archive:
+            archive.extractall(tmp/"entrant")
+        # Simulate a newly built entrant checkout followed by older organizer sources.
+        # The newer resource list must not be reused in the reverse direction either.
+        for name in ("A", "B", "entrant"):
+            os.utime(tmp/name/"crates/bvn-core/build.rs", (978307200, 978307200))
+        private = set()
+        for f in (ROOT/"data/maps/hidden").glob("*.json"):
+            private.update((f.stem, json.loads(f.read_text(encoding="utf-8"))["name"].split(" · ")[0]))
         fingerprints = []
-        for i, name in enumerate(("A", "B", "A")):
+        for i, name in enumerate(("A", "B", "A", "entrant", "A", "entrant")):
             root = tmp/name
             out = tmp/f"wheels-{i}"
             subprocess.run([args.maturin, "build", "--release", "--locked", "--offline",
@@ -63,12 +75,19 @@ def main():
                             for p in list((root/"data").rglob("*.json")) +
                             [root/"viewer/index.html", root/"viewer/dashboard.html"]}
                 prefix = "bvn_arena/_resources/"
-                assert {k[len(prefix):] for k in z.namelist() if k.startswith(prefix)} == set(expected)
+                actual = {k[len(prefix):] for k in z.namelist() if k.startswith(prefix)}
+                assert actual == set(expected), (name, actual - set(expected), set(expected) - actual)
                 for rel, data in expected.items():
                     assert z.read(prefix+rel) == data, (name, rel)
+                if name == "entrant":
+                    for member in z.namelist():
+                        data = member.encode() + z.read(member).lower()
+                        assert not any(token.encode() in data for token in private), member
                 fingerprints.append(hashlib.sha256(z.read(prefix+"viewer/dashboard.html")).hexdigest())
         assert fingerprints[0] != fingerprints[1] and fingerprints[0] == fingerprints[2]
-        print("PASS: A -> B -> A, byte-exact resources in all three non-editable wheels.")
+        assert fingerprints[0] == fingerprints[4]
+        assert fingerprints[1] == fingerprints[3] == fingerprints[5]
+        print("PASS: A -> B -> A -> entrant -> A -> entrant, byte-exact resources in all six non-editable wheels.")
 
 
 if __name__ == "__main__":

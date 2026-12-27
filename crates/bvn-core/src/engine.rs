@@ -820,13 +820,18 @@ impl MatchEngine {
         // Ground lunge starts stationary, then travels 4 units per 60 Hz callback.
         self.fighters[i].ghost_lunge_dir = if rising || falling { 0.0 } else { dir };
         self.fighters[i].vx = 0.0;
+        self.fighters[i].rise_age = (rising && self.fighters[i].on_ground
+            && self.fighter_cfgs[i].config.id == "ichigo").then_some(0);
+        self.fighters[i].ghost_diving = falling && self.fighter_cfgs[i].config.id == "ichigo";
         if rising {
             self.fighters[i].on_ground = false;
             self.fighters[i].vy = self.fighter_cfgs[i].config.jump_velocity;
             self.fighters[i].ghost_landing_lag = true;
             events.push(format!("p{}_ghost_rise", i + 1));
         } else if falling {
-            self.fighters[i].vy = self.rules.max_fall_speed;
+            self.fighters[i].vy = if self.fighters[i].ghost_diving {
+                -7.5 // std_dive: 15 source velocity units per two samples
+            } else { self.rules.max_fall_speed };
             self.fighters[i].ghost_landing_lag = true;
             events.push(format!("p{}_ghost_dive", i + 1));
         } else {
@@ -1023,9 +1028,18 @@ impl MatchEngine {
                 return;
             }
             FighterStateKind::Dash => {
-                let dash_frames = self.fighter_cfgs[i].config.dash_frames;
+                let measured = self.fighters[i].on_ground && self.fighter_cfgs[i].config.id == "ichigo";
+                let dash_frames = if measured { 29 } else { self.fighter_cfgs[i].config.dash_frames };
                 let dash_speed = self.fighter_cfgs[i].config.dash_speed;
-                self.fighters[i].vx = self.fighters[i].dash_dir * dash_speed;
+                // std_dash0: the cast is f2. Motion starts at f4, slows at f27 and stops.
+                let speed = if measured {
+                    match self.fighters[i].state_frame {
+                        2..=24 => 9.225,
+                        25 => 4.6125,
+                        _ => 0.0,
+                    }
+                } else { dash_speed };
+                self.fighters[i].vx = self.fighters[i].dash_dir * speed;
                 // Dash can be attack-canceled after frame 4
                 if self.fighters[i].state_frame >= 4 && self.try_start_move(i, act, false) {
                     return;
@@ -1177,6 +1191,8 @@ impl MatchEngine {
             Action::Jump => {
                 if self.fighters[i].jumps_left > 0 {
                     self.fighters[i].jumps_left -= 1;
+                    self.fighters[i].rise_age = None;
+                    self.fighters[i].ghost_diving = false;
                     self.fighters[i].vy = jump_vel;
                     self.fighters[i].on_ground = false;
                     self.fighters[i].state = FighterStateKind::Jump;
@@ -1241,7 +1257,8 @@ impl MatchEngine {
         self.spend_stamina(i, self.rules.dash_stamina_cost);
         self.fighters[i].dash_dir = dir;
         self.fighters[i].facing = dir;
-        self.fighters[i].vx = dir * self.fighter_cfgs[i].config.dash_speed;
+        let measured = self.fighters[i].on_ground && self.fighter_cfgs[i].config.id == "ichigo";
+        self.fighters[i].vx = if measured { 0.0 } else { dir * self.fighter_cfgs[i].config.dash_speed };
         if !self.fighters[i].on_ground {
             self.fighters[i].vy = self.fighters[i].vy.max(0.0);
         }
@@ -1250,7 +1267,7 @@ impl MatchEngine {
         self.fighters[i].invuln_frames = self
             .fighters[i]
             .invuln_frames
-            .max(self.fighter_cfgs[i].config.dash_invuln_frames);
+            .max(if measured { 23 } else { self.fighter_cfgs[i].config.dash_invuln_frames });
     }
 
     fn action_to_move_name(&self, act: Action, on_ground: bool, current_move: Option<&str>) -> Option<&'static str> {
@@ -1446,6 +1463,9 @@ impl MatchEngine {
     }
 
     fn integrate_physics(&mut self, i: usize, events: &mut Vec<String>) {
+        // Mirror coordinates at arena scale can differ by several f32 ULPs.
+        // Use the same subpixel tolerance for landing and walking off a ledge.
+        const EDGE_EPS: f32 = 0.001;
         let prev_y = self.fighters[i].y;
         let margin = self.fighter_cfgs[i].config.body_width * 0.5 + 4.0;
 
@@ -1473,8 +1493,24 @@ impl MatchEngine {
             _ => {}
         }
 
-        // Apply gravity when airborne (except during dash / reiatsu burst)
-        if !self.fighters[i].on_ground
+        // Use only the observed uninterrupted part of std_rise. Air launches,
+        // other fighters and cancels retain their own physics.
+        let f = &mut self.fighters[i];
+        if !f.ghost_landing_lag || !matches!(f.state, FighterStateKind::GhostStep | FighterStateKind::Jump)
+        {
+            f.rise_age = None;
+            f.ghost_diving = false;
+        }
+        if let Some(age) = f.rise_age {
+            // The last sample is f54 (age 52). Use ordinary gravity beyond it.
+            f.rise_age = (age < 52).then_some(age + 1);
+            f.vy = match age {
+                0 => { f.vy = 6.0; return; }
+                1..=23 => 6.0 - (age - 1) as f32 * 0.05,
+                24..=33 => (33 - age) as f32 * 0.49,
+                _ => (-0.3 * (age - 33) as f32).max(self.rules.max_fall_speed),
+            };
+        } else if !f.ghost_diving && !self.fighters[i].on_ground
             && self.fighters[i].state != FighterStateKind::Dash
             && self.fighters[i].state != FighterStateKind::ReiatsuBurst
         {
@@ -1499,8 +1535,8 @@ impl MatchEngine {
             && !heavy_fall_through
         {
             for plat in &self.map.platforms {
-                if new_x >= plat.x_min
-                    && new_x <= plat.x_max
+                if new_x >= plat.x_min - EDGE_EPS
+                    && new_x <= plat.x_max + EDGE_EPS
                     && prev_y >= plat.y - 1.0
                     && new_y <= plat.y
                 {
@@ -1595,6 +1631,8 @@ impl MatchEngine {
                     self.fighters[i].jumps_left = FighterRuntime::FULL_JUMPS;
                     let ghost_landing = self.fighters[i].ghost_landing_lag;
                     self.fighters[i].ghost_landing_lag = false;
+                    self.fighters[i].rise_age = None;
+                    self.fighters[i].ghost_diving = false;
                     // Cancel ordinary air-only moves upon landing, but let air bisha finish active frames (3.7 !touchFloorBreakAct)
                     if self.fighters[i].state == FighterStateKind::Attack {
                         if let Some(m_idx) = self.fighters[i].current_move_idx {
@@ -1629,7 +1667,7 @@ impl MatchEngine {
             // Walked off platform edge?
             if self.fighters[i].on_ground && new_y > self.map.floor_y + 1.0 {
                 let on_any_plat = self.map.platforms.iter().any(|p| {
-                    new_x >= p.x_min && new_x <= p.x_max && (new_y - p.y).abs() < 2.0
+                    new_x >= p.x_min - EDGE_EPS && new_x <= p.x_max + EDGE_EPS && (new_y - p.y).abs() < 2.0
                 });
                 if !on_any_plat {
                     self.fighters[i].on_ground = false;
@@ -2033,6 +2071,9 @@ impl MatchEngine {
         ];
 
         let throw_contact = [0, 1].map(|i| hits.iter().any(|h| h.target_idx == i && h.is_throw));
+        // Resolve both deferred super costs before capping any same-frame gains.
+        // Otherwise a full-meter defender can lose the gain purely by seat order.
+        let mut earned_qi = [0.0_f32; 2];
         let mut counter_consumed = [false; 2];
         let mut guard_broken_now = [false; 2];
         for hit in hits {
@@ -2138,10 +2179,10 @@ impl MatchEngine {
                         self.rules.qi_gain_melee_rate
                     };
                     let atk_qi = (hit.damage * atk_rate).min(self.rules.qi_gain_hit_cap);
-                    self.fighters[atk].qi = (self.fighters[atk].qi + atk_qi).min(self.rules.max_qi);
+                    earned_qi[atk] += atk_qi;
                 }
                 let def_qi = (hit.damage * self.rules.qi_gain_defender_rate).min(self.rules.qi_gain_hit_cap);
-                self.fighters[def].qi = (self.fighters[def].qi + def_qi).min(self.rules.max_qi);
+                earned_qi[def] += def_qi;
                 self.register_contact(&hit, true);
                 self.fighters[def].blocked_by_cast = Some(hit.source_cast);
                 self.fighters[def].be_hit_gap = hit.hit_gap_override.unwrap_or(self.rules.defense_gap_frames);
@@ -2296,10 +2337,10 @@ impl MatchEngine {
                 } else {
                     (final_dmg * atk_rate).min(self.rules.qi_gain_hit_cap)
                 };
-                self.fighters[atk].qi = (self.fighters[atk].qi + atk_qi).min(self.rules.max_qi);
+                earned_qi[atk] += atk_qi;
             }
             let def_qi = (final_dmg * self.rules.qi_gain_defender_rate).min(self.rules.qi_gain_hit_cap);
-            self.fighters[def].qi = (self.fighters[def].qi + def_qi).min(self.rules.max_qi);
+            earned_qi[def] += def_qi;
 
             self.fighters[def].combo_hits_taken = combo_count;
             self.fighters[def].combo_damage_taken += final_dmg;
@@ -2415,6 +2456,10 @@ impl MatchEngine {
                     }
                 }
             }
+        }
+
+        for (fighter, gain) in self.fighters.iter_mut().zip(earned_qi) {
+            fighter.qi = (fighter.qi + gain).min(self.rules.max_qi);
         }
 
         // Normalize interrupted fighters identically after simultaneous trades

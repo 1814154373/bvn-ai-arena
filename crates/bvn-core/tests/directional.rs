@@ -27,7 +27,15 @@ fn new_atomic_directions_from_spawn_on_both_seats_all_roster() {
             let f=&g.fighters[i];
             assert_eq!(f.ghost_steps_used,1); assert_eq!(f.qi,0.); assert_eq!(f.stamina,20.);
             assert_eq!(f.jumps_left,j);
-            if a==A::GhostRise {assert_eq!(f.x,x);assert!(f.y>0.);}
+            if a==A::GhostRise {
+                assert_eq!(f.x,x);
+                if id=="ichigo" {
+                    assert_eq!(f.y,0.);
+                    assert_eq!(f.vy,6.);
+                    g.step(0,0);
+                    assert_eq!(g.fighters[i].y,6.);
+                } else {assert!(f.y>0.);}
+            }
             else {assert_eq!(f.x,x);assert_eq!(f.y,0.);
                 for _ in 0..22 {g.step(0,0);}
                 assert_eq!((g.fighters[i].x-x).abs(),88.);
