@@ -124,6 +124,7 @@ def start(fid, **kw):
     page.locator('#liveP1Fighter').select_option(fid)
     page.locator('#liveP2Fighter').select_option(kw.get('fid2', 'ichigo'))
     page.locator('#liveMapSelect').select_option('seireitei')
+    page.locator('#liveStartQi').select_option('100')
     page.evaluate('window.__simStep=null')
     with page.expect_response(lambda r: r.url.endswith('/api/play/start') and r.status == 200):
         page.locator('#btnStartLiveDuel').click()

@@ -133,24 +133,28 @@ def test_throw_mask_cannot_leak_changed_enemy_before_250ms(make):
 
 def test_ghost_followup_suppresses_meter_and_scales_different_skill(make):
     # Real 3.8.8.6 Ichigo S+U (skill_special_down) lands on frame 8 with hurtType=0 (33f hitstun).
-    f = replay(make(),{1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.ATTACK})
+    f = replay(make(),{1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.ATTACK,34:A.ATTACK})
+    assert all(at(f,n)["state"] == 13 for n in range(11,34))
+    assert at(f,34)["current_move_name"] == "attack_1"
     assert at(f,10,1)["hp"] < at(f,0,1)["hp"]
     first = at(f,11,1)["hp"]
     after = [fr for fr in f[12:] if p(fr,1)["hp"]<first]
     assert after, "different follow-up must still connect"
     # Fixed data: ordinary jab deals 40.0 (3.8.8.6 powerRate=1.0), ghost follow-up scales it by 0.70 -> 28.0.
     dmg = first-p(after[0],1)["hp"]
-    assert 0 < dmg < 40.0 - 0.02
+    assert dmg == pytest.approx(28.0)
     assert p(after[0])["qi"] == pytest.approx(at(f,11)["qi"])
 
 
 def test_repeat_skill_no_more_damage_and_forces_knockdown(make):
-    f = replay(make(), {1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.SKILL_SPECIAL_DOWN})
+    f = replay(make(), {1:A.SKILL_SPECIAL_DOWN,11:A.GHOST_DOWN,12:A.SKILL_SPECIAL_DOWN,34:A.SKILL_SPECIAL_DOWN})
     initial_damage = at(f,0,1)["hp"] - at(f,10,1)["hp"]
     assert initial_damage > 0
-    assert at(f,12)["current_move_name"] == "skill_special_down"
+    assert at(f,12)["current_move_name"] == "" and at(f,33)["state"] == 13
+    assert at(f,34)["current_move_name"] == "skill_special_down"
     assert min(p(t,1)["hp"] for t in f[11:]) == pytest.approx(at(f,10,1)["hp"])
-    assert any(p(t,1)["state"] == 9 for t in f[12:26])
+    assert any(p(t,1)["state"] == 9 for t in f[34:48])
+    assert "p2_repeated_skill_knockdown" in f[41]["events"]
 
 
 def test_dropped_combo_enters_knockdown_not_idle(make):
@@ -178,7 +182,7 @@ def test_atomic_action_and_observation_sizes(make):
     o1,o2=env.reset(seed=21)
     assert o1.shape == o2.shape == (OBS_DIM,) and OBS_DIM==84
     assert len(env.action_masks()[0]) == 21
-    # Existing non-ghost controls retain their numbers. New v3 policies require 20 outputs.
+    # Existing non-ghost controls retain their numbers. v5 adds a second throw at index 20.
     assert [int(a) for a in (A.NOOP,A.GUARD,A.THROW,A.GHOST_RISE,A.ESCAPE,A.GHOST_DOWN)] == [0,5,13,17,18,19]
 
 @pytest.mark.parametrize("fighter", ["sasuke","ichigo"])
@@ -195,14 +199,15 @@ def test_sasuke_super_hit_is_not_free(make):
     assert p(f[-1])["qi"] == pytest.approx(0)
 
 
-@pytest.mark.parametrize("qi,can_force", [(100,True),(0,False)])
+@pytest.mark.parametrize("qi,can_force", [(100,True),(99,False),(0,False)])
 def test_sasuke_can_buy_force_counter_on_second_tap_only(make,qi,can_force):
     f = replay(make(p1="sasuke",gap=500,qi=qi),{1:A.SKILL_SPECIAL_DOWN, 6:A.SKILL_SPECIAL_DOWN},end=30)
     assert at(f,1)["current_move_name"] == "skill_special_down"
     forced = [fr for fr in f if p(fr)["current_move_name"] == "counter_chidori"]
+    assert at(f,1)["qi"] == qi
     assert bool(forced) == can_force
     if forced:
-        assert p(forced[0])["qi"] < qi
+        assert p(forced[0])["qi"] == qi - 100
 
 
 @pytest.mark.parametrize("shot",[A.ATTACK,A.RANGED])
@@ -719,6 +724,7 @@ def test_bo3_round_qi_carryover_in_tournament_and_live_play():
     })
     sid = live["session_id"]
     try:
+        assert [f["qi"] for f in live["replay"]["frames"][0]["fighters"]] == [0, 0]
         assert live["wins_needed"] == 2
         assert live["round_number"] == 1
         assert live["series_score"] == [0, 0]

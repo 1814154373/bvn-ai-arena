@@ -10,6 +10,21 @@ const script = fs.readFileSync(path.join(root, "viewer/dashboard.html"), "utf8")
   .match(/<script>([\s\S]+?)<\/script>/)[1];
 // Parse the whole embedded script to catch JS syntax errors, without starting its DOM/audio.
 new vm.Script(script);
+const standalone = fs.readFileSync(path.join(root, "viewer/index.html"), "utf8");
+function actionNames(source) {
+  return JSON.parse(source.match(/const ACTION_NAMES = (\[[^;]+\]);/)[1]);
+}
+assert.deepEqual(actionNames(standalone), actionNames(script));
+assert.equal(actionNames(script).length, 21);
+const actionLabel = standalone.match(/const actName = ([^;]+);/)[1];
+for (const [ruleset_id, last_action, expected] of [
+  ["sports_v2", 17, "GHOST (legacy)"], ["sports_v5", 17, "GHOST_RISE"],
+  ["sports_v5", 20, "THROW_SKILL"],
+]) {
+  const ctx = {replay: {ruleset_id}, f: {last_action}, ACTION_NAMES: actionNames(script)};
+  assert.equal(vm.runInNewContext(actionLabel, ctx), expected);
+}
+
 // Use the production keyboard decoder without the browser timer. Each request
 // contains two simulation frames, and taps can be shorter than the request.
 const keyboard = vm.createContext({});

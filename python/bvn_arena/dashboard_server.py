@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .arena import TournamentRunner, _fighter_max_hp_map, play_match
-from .bot_api import historical_submission_reason, load_bot_from_spec
+from .bot_api import historical_submission_reason, load_bot_from_spec, validate_strict_action
 from .budget import verify_training_receipt
 from .constants import (
     DEFAULT_OBS_DELAY_FRAMES,
@@ -763,7 +763,7 @@ class ArenaHubService:
 
         is_practice_dummy = p2_resolved.strip().lower() == "builtin:l0"
         wins_needed = 1 if is_practice_dummy else _integer_option(req, "series_wins", 2, 1, 5)
-        initial_qi = _integer_option(req, "initial_qi", 100, 0, 300)
+        initial_qi = _integer_option(req, "initial_qi", 100 if is_practice_dummy else int(self.rules["initial_qi"]), 0, 300)
         # The native constructor reads the entire bundle eagerly. Keep local
         # keyboard duels separate from the competition rules and receipt hashes.
         with tempfile.TemporaryDirectory(prefix="bvn-live-") as tmp:
@@ -773,10 +773,7 @@ class ArenaHubService:
                 self.rules,
                 ruleset_id="arena_live_v2",
                 initial_qi=initial_qi,
-                auto_direct=True,
                 training_mode=is_practice_dummy,
-                ghost_step_qi_cost=60,
-                substitution_stamina_refund=100,
             )
             (root / "rules/sports_v1.json").write_text(json.dumps(rules), encoding="utf-8")
             for folder in ("fighters", "maps"):
@@ -804,6 +801,8 @@ class ArenaHubService:
                 "round_number": 1,
                 "series_score": [0, 0],
                 "carry_qi": [float(initial_qi), float(initial_qi)],
+                "watchdog": None if is_practice_dummy else self.rules["stall_watchdog_frames"],
+                "last_damage": 0,
                 "round_replays": [],
                 "accepts_mask": accepts_mask,
                 "obs_p2": o2,
@@ -871,18 +870,26 @@ class ArenaHubService:
                     "air_attack", "air_ranged", "air_bisha"
                 ):
                     aim_cast = first["cast_id"]
+            stalled = False
             for frame_index in range(steps):
                 if done:
                     break
                 _, m2 = env.action_masks()
                 a2 = bot.act(sess["obs_p2"], m2) if sess["accepts_mask"] else bot.act(sess["obs_p2"])
-                a2 = int(a2) if isinstance(a2, (int, float)) and 0 <= int(a2) < NUM_ACTIONS else 0
+                ok, a2, error = validate_strict_action(a2)
+                if not ok:
+                    self._play_sessions.pop(sid, None)
+                    raise ValueError(f"Invalid live AI action: {error}")
                 human_action = action if frame_index == 0 else second
                 if frame_index and aim_cast is not None:
                     now = frames[-1]["fighters"][0]
                     if now["state"] != 5 or now["cast_id"] != aim_cast:
                         human_action = 0
-                _, o2, _, _, done, _ = env.step(human_action, a2)
+                _, o2, _, _, done, info = env.step(human_action, a2)
+                if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
+                    sess["last_damage"] = info["frame"]
+                if not done and sess["watchdog"] and info["frame"] - sess["last_damage"] >= sess["watchdog"]:
+                    done = stalled = True
                 sess["obs_p2"] = o2
                 frames.append(json.loads(env.current_snapshot_json()))
 
@@ -903,19 +910,20 @@ class ArenaHubService:
                 }
 
             # Round finished: record round score & end-of-round qi for BO3 carryover
-            round_winner = int(st.get("winner", 0))
+            round_winner = 0 if stalled else int(st.get("winner", 0))
             if round_winner == 1:
                 score[0] += 1
             elif round_winner == 2:
                 score[1] += 1
             carry_qi = [float(st["p1_qi"]), float(st["p2_qi"])]
             sess["carry_qi"] = carry_qi
-            series_done = max(score) >= wins_needed or cur_round >= 2 * wins_needed - 1
+            series_done = stalled or max(score) >= wins_needed or cur_round >= 2 * wins_needed - 1
 
             if not series_done:
                 sess["round_replays"].append(json.loads(env.export_replay_json("真人玩家 (P1)", bot.name)))
                 next_round = cur_round + 1
                 sess["round_number"] = next_round
+                sess["last_damage"] = 0
                 next_seed = int(sess["seed"]) + next_round - 1
                 _, o2 = env.reset(
                     seed=next_seed,
@@ -942,7 +950,11 @@ class ArenaHubService:
                 }
 
             sess["done"] = True
-            series_winner = 1 if score[0] > score[1] else (2 if score[1] > score[0] else 0)
+            series_winner = score.index(wins_needed) + 1 if wins_needed in score else 0
+            final_replay = json.loads(env.export_replay_json("真人玩家 (P1)", bot.name))
+            if stalled:
+                st.update(winner=0, finish_reason="technical_abort_no_damage")
+                final_replay["stats"].update(winner=0, finish_reason="technical_abort_no_damage")
             out: dict[str, Any] = {
                 "frames": frames,
                 "done": True,
@@ -955,7 +967,7 @@ class ArenaHubService:
                 "series_score": list(score),
                 "carry_qi": carry_qi,
                 "stats": st,
-                "replay": json.loads(env.export_replay_json("真人玩家 (P1)", bot.name)),
+                "replay": final_replay,
             }
             self._play_sessions.pop(sid, None)
             return out

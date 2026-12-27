@@ -67,7 +67,7 @@ uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2
 启动本地看板 `uv run bvn-arena dashboard` 后访问 `http://127.0.0.1:8765/`：
 - 可浏览历届锦标赛总榜（含 95% CI、统计并列、实时点击剔除/筛选 Bot 重算）、4×4 角色热力图、AI 五维战术画像，并点击任意对局观看 60 FPS 逐帧回放（紧凑录像自动透明展开）；
 - 在「表演赛 & 开赛」页挑战 AI：A/D 移动，S 防御，K 跳，S+K 下台阶，P 灵爆／替身；J/U/I 可配 W 或 S。**单按 L 是瞬步；按住 W 点 L 是幽腾（地／空上冲），按住 S 点 L 在地面是幽突、在空中是幽坠。** 不用先打到人或让对方挡住，空挥后也不用等命中提示；仍须自身可行动、气 ≥60 且未过载。正面贴身时左／右配 J/U 可投；雨龙空 J/U/I 起手按 W/S 调箭路；佐助持续按 J 与松开再点的派生不同。
-- 真人练习默认 100 气，正式赛首局零气。方向幽步扣 60 气和 80 耐，耐力透支会过载。
+- 真人对战与正式赛首局默认零气。木桩默认 100 气，也可显式选择双方 100 气练习。方向幽步扣 60 气和 80 耐，耐力透支会过载。
 - **真人开局**：进入剧场后，先确认看得到本局场景和双方，再点「我准备好了」或按 Enter。倒数 3、2、1 后才开战；准备期不消耗任何战斗帧，也不缓存按键。缺少本地美术时会单独提示简化画面，不会自动开打。切走浏览器标签再返回须重新确认，离开剧场则结束该场；这些限制不作用于 AI 锦标赛、训练或回放。
 - 更新已有 Windows 安装时，退出旧桌面窗口，同时更新项目的 `viewer/dashboard.html` 和对应的 Python 后端；如果 `.venv` 装的是旧 wheel，请在当前项目重新运行 `uv run --no-sync maturin develop --release` 后再打开。只替换桌面壳 EXE 或旧页面不会更新整个真人对战入口。
 - 真人输入可不带原作美术复测：[方向幽步端到端用例](tests/dashboard_directional_ghost_e2e.py)从键盘检查三个地空分支及裸 L。慢加载开场检查见 `tests/dashboard_live_ready_browser.py`，其余角色进阶输入分别见 `tests/dashboard_keyboard_duel.py`、`tests/dashboard_human_controls_e2e.py`。已有 Chromium 和 Playwright 时，`python scripts/check_human_controls.py` 可依次跑完四组；可用 `BVN_BROWSER` 指定浏览器路径。

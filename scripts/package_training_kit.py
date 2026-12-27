@@ -1,4 +1,5 @@
 """Create a source-only entrant archive from the current working tree."""
+import ast
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -14,7 +15,6 @@ def package(target: Path) -> None:
         "crates/bvn-core/build.rs", "viewer/index.html", "viewer/dashboard.html",
         "data/rules/sports_v1.json", "data/maps/standard_arena.json",
         "data/maps/seireitei.json", "data/maps/shumatsu_no_tani.json",
-        "docs/character-mechanics.md", "docs/幽步规则与版本依据.md",
         "starter_kit/example_bot/bot.py",
     }
     for pattern in (
@@ -23,6 +23,13 @@ def package(target: Path) -> None:
     ):
         paths.update(p.relative_to(ROOT).as_posix() for p in ROOT.glob(pattern))
     paths.update(f"data/fighters/{name}.json" for name in ("ichigo", "naruto", "sasuke", "uryuu"))
+    hidden_ids = {p.stem for p in (ROOT / "data/maps/hidden").glob("*.json")}
+    constants = "python/bvn_arena/constants.py"
+    for node in ast.parse((ROOT / constants).read_text(encoding="utf-8")).body:
+        if isinstance(node, ast.Assign) and any(
+            isinstance(t, ast.Name) and t.id == "HIDDEN_MAPS" for t in node.targets
+        ):
+            hidden_ids.update(ast.literal_eval(node.value))
     target.parent.mkdir(parents=True, exist_ok=True)
     with ZipFile(target, "x", compression=ZIP_DEFLATED) as archive:
         for name in sorted(paths):
@@ -34,6 +41,15 @@ def package(target: Path) -> None:
                 # Only change the wheel resource list. Keep compiled combat sources identical.
                 data = b"".join(line for line in data.splitlines(keepends=True)
                                 if b'"data/maps/hidden/' not in line)
+            if name == constants:
+                lines = data.decode("utf-8").splitlines(keepends=True)
+                data = "".join(
+                    "HIDDEN_MAPS = ()\n" if line.startswith("HIDDEN_MAPS =") else line
+                    for line in lines
+                    if not any(line.strip().startswith(f'"{mid}":') for mid in hidden_ids)
+                ).encode("utf-8")
+            if any(mid.encode() in data for mid in hidden_ids):
+                raise ValueError(f"Hidden map metadata in {name}")
             archive.writestr(name, data)
     with ZipFile(target) as archive:
         if archive.testzip() or set(archive.namelist()) != paths:

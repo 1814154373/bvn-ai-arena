@@ -28,6 +28,7 @@ async def start(page, fighter, bot, ready=True):
     await page.select_option('#liveP1Fighter', fighter)
     await page.select_option('#liveP2Fighter', 'ichigo')
     await page.select_option('#liveP2Bot', bot)
+    await page.select_option('#liveStartQi', '100' if bot == 'submissions/qa-idle' else 'default')
     await page.select_option('#liveMapSelect', 'standard_arena')
     async with page.expect_response(lambda r: r.url.endswith('/api/play/start')) as pending:
         await page.click('#btnStartLiveDuel')
