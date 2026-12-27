@@ -32,7 +32,26 @@ assert.deepEqual(chord(["Space"]), [0,0]);
 assert.deepEqual(chord(["KeyK"]), [3,0]);
 assert.deepEqual(Array.from(keyboard.readHumanActions()), [0,0]);
 assert.deepEqual(chord(["KeyS","KeyK"], {state:4}), [4,4]);
-assert.deepEqual(chord(["KeyL"], {can_ghost_step:true}), [6,0]);
+assert.deepEqual(chord(["KeyL"], {can_ghost_step:true}), [17,0]);
+assert.deepEqual(chord(["KeyL","KeyW"], {can_ghost_step:true}),[3,17]);
+keyboard.clearLiveKeys(); keyboard.pressLiveKey("KeyL"); keyboard.release("KeyL"); keyboard.pressLiveKey("KeyW");
+assert.deepEqual(Array.from(keyboard.readHumanActions({can_ghost_step:true})),[17,0]);
+assert.deepEqual(chord(["Numpad3"], {can_ghost_step:true,last_action:3}), [0,17]);
+assert.deepEqual(chord(["KeyS","KeyL"], {state:7}), [6,6]); // defending a blocked attack
+const whiff = {state:5,cast_id:123,state_frame:2,can_ghost_step:false};
+assert.deepEqual(chord(["KeyW","KeyL"], whiff), [0,0]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,state_frame:4,can_ghost_step:true})),[3,17]);
+chord(["KeyW","KeyL"], whiff);
+assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,state_frame:8,can_ghost_step:true})),[0,0]);
+chord(["KeyW","KeyL"], whiff);
+assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,cast_id:124,can_ghost_step:true})),[0,0]);
+for (const [dir,aim] of [["KeyW",3],["ArrowDown",4]]) {
+  for (const name of ["air_attack","air_ranged","air_bisha"]) {
+    const f = {roster_index:3,state:5,current_move_name:name,move_remaining_frames:12};
+    assert.deepEqual(chord([dir], f), [aim,aim]);
+    assert.deepEqual(chord([dir], {...f,move_remaining_frames:1}), [aim,dir==="KeyW"?0:5]);
+  }
+}
 const p1 = {on_ground:true, state:0, x:50, y:0, facing:1, hurtbox:{x1:26,x2:74}};
 const p2 = {...p1,x:97,facing:-1,hurtbox:{x1:75,x2:119}};
 for (const [key, fallback] of [["KeyJ",7], ["KeyU",10]]) {

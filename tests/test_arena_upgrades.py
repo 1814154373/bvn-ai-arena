@@ -6,7 +6,7 @@
 - 4x4 fighter matchup heatmap & 5-axis AI tactical profiles
 - Parallel TournamentRunner (--workers 2), compact action-stream replays + expand/verify
 - Streaming checkpoint.jsonl + resume=True & incremental merge_from
-- Dashboard 3-tier benchmarks, /api/maps, and real-time Play vs AI (/api/play/{start,step,stop})
+- Dashboard 3-tier benchmarks, /api/maps, and real-time Play vs AI (/api/play/{start,ready,step,stop})
 - Training evolution snapshots (SnapshotManager) & read-only host clock (clock.py)
 """
 
@@ -353,7 +353,9 @@ def test_parallel_workers_checkpoint_resume_and_incremental_merge(tmp_path: Path
 # ==================== 4. DASHBOARD API: MAPS, LIVE FILTERING & PLAY VS AI ====================
 
 @pytest.mark.parametrize("direction,event", [(3,"p1_ghost_rise"), (4,"p1_ghost_ground_lunge")])
-def test_live_ghost_chord_and_meter(tmp_path, direction, event):
+def test_live_ghost_chord_and_meter(tmp_path, direction, event, monkeypatch):
+    # Warmup timing is covered separately; this test exercises a fighting sequence.
+    monkeypatch.setattr("bvn_arena.dashboard_server.LIVE_READY_COUNTDOWN_MS", 0)
     shutil.copytree(default_data_dir(), tmp_path / "data")
     for rel, changes in [
         ("maps/standard_arena.json", {"spawn_p1_x":577, "spawn_p2_x":623}),
@@ -364,6 +366,7 @@ def test_live_ghost_chord_and_meter(tmp_path, direction, event):
     service = ArenaHubService(tmp_path)
     sid = service.start_play_session({"p2_spec":"builtin:L0", "p2_fighter":"ichigo",
                                       "map_id":"standard_arena"})["session_id"]
+    service.ready_play_session({"session_id":sid})
     def step(**options):
         return service.step_play_session({"session_id":sid, **options})["frames"][-1]
     step(action=7, second_action=0)
@@ -443,7 +446,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         assert len(expanded["frames"]) > 10
         assert expanded["map"]["map_id"] == "shumatsu_no_tani"
 
-        # 5. Real-time Play vs AI lifecycle: /api/play/start -> /api/play/step -> /api/play/stop
+        # 5. A real HTTP human match never thinks, moves or damages while waiting/counting down.
         started = post_json(
             "/api/play/start",
             {
@@ -458,6 +461,15 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         assert started["replay"]["map"]["map_id"] == "seireitei"
         assert started["replay"]["ruleset_id"] == "arena_live_v1"
         assert [f["qi"] for f in started["replay"]["frames"][0]["fighters"]] == [100, 100]
+        early = {"session_id": sid, "action": 7}
+        initial = svc._play_sessions[sid]["env"].current_snapshot_json()
+        assert post_json("/api/play/step", early)["phase"] == "waiting_ready"
+        ready = post_json("/api/play/ready", {"session_id": sid})
+        assert ready["phase"] == "countdown" and ready["countdown_ms"] == 3000
+        assert post_json("/api/play/ready", {"session_id": sid})["remaining_ms"] <= ready["remaining_ms"]
+        assert post_json("/api/play/step", early)["frames"] == []
+        assert svc._play_sessions[sid]["env"].current_snapshot_json() == initial
+        time.sleep(ready["remaining_ms"] / 1000)
         jumped = post_json("/api/play/step", {"session_id": sid, "action": 3, "second_action": 0})
         assert [frame["fighters"][0]["last_action"] for frame in jumped["frames"]] == [3, 0]
         assert jumped["frames"][-1]["fighters"][0]["jumps_left"] == 1

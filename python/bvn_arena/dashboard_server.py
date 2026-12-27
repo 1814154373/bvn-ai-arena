@@ -6,6 +6,7 @@ import hashlib
 import tempfile
 import inspect
 import json
+import math
 import os
 import re
 import shutil
@@ -40,6 +41,9 @@ from .scoring import (
     compute_tactical_profiles,
     rescore_tournament_payload,
 )
+
+# Wall-clock warmup for humans only. Never feed countdown/idle frames to the engine.
+LIVE_READY_COUNTDOWN_MS = 3000
 
 # Official 3-tier benchmark lineup shown in UI & challenge ladder:
 #   Low  = COM_VeryHard (builtin:VERY_HARD)
@@ -782,11 +786,33 @@ class ArenaHubService:
                 "obs_p2": o2,
                 "done": False,
                 "last_used": time.time(),
+                "start_after": None,  # monotonic; unset until the player confirms readiness
             }
         return {
             "session_id": sid,
             "replay": initial_replay,
+            "phase": "waiting_ready",
         }
+
+    @staticmethod
+    def _play_gate(sess: dict[str, Any]) -> dict[str, Any]:
+        deadline = sess["start_after"]
+        if deadline is None:
+            return {"phase": "waiting_ready", "remaining_ms": None}
+        ms = max(0, math.ceil((deadline - time.monotonic()) * 1000))
+        return {"phase": "countdown" if ms else "playing", "remaining_ms": ms}
+
+    def ready_play_session(self, req: dict[str, Any]) -> dict[str, Any]:
+        """Idempotent. Waiting, decoding, and countdown are NOT game frames."""
+        sid = str(req.get("session_id", ""))
+        with self._play_lock:
+            sess = self._play_sessions.get(sid)
+            if sess is None:
+                raise ValueError("Play session expired or not found")
+            sess["last_used"] = time.time()
+            if sess["start_after"] is None:
+                sess["start_after"] = time.monotonic() + LIVE_READY_COUNTDOWN_MS / 1000
+            return {**self._play_gate(sess), "countdown_ms": LIVE_READY_COUNTDOWN_MS}
 
     def step_play_session(self, req: dict[str, Any]) -> dict[str, Any]:
         sid = str(req.get("session_id", ""))
@@ -802,16 +828,35 @@ class ArenaHubService:
                 raise FileNotFoundError("Play session expired or not found")
             sess["last_used"] = time.time()
             env: BvnDualEnv = sess["env"]
+            gate = self._play_gate(sess)
+            if gate["phase"] != "playing":
+                # Crucially do not call bot.act(), env.step(), or enqueue the rejected input.
+                return {**gate, "frames": [], "done": False}
             bot = sess["bot"]
             frames: list[dict[str, Any]] = []
             done = bool(sess["done"])
+            # The same 3/4 input steers Uryuu's active air shot but jumps from
+            # neutral. Physics (including landing on a platform) can end the
+            # shot between two frames of one human input packet.
+            aim_cast = None
+            if steps == 2 and action == second and action in (3, 4):
+                first = json.loads(env.current_snapshot_json())["fighters"][0]
+                if first["roster_index"] == 3 and first["state"] == 5 and first["current_move_name"] in (
+                    "air_attack", "air_ranged", "air_bisha"
+                ):
+                    aim_cast = first["cast_id"]
             for frame_index in range(steps):
                 if done:
                     break
                 _, m2 = env.action_masks()
                 a2 = bot.act(sess["obs_p2"], m2) if sess["accepts_mask"] else bot.act(sess["obs_p2"])
                 a2 = int(a2) if isinstance(a2, (int, float)) and 0 <= int(a2) < NUM_ACTIONS else 0
-                _, o2, _, _, done, _ = env.step(action if frame_index == 0 else second, a2)
+                human_action = action if frame_index == 0 else second
+                if frame_index and aim_cast is not None:
+                    now = frames[-1]["fighters"][0]
+                    if now["state"] != 5 or now["cast_id"] != aim_cast:
+                        human_action = 0
+                _, o2, _, _, done, _ = env.step(human_action, a2)
                 sess["obs_p2"] = o2
                 frames.append(json.loads(env.current_snapshot_json()))
             sess["done"] = done
@@ -829,7 +874,7 @@ class ArenaHubService:
         sid = str(req.get("session_id", ""))
         with self._play_lock:
             sess = self._play_sessions.pop(sid, None)
-            if sess is None:
+            if sess is None or req.get("discard") is True:
                 return {"stopped": True}
             env: BvnDualEnv = sess["env"]
             bot = sess["bot"]
@@ -1003,6 +1048,9 @@ def make_handler(service: ArenaHubService):
                     return
                 if path == "/api/play/start":
                     self._send_json(HTTPStatus.OK, service.start_play_session(body))
+                    return
+                if path == "/api/play/ready":
+                    self._send_json(HTTPStatus.OK, service.ready_play_session(body))
                     return
                 if path == "/api/play/step":
                     self._send_json(HTTPStatus.OK, service.step_play_session(body))
