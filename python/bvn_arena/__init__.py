@@ -1,5 +1,7 @@
 from .arena import MatchRecord, SeriesResult, TournamentRunner, compute_bradley_terry_elo, play_match
 from .baselines import (
+    ComHellBot,
+    ComVeryHardBot,
     L0DummyBot,
     L1RandomBot,
     L1SpamAttackBot,
@@ -47,6 +49,8 @@ __all__ = [
     "BvnDualEnv",
     "BvnSingleAgentEnv",
     "BvnVecEnv",
+    "ComHellBot",
+    "ComVeryHardBot",
     "DECISION_TIMEOUT_MS",
     "DEFAULT_OBS_DELAY_FRAMES",
     "FIGHTER_NAMES",

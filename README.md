@@ -69,9 +69,9 @@ uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto -
    # 纯 RL 赛道严格校验（强制 ONNX 纯模型权重推理）
    uv run bvn-arena validate submissions/<bot_name> --track pure_rl
    ```
-3. 一键开赛（自动全角色互换 P1/P2 循环 BO3 赛 + BT-Elo 积分榜 + 两两胜率矩阵 + 逐局压缩归档录像）：
+3. 一键开赛（自动全角色互换 P1/P2 循环 BO3 赛 + BT-Elo 积分榜 + 两两胜率矩阵 + 逐局压缩归档录像；内置基准支持 `builtin:L2`、`builtin:VERY_HARD`（低级基准，原版非常困难改造）、`builtin:L3`、`builtin:HELL`（中级基准，原版地狱难度改造））：
    ```powershell
-   uv run bvn-arena tournament --bots builtin:L2 builtin:L3 submissions/agent_a submissions/agent_b --out results/cup_01
+   uv run bvn-arena tournament --bots builtin:VERY_HARD builtin:HELL builtin:L3 submissions/agent_a --out results/cup_01
    ```
 
 

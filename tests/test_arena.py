@@ -854,3 +854,66 @@ def test_cuda_ppo_training_and_pure_rl_validation(tmp_path: Path) -> None:
         runner.reset("ichigo", "naruto", 0, 77)
         a = runner.act(np.zeros(OBS_DIM, dtype=np.float32), np.ones(NUM_ACTIONS, dtype=bool))
         assert 0 <= a < NUM_ACTIONS and not runner.disqualified
+
+
+def test_original_com_very_hard_and_hell_benchmarks() -> None:
+    """Verify original-game VERY HARD (low-tier) & HELL (mid-tier) Arena benchmarks."""
+    from bvn_arena.baselines import ComHellBot, ComVeryHardBot, _FIGHTER_MOVE_NAMES
+    from bvn_arena.dashboard_server import BUILTIN_SPECS
+
+    # 1. Exact move-name table alignment with fighter JSONs (prevents move_id drift)
+    data_dir = default_data_dir()
+    for fid in ROSTER:
+        cfg = json.loads((data_dir / "fighters" / f"{fid}.json").read_text(encoding="utf-8"))
+        assert _FIGHTER_MOVE_NAMES[fid] == tuple(sorted(cfg["moves"].keys()))
+
+    # 2. Aliases, spec loader, and dashboard registration
+    assert isinstance(create_baseline_bot("VERY_HARD"), ComVeryHardBot)
+    assert isinstance(create_baseline_bot("COM_VERY_HARD"), ComVeryHardBot)
+    assert isinstance(create_baseline_bot("HELL"), ComHellBot)
+    assert isinstance(create_baseline_bot("COM_HELL"), ComHellBot)
+    assert load_bot_from_spec("builtin:VERY_HARD").name == "COM_VeryHard"
+    assert load_bot_from_spec("builtin:HELL").name == "COM_Hell"
+    spec_set = {spec for _, spec, _ in BUILTIN_SPECS}
+    assert {"builtin:VERY_HARD", "builtin:HELL"}.issubset(spec_set)
+
+    # 3. Isolated subprocess legality + determinism across all 4 fighters x 2 sides
+    for spec in ("builtin:VERY_HARD", "builtin:HELL"):
+        with SubprocessBotRunner(spec, required_track="open") as runner:
+            assert runner.load_error is None
+            for fid in ROSTER:
+                for side in (0, 1):
+                    env = BvnDualEnv(fid, "ichigo", seed=17)
+                    o1, o2 = env.reset(seed=17)
+                    runner.reset(fid, "ichigo", side, 17)
+                    obs = o1 if side == 0 else o2
+                    for _ in range(30):
+                        m1, m2 = env.action_masks()
+                        a = runner.act(obs, m1 if side == 0 else m2)
+                        assert 0 <= a < NUM_ACTIONS and not runner.disqualified
+                        o1, o2, _, _, done, _ = env.step(a if side == 0 else 0, a if side == 1 else 0)
+                        obs = o1 if side == 0 else o2
+                        if done:
+                            break
+
+    # 4. Self-mirror strict 50:50 fairness & ladder ordering (COM_Hell > COM_VeryHard)
+    mirror = TournamentRunner(
+        bots=["builtin:HELL", "builtin:HELL"],
+        fighters=("ichigo", "sasuke"),
+        seeds_per_pair=1,
+        isolated=False,
+        save_replays=0,
+    ).run()
+    assert all(r["score_rate"] == 50.0 and r["bt_elo"] == 1500.0 and r["unresolved_series"] == 0 for r in mirror["leaderboard"])
+
+    ladder = TournamentRunner(
+        bots=[create_baseline_bot("VERY_HARD"), create_baseline_bot("HELL")],
+        seeds_per_pair=1,
+        isolated=False,
+        save_replays=0,
+    ).run()
+    by_name = {r["bot"]: r for r in ladder["leaderboard"]}
+    assert by_name["COM_Hell"]["unresolved_series"] == 0
+    assert by_name["COM_VeryHard"]["unresolved_series"] == 0
+    assert by_name["COM_Hell"]["score_rate"] > by_name["COM_VeryHard"]["score_rate"]
+    assert by_name["COM_Hell"]["bt_elo"] > by_name["COM_VeryHard"]["bt_elo"]

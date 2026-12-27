@@ -366,7 +366,8 @@ def train(args: argparse.Namespace) -> Path:
             raise ValueError("Insufficient rollout to perform a GRU policy update")
 
     default_pool = ["selfplay", "selfplay", "selfplay", "selfplay",
-                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED", "builtin:L2", "builtin:L3"]
+                    "builtin:L1", "builtin:L1_SPAM_ATTACK", "builtin:L1_SPAM_RANGED",
+                    "builtin:L2", "builtin:VERY_HARD", "builtin:HELL", "builtin:L3"]
     pool = args.opponent or (["selfplay"] if args.opponent_checkpoint else default_pool)
     if args.opponent_checkpoint:
         if "selfplay" not in pool:

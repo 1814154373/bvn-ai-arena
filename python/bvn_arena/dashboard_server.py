@@ -23,6 +23,8 @@ from .budget import verify_training_receipt
 from .constants import DEFAULT_OBS_DELAY_FRAMES, ROSTER, competition_rules, default_data_dir
 
 BUILTIN_SPECS = [
+    ("COM_Hell", "builtin:HELL", "中级基准 · 原版地狱难度改造（15帧合规延迟 + 四角色专属战术）"),
+    ("COM_VeryHard", "builtin:VERY_HARD", "低级基准 · 原版非常困难改造（15帧合规延迟 + 通用规则状态机）"),
     ("L3_Tactical", "builtin:L3", "内置战术基准（会连段/幽步/灵替/防反/拉扯）"),
     ("L2_Aggressive", "builtin:L2", "内置进攻基准（主动贴身连击与必杀）"),
     ("L1_SpamAttack", "builtin:L1_SPAM_ATTACK", "退化照妖镜（全程近身连打普攻）"),
