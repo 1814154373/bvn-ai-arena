@@ -1463,6 +1463,9 @@ impl MatchEngine {
     }
 
     fn integrate_physics(&mut self, i: usize, events: &mut Vec<String>) {
+        // Mirror coordinates at arena scale can differ by several f32 ULPs.
+        // Use the same subpixel tolerance for landing and walking off a ledge.
+        const EDGE_EPS: f32 = 0.001;
         let prev_y = self.fighters[i].y;
         let margin = self.fighter_cfgs[i].config.body_width * 0.5 + 4.0;
 
@@ -1532,8 +1535,8 @@ impl MatchEngine {
             && !heavy_fall_through
         {
             for plat in &self.map.platforms {
-                if new_x >= plat.x_min
-                    && new_x <= plat.x_max
+                if new_x >= plat.x_min - EDGE_EPS
+                    && new_x <= plat.x_max + EDGE_EPS
                     && prev_y >= plat.y - 1.0
                     && new_y <= plat.y
                 {
@@ -1664,7 +1667,7 @@ impl MatchEngine {
             // Walked off platform edge?
             if self.fighters[i].on_ground && new_y > self.map.floor_y + 1.0 {
                 let on_any_plat = self.map.platforms.iter().any(|p| {
-                    new_x >= p.x_min && new_x <= p.x_max && (new_y - p.y).abs() < 2.0
+                    new_x >= p.x_min - EDGE_EPS && new_x <= p.x_max + EDGE_EPS && (new_y - p.y).abs() < 2.0
                 });
                 if !on_any_plat {
                     self.fighters[i].on_ground = false;
@@ -2068,6 +2071,9 @@ impl MatchEngine {
         ];
 
         let throw_contact = [0, 1].map(|i| hits.iter().any(|h| h.target_idx == i && h.is_throw));
+        // Resolve both deferred super costs before capping any same-frame gains.
+        // Otherwise a full-meter defender can lose the gain purely by seat order.
+        let mut earned_qi = [0.0_f32; 2];
         let mut counter_consumed = [false; 2];
         let mut guard_broken_now = [false; 2];
         for hit in hits {
@@ -2173,10 +2179,10 @@ impl MatchEngine {
                         self.rules.qi_gain_melee_rate
                     };
                     let atk_qi = (hit.damage * atk_rate).min(self.rules.qi_gain_hit_cap);
-                    self.fighters[atk].qi = (self.fighters[atk].qi + atk_qi).min(self.rules.max_qi);
+                    earned_qi[atk] += atk_qi;
                 }
                 let def_qi = (hit.damage * self.rules.qi_gain_defender_rate).min(self.rules.qi_gain_hit_cap);
-                self.fighters[def].qi = (self.fighters[def].qi + def_qi).min(self.rules.max_qi);
+                earned_qi[def] += def_qi;
                 self.register_contact(&hit, true);
                 self.fighters[def].blocked_by_cast = Some(hit.source_cast);
                 self.fighters[def].be_hit_gap = hit.hit_gap_override.unwrap_or(self.rules.defense_gap_frames);
@@ -2331,10 +2337,10 @@ impl MatchEngine {
                 } else {
                     (final_dmg * atk_rate).min(self.rules.qi_gain_hit_cap)
                 };
-                self.fighters[atk].qi = (self.fighters[atk].qi + atk_qi).min(self.rules.max_qi);
+                earned_qi[atk] += atk_qi;
             }
             let def_qi = (final_dmg * self.rules.qi_gain_defender_rate).min(self.rules.qi_gain_hit_cap);
-            self.fighters[def].qi = (self.fighters[def].qi + def_qi).min(self.rules.max_qi);
+            earned_qi[def] += def_qi;
 
             self.fighters[def].combo_hits_taken = combo_count;
             self.fighters[def].combo_damage_taken += final_dmg;
@@ -2450,6 +2456,10 @@ impl MatchEngine {
                     }
                 }
             }
+        }
+
+        for (fighter, gain) in self.fighters.iter_mut().zip(earned_qi) {
+            fighter.qi = (fighter.qi + gain).min(self.rules.max_qi);
         }
 
         // Normalize interrupted fighters identically after simultaneous trades

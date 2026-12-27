@@ -875,3 +875,35 @@ def test_ichigo_measured_motion_at_each_sample(make, case, action, axis):
         expected = sign * (sample["p1"][axis] - samples[start]["p1"][axis])
         assert at(frames, offset)[axis] - at(frames, 0)[axis] == pytest.approx(expected, abs=0.11)
         assert (at(frames, offset)["invuln_frames"] > 0) == (not sample["p1"]["allowHit"])
+
+
+def test_simultaneous_sasuke_super_defers_both_costs_before_meter_gains():
+    env = BvnDualEnv("sasuke", "sasuke", seed=12, map_id="standard_arena", mirror_p2=True)
+    env.reset(12, 300, 300)
+    for n in range(20):
+        action = A.BISHA_SUPER if n == 0 else A.NOOP
+        left, right, *_ = env.step(action, action)
+        np.testing.assert_allclose(left, right, atol=1e-5)
+    stats = env.stats()
+    assert stats["p1_hp"] == stats["p2_hp"] == 1960
+    assert stats["p1_qi"] == stats["p2_qi"] == pytest.approx(3.2)
+
+
+def test_mirrored_platform_edge_after_fractional_movement():
+    import random
+    rng = random.Random(42)
+    env = BvnDualEnv("naruto", "naruto", seed=42, map_id="shumatsu_no_tani", mirror_p2=True)
+    env.reset(42, 300, 300)
+    for n in range(753):
+        masks = env.action_masks()
+        np.testing.assert_array_equal(*masks)
+        choices = np.flatnonzero(masks[0]).tolist()
+        if 2 in choices:
+            choices.extend([2] * 10)
+        action = rng.choice(choices)
+        left, right, *_ = env.step(action, action)
+        np.testing.assert_allclose(left, right, atol=1e-4)
+        if n == 751:
+            assert left[OBS_INDEX["self_on_ground"]] == 1
+        if n == 752:
+            assert left[OBS_INDEX["self_on_ground"]] == 0
