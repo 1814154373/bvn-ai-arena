@@ -14,7 +14,7 @@
 
 ## 2. 算法与架构设计
 - **网络结构**（MLP / Frame-Stack / GRU / LSTM、隐藏层维度、TBPTT 长度、推理延迟）
-- **特征工程与动作掩码处理**（如何处理 15 帧延迟、多地图地形差异、连段防重复与连续帧输入 B1/B11/B12）
+- **观测／动作契约**：记录当前规则／内核指纹，核对 84/20。说明如何使用 15 帧延迟与掩码、如何选择 17 幽腾或 19 下幽步，以及如何处理真正依赖连续输入的角色派生，不把命中视为方向幽步前置。
 - **奖励塑形（Reward Shaping）**（如何消除 200% HP 无倒计时下的拖局、平衡进攻与耐力/血量管理）
 - **课程学习与自博弈（PFSP / 对手池配比）**
 
@@ -24,7 +24,7 @@
 
 ## 4. 本地验收与三档基准战绩
 - `bvn-arena validate submissions/<bot_name> --track pure_rl` 完整输出；
-- `bvn-arena challenge submissions/<bot_name>` 或完整 BO3 赛战绩（对 `COM_VeryHard`、`COM_Hell`、`L1_SpamAttack` 胜率、BT-Elo 与 95% CI、四角色分胜率、`weakest_fighter_wr`、0 场未决核对）；
+- `bvn-arena challenge submissions/<bot_name>` 或完整 BO3 战绩（对 COM_VeryHard、COM_Hell、如已部署的 Strong_RL，分别记胜率、BT-Elo 与 95% CI、四角色分胜率、`weakest_fighter_wr` 和未决场数；未运行的不填战绩）；
 - `verify-replay` 抽检结果。
 
 ## 5. 已知强项、短板与规则反馈

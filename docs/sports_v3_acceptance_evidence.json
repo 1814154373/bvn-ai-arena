@@ -1,0 +1,3432 @@
+{
+  "native": {
+    "kernel": "c1e75b8a1d7e979d39fbe99f7e82251183c2cdab78c740edca9b62cfa6aa05fe",
+    "rules": "17b0cb23a2e1e7d2e2cc1fd599c5bc7971af5757899567c242311e960488cc0e",
+    "actions": 20
+  },
+  "method": "Cloud headless Chromium, actual key down/up -> dashboard -> HTTP -> native core; setup-only fixtures/stationary bot in broad tests; live Very Hard/Hell listed separately. Not local Windows or the original game.",
+  "matrix": {
+    "tests": 107,
+    "pass_by_partition": {
+      "ichigo": 19,
+      "naruto": 18,
+      "sasuke": 24,
+      "uryuu": 22,
+      "extra": 24
+    },
+    "failed": 0,
+    "skipped": 0,
+    "rows": [
+      {
+        "case": "ichigo:attack_1",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 42,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:skill_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_down",
+          "state": 5,
+          "sf": 0,
+          "k": 8,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 64,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:skill_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_up",
+          "state": 5,
+          "sf": 0,
+          "k": 9,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 62,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 92,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 66,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:skill_special_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_down",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 88,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 78,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:skill_special_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_up",
+          "state": 5,
+          "sf": 0,
+          "k": 12,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 84,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:throw",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "throw",
+          "state": 5,
+          "sf": 0,
+          "k": 13,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 601,
+          "events": []
+        },
+        "keys": [
+          "KeyD",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 75,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 162,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "ichigo:bisha_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_up",
+          "state": 5,
+          "sf": 0,
+          "k": 15,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 165,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "ichigo:bisha_super",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_super",
+          "state": 5,
+          "sf": 0,
+          "k": 16,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyI"
+        ],
+        "fixtureQi": 300,
+        "seenHit": true,
+        "damage": 320,
+        "projectileFrames": 16,
+        "attackerQIspentGrossLowerBound": 300
+      },
+      {
+        "case": "ichigo:air_attack",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_attack",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 46.5,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 54,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:air_ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 46.5,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 92,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 58,
+        "projectileFrames": 4,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "ichigo:air_bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 46.5,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 145,
+        "projectileFrames": 2,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "ichigo:move_guard_jump_dash",
+        "result": "pass",
+        "left": {
+          "n": 4,
+          "move": "",
+          "state": 1,
+          "sf": 4,
+          "k": 1,
+          "x": 532.6,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "right": {
+          "n": 12,
+          "move": "",
+          "state": 1,
+          "sf": 12,
+          "k": 2,
+          "x": 569.2,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 615.2,
+          "events": []
+        },
+        "guard": {
+          "n": 18,
+          "move": "",
+          "state": 4,
+          "sf": 3,
+          "k": 5,
+          "x": 571.75,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 617.75,
+          "events": []
+        },
+        "jump": 1,
+        "doubleJump": 0,
+        "airDash": {
+          "n": 26,
+          "move": "",
+          "state": 3,
+          "sf": 1,
+          "k": 0,
+          "x": 606.77,
+          "y": 95.3,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 82,
+          "targethp": 2000,
+          "targetx": 617.77,
+          "events": []
+        }
+      },
+      {
+        "case": "ichigo:escape",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 12,
+          "sf": 1,
+          "k": 18,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1958,
+          "qi": 104.95,
+          "sp": 45,
+          "targethp": 1950,
+          "targetx": 608.28,
+          "events": [
+            "p1_reiatsu_burst",
+            "p1_reiatsu_burst_hit"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "",
+          "state": 6,
+          "sf": 1,
+          "k": 0,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1958,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 595.32,
+          "events": []
+        },
+        "cooldown": 240
+      },
+      {
+        "case": "ichigo:combo",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3"
+        ],
+        "nativeFrame": 18
+      },
+      {
+        "case": "ichigo:ghost_lunge_onhit",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 706.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 615.37,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "ichigo:ranged_to_bisha",
+        "result": "pass",
+        "before": {
+          "n": 14,
+          "move": "ranged",
+          "state": 5,
+          "sf": 13,
+          "k": 0,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 111,
+          "sp": 92,
+          "targethp": 1934,
+          "targetx": 624.11,
+          "events": []
+        },
+        "evidence": {
+          "n": 15,
+          "move": "bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 11,
+          "sp": 92,
+          "targethp": 1934,
+          "targetx": 630.75,
+          "events": []
+        }
+      },
+      {
+        "case": "ichigo:natural_300_super",
+        "result": "pass",
+        "opening": {
+          "n": 0,
+          "move": "",
+          "state": 0,
+          "sf": 0,
+          "k": 0,
+          "x": 1112,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 1164,
+          "events": []
+        },
+        "hitAttempts": 23,
+        "qiTrace": [
+          109,
+          118,
+          127,
+          136,
+          145,
+          154,
+          163,
+          172,
+          181,
+          190,
+          199,
+          208,
+          217,
+          226,
+          235,
+          244,
+          253,
+          262,
+          271,
+          280,
+          289,
+          298,
+          300
+        ],
+        "beforeSuper": 300,
+        "evidence": {
+          "n": 1427,
+          "move": "bisha_super",
+          "state": 5,
+          "sf": 0,
+          "k": 16,
+          "x": 1126,
+          "y": 0,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 1034,
+          "targetx": 1172,
+          "events": []
+        }
+      },
+      {
+        "case": "naruto:attack_1",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 36,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:skill_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_down",
+          "state": 5,
+          "sf": 0,
+          "k": 8,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 56,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:skill_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_up",
+          "state": 5,
+          "sf": 0,
+          "k": 9,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 58,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 93,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 46,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:skill_special_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_down",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 80.64,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:skill_special_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_up",
+          "state": 5,
+          "sf": 0,
+          "k": 12,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 88,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 82.8,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:throw",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "throw",
+          "state": 5,
+          "sf": 0,
+          "k": 13,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 601,
+          "events": []
+        },
+        "keys": [
+          "KeyD",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 78,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 162,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "naruto:bisha_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_up",
+          "state": 5,
+          "sf": 0,
+          "k": 15,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 208,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "naruto:bisha_super",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_super",
+          "state": 5,
+          "sf": 0,
+          "k": 16,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyI"
+        ],
+        "fixtureQi": 300,
+        "seenHit": true,
+        "damage": 320,
+        "projectileFrames": 16,
+        "attackerQIspentGrossLowerBound": 300
+      },
+      {
+        "case": "naruto:air_attack",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_attack",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 47.7,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 48,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:air_ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 47.7,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 93,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": false,
+        "damage": 0,
+        "projectileFrames": 24,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "naruto:air_bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 47.7,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 62,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "naruto:move_guard_jump_dash",
+        "result": "pass",
+        "left": {
+          "n": 4,
+          "move": "",
+          "state": 1,
+          "sf": 4,
+          "k": 1,
+          "x": 529.4,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "right": {
+          "n": 12,
+          "move": "",
+          "state": 1,
+          "sf": 12,
+          "k": 2,
+          "x": 570.8,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 616.8,
+          "events": []
+        },
+        "guard": {
+          "n": 18,
+          "move": "",
+          "state": 4,
+          "sf": 3,
+          "k": 5,
+          "x": 573.72,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 619.72,
+          "events": []
+        },
+        "jump": 1,
+        "doubleJump": 0,
+        "airDash": {
+          "n": 26,
+          "move": "",
+          "state": 3,
+          "sf": 1,
+          "k": 0,
+          "x": 611.74,
+          "y": 97.7,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 82,
+          "targethp": 2000,
+          "targetx": 619.74,
+          "events": []
+        }
+      },
+      {
+        "case": "naruto:escape",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 11,
+          "sf": 1,
+          "k": 18,
+          "x": 710.32,
+          "y": 0,
+          "hp": 1918,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 591.82,
+          "events": [
+            "p1_substitution"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "",
+          "state": 6,
+          "sf": 1,
+          "k": 0,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1918,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 595.32,
+          "events": []
+        },
+        "cooldown": 240
+      },
+      {
+        "case": "naruto:combo",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3"
+        ],
+        "nativeFrame": 16
+      },
+      {
+        "case": "naruto:ghost_lunge_onhit",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 704.3,
+          "y": 0,
+          "hp": 1960,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1964,
+          "targetx": 613.1,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 5,
+          "k": 0,
+          "x": 564.3,
+          "y": 0,
+          "hp": 1960,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1964,
+          "targetx": 610.3,
+          "events": [
+            "p2_hit"
+          ]
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "naruto:air_ranged_contact",
+        "result": "pass",
+        "damage": 44,
+        "gap": 208,
+        "projectiles": 11
+      },
+      {
+        "case": "sasuke:attack_1",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 38,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:skill_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_down",
+          "state": 5,
+          "sf": 0,
+          "k": 8,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 58,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:skill_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_up",
+          "state": 5,
+          "sf": 0,
+          "k": 9,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 58,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 91,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 68,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:skill_special_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_down",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": false,
+        "damage": 0,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:skill_special_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_up",
+          "state": 5,
+          "sf": 0,
+          "k": 12,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 88,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 72,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:throw",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "throw",
+          "state": 5,
+          "sf": 0,
+          "k": 13,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 601,
+          "events": []
+        },
+        "keys": [
+          "KeyD",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 76,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 160,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "sasuke:bisha_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_up",
+          "state": 5,
+          "sf": 0,
+          "k": 15,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 162,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "sasuke:bisha_super",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_super",
+          "state": 5,
+          "sf": 0,
+          "k": 16,
+          "x": 555,
+          "y": 0,
+          "hp": 1960,
+          "qi": 300,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyI"
+        ],
+        "fixtureQi": 300,
+        "seenHit": true,
+        "damage": 328,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 300
+      },
+      {
+        "case": "sasuke:air_attack",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_attack",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 50,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:air_ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 92,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": false,
+        "damage": 58,
+        "projectileFrames": 5,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "sasuke:air_bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 148,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "sasuke:move_guard_jump_dash",
+        "result": "pass",
+        "left": {
+          "n": 4,
+          "move": "",
+          "state": 1,
+          "sf": 4,
+          "k": 1,
+          "x": 530.2,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "right": {
+          "n": 12,
+          "move": "",
+          "state": 1,
+          "sf": 12,
+          "k": 2,
+          "x": 570.4,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 616.4,
+          "events": []
+        },
+        "guard": {
+          "n": 18,
+          "move": "",
+          "state": 4,
+          "sf": 3,
+          "k": 5,
+          "x": 573.23,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 619.23,
+          "events": []
+        },
+        "jump": 1,
+        "doubleJump": 0,
+        "airDash": {
+          "n": 26,
+          "move": "",
+          "state": 3,
+          "sf": 1,
+          "k": 0,
+          "x": 610.25,
+          "y": 96.5,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 82,
+          "targethp": 2000,
+          "targetx": 619.25,
+          "events": []
+        }
+      },
+      {
+        "case": "sasuke:escape",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 11,
+          "sf": 1,
+          "k": 18,
+          "x": 710.32,
+          "y": 0,
+          "hp": 1918,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 591.82,
+          "events": [
+            "p1_substitution"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "",
+          "state": 6,
+          "sf": 1,
+          "k": 0,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1918,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 595.32,
+          "events": []
+        },
+        "cooldown": 240
+      },
+      {
+        "case": "sasuke:combo",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3",
+          "z_attack_4"
+        ],
+        "nativeFrame": 26
+      },
+      {
+        "case": "sasuke:ghost_lunge_onhit",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 703.7,
+          "y": 0,
+          "hp": 1960,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1962,
+          "targetx": 612.74,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 5,
+          "k": 0,
+          "x": 563.7,
+          "y": 0,
+          "hp": 1960,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1962,
+          "targetx": 609.7,
+          "events": [
+            "p2_hit"
+          ]
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "sasuke:hold_J",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3",
+          "z_attack_4"
+        ],
+        "nativeFrame": 24
+      },
+      {
+        "case": "sasuke:late_fireball2",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "ranged"
+        ],
+        "castFrame": 19
+      },
+      {
+        "case": "sasuke:late_fireball4",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3",
+          "z_attack_4",
+          "ranged"
+        ],
+        "castFrame": 39
+      },
+      {
+        "case": "sasuke:force_counter",
+        "result": "pass",
+        "evidence": {
+          "n": 7,
+          "move": "counter_chidori",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 300,
+          "y": 0,
+          "hp": 1960,
+          "qi": 0,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 780,
+          "events": []
+        }
+      },
+      {
+        "case": "sasuke:react_counter",
+        "result": "pass",
+        "evidence": {
+          "n": 7,
+          "move": "counter_chidori",
+          "state": 5,
+          "sf": 0,
+          "k": 0,
+          "x": 552.75,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 598.75,
+          "events": [
+            "p1_counter_trigger"
+          ]
+        }
+      },
+      {
+        "case": "sasuke:whiff_to_stance",
+        "result": "pass",
+        "evidence": {
+          "n": 13,
+          "move": "skill_special_down",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 335.48,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 870,
+          "events": []
+        }
+      },
+      {
+        "case": "sasuke:right_side_throw",
+        "result": "pass",
+        "evidence": {
+          "n": 5,
+          "move": "throw",
+          "state": 5,
+          "sf": 0,
+          "k": 13,
+          "x": 606,
+          "y": 0,
+          "hp": 1960,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 560,
+          "events": []
+        },
+        "damage": 76
+      },
+      {
+        "case": "uryuu:attack_1",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 36,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:skill_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_down",
+          "state": 5,
+          "sf": 0,
+          "k": 8,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 91,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 48,
+        "projectileFrames": 1,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:skill_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_up",
+          "state": 5,
+          "sf": 0,
+          "k": 9,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 93,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 54,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 94,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 52,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:skill_special_down",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_down",
+          "state": 5,
+          "sf": 0,
+          "k": 11,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 78.64,
+        "projectileFrames": 5,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:skill_special_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_special_up",
+          "state": 5,
+          "sf": 0,
+          "k": 12,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 86,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 99.36,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:throw",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "throw",
+          "state": 5,
+          "sf": 0,
+          "k": 13,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 601,
+          "events": []
+        },
+        "keys": [
+          "KeyD",
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 68,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 160,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "uryuu:bisha_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_up",
+          "state": 5,
+          "sf": 0,
+          "k": 15,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyW",
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 152,
+        "projectileFrames": 0,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "uryuu:bisha_super",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "bisha_super",
+          "state": 5,
+          "sf": 0,
+          "k": 16,
+          "x": 555,
+          "y": 0,
+          "hp": 1860,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyS",
+          "KeyI"
+        ],
+        "fixtureQi": 300,
+        "seenHit": true,
+        "damage": 315,
+        "projectileFrames": 18,
+        "attackerQIspentGrossLowerBound": 300
+      },
+      {
+        "case": "uryuu:air_attack",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_attack",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyJ"
+        ],
+        "fixtureQi": 100,
+        "seenHit": false,
+        "damage": 0,
+        "projectileFrames": 26,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:air_ranged",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_ranged",
+          "state": 5,
+          "sf": 0,
+          "k": 10,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 94,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyU"
+        ],
+        "fixtureQi": 100,
+        "seenHit": false,
+        "damage": 0,
+        "projectileFrames": 25,
+        "attackerQIspentGrossLowerBound": 0
+      },
+      {
+        "case": "uryuu:air_bisha",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "air_bisha",
+          "state": 5,
+          "sf": 0,
+          "k": 14,
+          "x": 555,
+          "y": 47.1,
+          "hp": 1860,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "keys": [
+          "KeyI"
+        ],
+        "fixtureQi": 100,
+        "seenHit": true,
+        "damage": 145,
+        "projectileFrames": 3,
+        "attackerQIspentGrossLowerBound": 100
+      },
+      {
+        "case": "uryuu:move_guard_jump_dash",
+        "result": "pass",
+        "left": {
+          "n": 4,
+          "move": "",
+          "state": 1,
+          "sf": 4,
+          "k": 1,
+          "x": 531.4,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "right": {
+          "n": 12,
+          "move": "",
+          "state": 1,
+          "sf": 12,
+          "k": 2,
+          "x": 569.8,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 615.8,
+          "events": []
+        },
+        "guard": {
+          "n": 18,
+          "move": "",
+          "state": 4,
+          "sf": 3,
+          "k": 5,
+          "x": 572.49,
+          "y": 0,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 618.49,
+          "events": []
+        },
+        "jump": 1,
+        "doubleJump": 0,
+        "airDash": {
+          "n": 26,
+          "move": "",
+          "state": 3,
+          "sf": 1,
+          "k": 0,
+          "x": 608.91,
+          "y": 96.5,
+          "hp": 1860,
+          "qi": 100,
+          "sp": 82,
+          "targethp": 2000,
+          "targetx": 618.51,
+          "events": []
+        }
+      },
+      {
+        "case": "uryuu:escape",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 12,
+          "sf": 1,
+          "k": 18,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1818,
+          "qi": 104.95,
+          "sp": 45,
+          "targethp": 1950,
+          "targetx": 608.28,
+          "events": [
+            "p1_reiatsu_burst",
+            "p1_reiatsu_burst_hit"
+          ]
+        },
+        "before": {
+          "n": 8,
+          "move": "",
+          "state": 6,
+          "sf": 1,
+          "k": 0,
+          "x": 549.32,
+          "y": 0,
+          "hp": 1818,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 595.32,
+          "events": []
+        },
+        "cooldown": 240
+      },
+      {
+        "case": "uryuu:combo",
+        "result": "pass",
+        "moves": [
+          "attack_1",
+          "attack_2",
+          "attack_3"
+        ],
+        "nativeFrame": 18
+      },
+      {
+        "case": "uryuu:ghost_lunge_onhit",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 702,
+          "y": 0,
+          "hp": 1860,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1964,
+          "targetx": 612.4,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 562,
+          "y": 0,
+          "hp": 1860,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1964,
+          "targetx": 608,
+          "events": [
+            "p2_hit"
+          ]
+        },
+        "dx": 140,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "uryuu:aim_KeyJ",
+        "result": "pass",
+        "velocities": {
+          "KeyW": [
+            15.501,
+            10.988
+          ],
+          "none": [
+            19,
+            0
+          ],
+          "KeyS": [
+            15.501,
+            -10.988
+          ]
+        },
+        "keys": "KeyJ"
+      },
+      {
+        "case": "uryuu:aim_KeyU",
+        "result": "pass",
+        "velocities": {
+          "KeyW": [
+            14.254,
+            8.907
+          ],
+          "none": [
+            14.5,
+            -8.5
+          ],
+          "KeyS": [
+            12.746,
+            -10.956
+          ]
+        },
+        "keys": "KeyU"
+      },
+      {
+        "case": "uryuu:aim_KeyI",
+        "result": "pass",
+        "velocities": {
+          "KeyW": [
+            14.704,
+            9.952
+          ],
+          "none": [
+            15,
+            -9.5
+          ],
+          "KeyS": [
+            13.343,
+            -11.714
+          ]
+        },
+        "keys": "KeyI"
+      },
+      {
+        "case": "uryuu:air_attack_contact",
+        "result": "pass",
+        "damage": 44,
+        "gap": 100,
+        "projectiles": 0
+      },
+      {
+        "case": "uryuu:air_ranged_contact",
+        "result": "pass",
+        "damage": 48,
+        "gap": 105,
+        "projectiles": 1
+      },
+      {
+        "case": "extra:ghost_onblock",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 705.92,
+          "y": 0,
+          "hp": 2000,
+          "qi": 44,
+          "sp": 75,
+          "targethp": 2000,
+          "targetx": 612.66,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p2_ghost_guard_release",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 565.92,
+          "y": 0,
+          "hp": 2000,
+          "qi": 104,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 611.92,
+          "events": []
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on block",
+        "wall": "center"
+      },
+      {
+        "case": "extra:ghost_rise",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 17,
+          "x": 565.92,
+          "y": 16.65,
+          "hp": 2000,
+          "qi": 44,
+          "sp": 75,
+          "targethp": 2000,
+          "targetx": 612.66,
+          "events": [
+            "p1_ghost_rise",
+            "p2_ghost_guard_release",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 565.92,
+          "y": 0,
+          "hp": 2000,
+          "qi": 104,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 611.92,
+          "events": []
+        },
+        "dx": 0.0,
+        "dy": 16.65,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on block",
+        "wall": "center"
+      },
+      {
+        "case": "extra:ghost_lunge",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 706.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 615.37,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "extra:ghost_dive",
+        "result": "pass",
+        "evidence": {
+          "n": 13,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 563,
+          "y": 55.15,
+          "hp": 2000,
+          "qi": 50,
+          "sp": 75,
+          "targethp": 1946,
+          "targetx": 617.35,
+          "events": [
+            "p1_ghost_dive",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 12,
+          "move": "air_attack",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 563,
+          "y": 77.15,
+          "hp": 2000,
+          "qi": 110,
+          "sp": 100,
+          "targethp": 1946,
+          "targetx": 612.28,
+          "events": []
+        },
+        "dx": 0,
+        "dy": -22.0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "extra:ghost_rightwall",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 1006.32,
+          "y": 0,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 1097.63,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 1146.32,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 1100.32,
+          "events": []
+        },
+        "dx": -140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "rightwall"
+      },
+      {
+        "case": "extra:ghost_leftwall",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 189.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 98.37,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 49.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 95.68,
+          "events": []
+        },
+        "dx": 140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "leftwall"
+      },
+      {
+        "case": "extra:ghost_fromright",
+        "result": "pass",
+        "evidence": {
+          "n": 11,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 453.32,
+          "y": 0,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 544.63,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 10,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 593.32,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 547.32,
+          "events": []
+        },
+        "dx": -140.0,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "fromright"
+      },
+      {
+        "case": "extra:actual_block",
+        "result": "pass",
+        "events": [
+          [
+            7,
+            [
+              "p1_block"
+            ]
+          ]
+        ],
+        "evidence": {
+          "n": 16,
+          "move": "",
+          "state": 7,
+          "sf": 9,
+          "k": 5,
+          "x": 541.99,
+          "y": 0,
+          "hp": 2000,
+          "qi": 102.4,
+          "sp": 89,
+          "targethp": 2000,
+          "targetx": 588.33,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:drop_platform",
+        "result": "pass",
+        "land": {
+          "n": 26,
+          "move": "",
+          "state": 0,
+          "sf": 1,
+          "k": 0,
+          "x": 550,
+          "y": 75,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 820,
+          "events": []
+        },
+        "evidence": {
+          "n": 32,
+          "move": "",
+          "state": 2,
+          "sf": 5,
+          "k": 0,
+          "x": 550,
+          "y": 23.85,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 820,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:zero_meter",
+        "result": "pass",
+        "noMeter": {
+          "n": 2,
+          "move": "",
+          "state": 0,
+          "sf": 2,
+          "k": 0,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "ghosts": 0,
+        "fixtureQi": 0
+      },
+      {
+        "case": "extra:whiff_plain_L_no_ghost",
+        "result": "pass",
+        "evidence": {
+          "n": 24,
+          "move": "",
+          "state": 0,
+          "sf": 6,
+          "k": 0,
+          "x": 193.87,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 780,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:numpad",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 17,
+          "x": 555,
+          "y": 16.65,
+          "hp": 2000,
+          "qi": 40,
+          "sp": 75,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": [
+            "p1_ghost_rise",
+            "p1_ghost_step"
+          ]
+        }
+      },
+      {
+        "case": "extra:overlap_attack_up",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "skill_up",
+          "state": 5,
+          "sf": 0,
+          "k": 9,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:released_attack_not_modified",
+        "result": "pass",
+        "evidence": {
+          "n": 1,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 0,
+          "k": 7,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:reverse_ghost_rise",
+        "result": "pass",
+        "evidence": {
+          "n": 3,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 17,
+          "x": 555,
+          "y": 16.65,
+          "hp": 2000,
+          "qi": 40,
+          "sp": 75,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": [
+            "p1_ghost_rise",
+            "p1_ghost_step"
+          ]
+        }
+      },
+      {
+        "case": "extra:num_alias_layout",
+        "result": "pass",
+        "moveRight": 443.60004,
+        "moveLeft": 387.59998,
+        "downGuard": 4,
+        "upNumpad1": "skill_up",
+        "numpad2JumpLeft": 1,
+        "numpad4": "air_ranged",
+        "numpad5": "bisha",
+        "numpad6": "disabled as specified"
+      },
+      {
+        "case": "extra:num_add_escape",
+        "result": "pass",
+        "evidence": {
+          "n": 9,
+          "move": "",
+          "state": 11,
+          "sf": 1,
+          "k": 18,
+          "x": 710.32,
+          "y": 0,
+          "hp": 1918,
+          "qi": 104.95,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 591.82,
+          "events": [
+            "p1_substitution"
+          ]
+        }
+      },
+      {
+        "case": "extra:ground_dash",
+        "result": "pass",
+        "before": {
+          "n": 0,
+          "move": "",
+          "state": 0,
+          "sf": 0,
+          "k": 0,
+          "x": 500,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 820,
+          "events": []
+        },
+        "evidence": {
+          "n": 1,
+          "move": "",
+          "state": 3,
+          "sf": 0,
+          "k": 6,
+          "x": 517.5,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 82,
+          "targethp": 2000,
+          "targetx": 820,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:ghost_precontact",
+        "result": "pass",
+        "evidence": {
+          "n": 5,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 19,
+          "x": 695,
+          "y": 0,
+          "hp": 2000,
+          "qi": 40,
+          "sp": 75,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": [
+            "p1_ghost_ground_lunge",
+            "p1_ghost_step"
+          ]
+        },
+        "before": {
+          "n": 4,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 1,
+          "k": 0,
+          "x": 555,
+          "y": 0,
+          "hp": 2000,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 607,
+          "events": []
+        },
+        "dx": 140,
+        "dy": 0,
+        "meterCost": 60,
+        "staminaCost": 25,
+        "source": "on hit",
+        "wall": "center"
+      },
+      {
+        "case": "extra:resource_low_qi",
+        "result": "pass",
+        "inputFixture": {
+          "qi": 50
+        },
+        "onContact": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 59,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "allowed": false,
+        "ghostEvents": 0,
+        "after": {
+          "n": 18,
+          "move": "",
+          "state": 0,
+          "sf": 0,
+          "k": 0,
+          "x": 576.08,
+          "y": 0,
+          "hp": 2000,
+          "qi": 59,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 625.15,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:resource_exact_qi",
+        "result": "pass",
+        "inputFixture": {
+          "qi": 51
+        },
+        "onContact": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 60,
+          "sp": 100,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "allowed": true,
+        "ghostEvents": 1,
+        "after": {
+          "n": 9,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 17,
+          "x": 566.68,
+          "y": 16.65,
+          "hp": 2000,
+          "qi": 0,
+          "sp": 75,
+          "targethp": 1958,
+          "targetx": 615.37,
+          "events": [
+            "p1_ghost_rise",
+            "p1_ghost_step"
+          ]
+        }
+      },
+      {
+        "case": "extra:resource_low_sp",
+        "result": "pass",
+        "inputFixture": {
+          "qi": 100,
+          "max_sp": 24
+        },
+        "onContact": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 24,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "allowed": false,
+        "ghostEvents": 0,
+        "after": {
+          "n": 18,
+          "move": "",
+          "state": 0,
+          "sf": 0,
+          "k": 0,
+          "x": 576.08,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 24,
+          "targethp": 1958,
+          "targetx": 625.15,
+          "events": []
+        }
+      },
+      {
+        "case": "extra:resource_exact_sp",
+        "result": "pass",
+        "inputFixture": {
+          "qi": 100,
+          "max_sp": 25
+        },
+        "onContact": {
+          "n": 8,
+          "move": "attack_1",
+          "state": 5,
+          "sf": 7,
+          "k": 0,
+          "x": 566.68,
+          "y": 0,
+          "hp": 2000,
+          "qi": 109,
+          "sp": 25,
+          "targethp": 1958,
+          "targetx": 612.68,
+          "events": []
+        },
+        "allowed": true,
+        "ghostEvents": 1,
+        "after": {
+          "n": 9,
+          "move": "",
+          "state": 13,
+          "sf": 1,
+          "k": 17,
+          "x": 566.68,
+          "y": 16.65,
+          "hp": 2000,
+          "qi": 49,
+          "sp": 0,
+          "targethp": 1958,
+          "targetx": 615.37,
+          "events": [
+            "p1_ghost_rise",
+            "p1_ghost_step"
+          ]
+        }
+      },
+      {
+        "case": "extra:bisha_escape_locked",
+        "result": "pass",
+        "before": {
+          "n": 14,
+          "move": "",
+          "state": 9,
+          "sf": 1,
+          "k": 0,
+          "x": 538.56,
+          "y": 6.35,
+          "hp": 1838,
+          "qi": 100,
+          "sp": 100,
+          "targethp": 2000,
+          "targetx": 594,
+          "events": []
+        },
+        "escapeEvents": 0
+      }
+    ]
+  },
+  "previous": [
+    {
+      "case": "l-dash",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "rise",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "lunge",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "held-down",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "dive",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "whiff-rise",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 0,
+      "hit": 0,
+      "ghost": []
+    },
+    {
+      "case": "l-on-hit",
+      "fid": "ichigo",
+      "rules": "arena_live_v1",
+      "used": 1,
+      "hit": 1,
+      "ghost": [
+        103
+      ]
+    }
+  ],
+  "current": [
+    {
+      "case": "l-dash",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 0,
+      "hit": 0,
+      "ghost": [],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "rise",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        5
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "lunge",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        3
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "held-down",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        7
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "dive",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        9
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "air-rise",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        27
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "held-dive",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        7
+      ],
+      "opponent": "submissions/qa-stand",
+      "down_before_release": 1,
+      "down_after_release": 2
+    },
+    {
+      "case": "whiff-rise",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        7
+      ],
+      "opponent": "submissions/qa-stand"
+    },
+    {
+      "case": "l-on-hit",
+      "fid": "ichigo",
+      "rules": "arena_live_v2",
+      "used": 0,
+      "hit": 1,
+      "ghost": [],
+      "opponent": "submissions/qa-stand"
+    }
+  ],
+  "very_hard": [
+    {
+      "case": "rise",
+      "fid": "sasuke",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        3
+      ],
+      "opponent": "builtin:VERY_HARD"
+    },
+    {
+      "case": "lunge",
+      "fid": "sasuke",
+      "rules": "arena_live_v2",
+      "used": 1,
+      "hit": 0,
+      "ghost": [
+        3
+      ],
+      "opponent": "builtin:VERY_HARD"
+    }
+  ],
+  "desktop": [
+    {
+      "case": "cold-Hell",
+      "waiting_frame": 0,
+      "hp": [
+        2000.0,
+        2000.0
+      ],
+      "countdown_ms": 3344,
+      "drawn": [
+        "3",
+        "2",
+        "1"
+      ],
+      "first_inputs": [
+        [
+          0,
+          2
+        ],
+        [
+          0,
+          2
+        ]
+      ]
+    },
+    {
+      "case": "ichigo",
+      "input": "D -> J -> S+L",
+      "attack": "attack_1",
+      "ghost_frame": 75,
+      "action": 19,
+      "event": "p1_ghost_step",
+      "state": 13,
+      "qi": [
+        109.0,
+        49.0
+      ],
+      "event_count": 1
+    },
+    {
+      "case": "naruto",
+      "input": "D -> J -> S+L",
+      "attack": "attack_1",
+      "ghost_frame": 79,
+      "action": 19,
+      "event": "p1_ghost_step",
+      "state": 13,
+      "qi": [
+        109.0,
+        49.0
+      ],
+      "event_count": 1
+    },
+    {
+      "case": "sasuke",
+      "input": "D -> J -> S+L",
+      "attack": "attack_1",
+      "ghost_frame": 77,
+      "action": 19,
+      "event": "p1_ghost_step",
+      "state": 13,
+      "qi": [
+        109.0,
+        49.0
+      ],
+      "event_count": 1
+    },
+    {
+      "case": "uryuu",
+      "input": "D -> J -> S+L",
+      "attack": "attack_1",
+      "ghost_frame": 63,
+      "action": 19,
+      "event": "p1_ghost_step",
+      "state": 13,
+      "qi": [
+        109.0,
+        49.0
+      ],
+      "event_count": 1
+    }
+  ],
+  "rust": [
+    24,
+    3,
+    2
+  ],
+  "mechanics_pytest": [
+    85,
+    0
+  ],
+  "js_animation": [
+    14,
+    0
+  ],
+  "protocol": "Both old page / current service, and current page / old service reject before a playable frame and clean up rooms.",
+  "validated_official_by_separate_worker": 20
+}

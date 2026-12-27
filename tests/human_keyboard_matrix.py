@@ -276,7 +276,7 @@ def escape(fid):
     return {**rec(e), 'before': compact(f), 'cooldown': p(e)['escape_cd']}
 
 
-def ghost(fid, direction='plain', bot=0, side='center', early=False):
+def ghost(fid, direction='lunge', bot=0, side='center', early=False):
     pos = {'rightwall': (1158, 1106), 'leftwall': (38, 90), 'center': (555, 607), 'fromright': (605, 553)}[side]
     opts = {'x': pos[0], 'opp': pos[1], 'bot': bot}
     if direction == 'dive':
@@ -288,17 +288,15 @@ def ghost(fid, direction='plain', bot=0, side='center', early=False):
         step()
     tap('KeyJ')
     step()
-    if early:
-        until(lambda f: p(f)['state_frame'] >= 3)
-    else:
-        until(lambda f: p(f)['can_ghost_step'])
+    if not early:
+        until(lambda f: p(f)['move_has_hit_or_blocked'])
     before = last()
     if direction == 'rise':
         chord('KeyW', 'KeyL')
     elif direction in ('lunge', 'dive'):
         chord('KeyS', 'KeyL')
     else:
-        tap('KeyL')
+        raise ValueError(direction)
     fs = step(5)
     g = next((fr for fr in fs if 'p1_ghost_step' in fr['events']), None)
     check(g, (direction, side, 'no native ghost event', compact(before), [compact(x) for x in fs]))
@@ -309,7 +307,7 @@ def ghost(fid, direction='plain', bot=0, side='center', early=False):
     eq = p(prev)['qi'] - p(g)['qi']
     es = p(prev)['stamina'] - p(g)['stamina']
     check(round(eq, 2) == 60 and round(es, 2) == 25, ('live cost', eq, es))
-    if direction in ('plain', 'lunge'):
+    if direction == 'lunge':
         check(abs(dx) > 95 and abs(dy) < 10, ('horizontal', dx, dy))
         if side == 'rightwall':
             check(dx < 0, ('wrong wall', dx))
@@ -426,7 +424,7 @@ def meterlock():
     check(p(empty)['current_move_name'] in ('', 'none') and p(empty)['qi'] == 0, compact(empty))
     tap('KeyJ')
     step(5)
-    tap('KeyL')
+    chord('KeyW','KeyL')
     fs = step(6)
     check(all(('p1_ghost_step' not in f['events'] for f in fs)), [compact(x) for x in fs])
     return {'noMeter': compact(empty), 'ghosts': 0, 'fixtureQi': 0}
@@ -523,7 +521,7 @@ def meter_threshold(mode):
     pre = p(before)
     allowed = mode.startswith('exact')
     check(pre['can_ghost_step'] == allowed and t(before)['hp'] < t(frames()[0])['hp'], compact(before))
-    tap('KeyL')
+    chord('KeyW','KeyL')
     fs = step(5)
     gs = [f for f in fs if 'p1_ghost_step' in f['events']]
     check(bool(gs) == allowed, {'mode': mode, 'before': compact(before), 'after': [compact(f) for f in fs]})
@@ -656,8 +654,8 @@ def allcases():
         run(fid + ':move_guard_jump_dash', lambda: neutral(fid))
         run(fid + ':escape', lambda: escape(fid))
         run(fid + ':combo', lambda: combo(fid))
-        run(fid + ':ghost_neutral_onhit', lambda: ghost(fid))
-    for lbl, dd, bot, side in [('onblock', 'plain', 5, 'center'), ('rise', 'rise', 5, 'center'), ('lunge', 'lunge', 0, 'center'), ('dive', 'dive', 0, 'center'), ('rightwall', 'plain', 0, 'rightwall'), ('leftwall', 'plain', 0, 'leftwall'), ('fromright', 'plain', 0, 'fromright')]:
+        run(fid + ':ghost_lunge_onhit', lambda: ghost(fid))
+    for lbl, dd, bot, side in [('onblock', 'lunge', 5, 'center'), ('rise', 'rise', 5, 'center'), ('lunge', 'lunge', 0, 'center'), ('dive', 'dive', 0, 'center'), ('rightwall', 'lunge', 0, 'rightwall'), ('leftwall', 'lunge', 0, 'leftwall'), ('fromright', 'lunge', 0, 'fromright')]:
         run('extra:ghost_' + lbl, lambda: ghost('ichigo', dd, bot, side))
     for key in ('KeyJ', 'KeyU', 'KeyI'):
         run('uryuu:aim_' + key, lambda: aimset(key))
@@ -668,7 +666,7 @@ def allcases():
     run('extra:actual_block', guardtest)
     run('extra:drop_platform', platform)
     run('extra:zero_meter', meterlock)
-    run('extra:whiff_no_ghost', airborne_ghost_negative)
+    run('extra:whiff_plain_L_no_ghost', airborne_ghost_negative)
     run('extra:numpad', numpad)
     run('extra:overlap_attack_up', lambda: overlap('overlap'))
     run('extra:released_attack_not_modified', lambda: overlap('released'))

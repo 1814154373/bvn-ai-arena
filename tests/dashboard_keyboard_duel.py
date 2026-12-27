@@ -97,7 +97,7 @@ class Duel:
 
 
 def ghost(g, variant):
-    keys = {'horizontal':('KeyL',),'blocked':('KeyL',),'rise':('KeyW','KeyL'),
+    keys = {'horizontal':('KeyS','KeyL'),'blocked':('KeyS','KeyL'),'rise':('KeyW','KeyL'),
             'ground':('KeyS','KeyL'),'dive':('ArrowDown','Numpad3'),
             'overlap':('KeyL','KeyW')}[variant]
     g.start(opponent='guard' if variant=='blocked' else 'dummy')
@@ -105,7 +105,7 @@ def ghost(g, variant):
     if variant == 'dive':
         g.tap('KeyK')
     g.tap('KeyJ')
-    g.until(lambda f:f['fighters'][0]['can_ghost_step'],20)
+    if variant == 'blocked': g.until(lambda f:f['fighters'][0]['move_has_hit_or_blocked'],20)
     before=g.p1()
     if variant=='dive': assert not before['on_ground']
     g.tap(*keys)
@@ -114,7 +114,7 @@ def ghost(g, variant):
             'blocked':'p2_ghost_guard_release'}.get(variant,'p1_ghost_step')
     assert 'p1_ghost_step' in evs and wanted in evs, (variant,before['can_ghost_step'],g.sent[-1],trace)
     if variant in ('horizontal','blocked'):
-        assert not any(x in evs for x in ('p1_ghost_rise','p1_ghost_dive','p1_ghost_ground_lunge'))
+        assert 'p1_ghost_ground_lunge' in evs and 'p1_ghost_rise' not in evs and 'p1_ghost_dive' not in evs
     after=g.p1()
     assert before['qi']-after['qi']==60 and before['stamina']-after['stamina']>=24
     replay=g.close()

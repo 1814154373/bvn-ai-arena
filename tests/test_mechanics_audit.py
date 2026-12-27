@@ -89,11 +89,11 @@ def test_older_projectile_cannot_confirm_new_cast_of_same_move(make):
     assert hits and hits[0] > 32
     assert at(f,hits[0])["current_move_name"] == "ranged"
     assert not at(f,hits[0])["move_has_hit_or_blocked"]
-    assert not at(f,hits[0])["can_ghost_step"]
+    assert at(f,hits[0])["can_ghost_step"]  # ordinary free movement is independent of projectile ownership
 
 
 def test_ghost_distance_and_guardstun_release(make):
-    f = replay(make(), {1:A.ATTACK,8:A.GHOST_STEP}, {**dict.fromkeys(range(1,9), A.GUARD), 9:A.DASH}, end=12)
+    f = replay(make(), {1:A.ATTACK,8:A.GHOST_DOWN}, {**dict.fromkeys(range(1,9), A.GUARD), 9:A.DASH}, end=12)
     assert "p1_ghost_step" in f[8]["events"]
     assert abs(at(f,8)["x"]-at(f,7)["x"]) == pytest.approx(140, abs=1e-3)
     assert at(f,7,1)["stun_remaining"] > 0 and at(f,8,1)["stun_remaining"] == 0
@@ -129,7 +129,7 @@ def test_throw_mask_cannot_leak_changed_enemy_before_250ms(make):
 
 
 def test_ghost_followup_suppresses_meter_and_scales_different_skill(make):
-    f = replay(make(),{1:A.SKILL_DOWN,11:A.GHOST_STEP,12:A.ATTACK})
+    f = replay(make(),{1:A.SKILL_DOWN,11:A.GHOST_DOWN,12:A.ATTACK})
     assert at(f,10,1)["hp"] < at(f,0,1)["hp"]
     first = at(f,11,1)["hp"]
     after = [fr for fr in f[12:] if p(fr,1)["hp"]<first]
@@ -141,7 +141,7 @@ def test_ghost_followup_suppresses_meter_and_scales_different_skill(make):
 
 
 def test_repeat_skill_no_more_damage_and_forces_knockdown(make):
-    f = replay(make(), {1:A.SKILL_DOWN,11:A.GHOST_STEP,12:A.SKILL_DOWN})
+    f = replay(make(), {1:A.SKILL_DOWN,11:A.GHOST_DOWN,12:A.SKILL_DOWN})
     initial_damage = at(f,0,1)["hp"] - at(f,10,1)["hp"]
     assert initial_damage > 0
     assert at(f,12)["current_move_name"] == "skill_down"
@@ -169,13 +169,13 @@ def test_protected_knockdown_cannot_fast_wake_but_normal_throw_can(make):
         assert fast == (not is_protected)
 
 
-def test_legacy_input_and_observation_sizes_still_work(make):
+def test_atomic_action_and_observation_sizes(make):
     env=make()
     o1,o2=env.reset(seed=21)
     assert o1.shape == o2.shape == (OBS_DIM,) and OBS_DIM==84
-    assert len(env.action_masks()[0]) >= 19
-    # Old model action ids must not acquire a different meaning.
-    assert [int(a) for a in (A.NOOP,A.GUARD,A.THROW,A.GHOST_STEP,A.ESCAPE)] == [0,5,13,17,18]
+    assert len(env.action_masks()[0]) == 20
+    # Existing non-ghost controls retain their numbers. New v3 policies require 20 outputs.
+    assert [int(a) for a in (A.NOOP,A.GUARD,A.THROW,A.GHOST_RISE,A.ESCAPE,A.GHOST_DOWN)] == [0,5,13,17,18,19]
 
 @pytest.mark.parametrize("fighter", ["sasuke","ichigo"])
 def test_super_whiff_meter_is_character_specific(make, fighter):
@@ -213,13 +213,13 @@ def test_uryuu_air_aiming_shoots_in_opposite_vertical_directions(make,shot):
     assert vertical_velocity(A.JUMP_DOWN)<0
 
 def test_air_ghost_direction_is_an_input_not_hidden_autotarget(make):
-    dy = {}
-    for modifier in (A.JUMP, A.JUMP_DOWN, A.NOOP):
-        seq={1:A.JUMP,2:A.ATTACK,8:modifier,9:A.GHOST_STEP}
-        f=replay(make(),seq,{1:A.JUMP},end=14)
-        assert any("ghost_step" in ev for ev in f[9]["events"])
-        dy[modifier]=at(f,9)["y"]-at(f,8)["y"]
-    assert dy[A.JUMP] > dy[A.NOOP] > dy[A.JUMP_DOWN]
+    for action,event in [(A.GHOST_RISE,"p1_ghost_rise"),(A.GHOST_DOWN,"p1_ghost_dive")]:
+        f=replay(make(gap=500),{1:A.JUMP,9:action},end=11)
+        assert event in f[9]["events"] and "p1_ghost_step" in f[9]["events"]
+        dy=at(f,9)["y"]-at(f,8)["y"]
+        assert (dy > 0) if action==A.GHOST_RISE else (dy < 0)
+        assert at(f,8)["jumps_left"]==at(f,9)["jumps_left"]
+        assert all(not p(fr)["move_has_hit_or_blocked"] for fr in f)
 
 
 def test_guard_needs_prior_commitment_not_a_zero_frame_parry(make):
@@ -280,25 +280,25 @@ def test_super_locks_only_current_hit_unless_strong_break(make, strong):
     assert (at(f,50,1)["escape_cd"] == 0) == strong
 
 
-def test_legacy_19_logit_onnx_runs_on_current_env_mask(make,tmp_path):
-    # A tiny identity graph using the legacy observation + 19-wide mask contract.
+def test_v3_20_logit_onnx_runs_on_matching_env_mask(make,tmp_path):
+    # A tiny identity graph using the 84-wide observation + v3 20-wide mask contract.
     # No training, large model, GPU, or network required.
     import onnx
     from onnx import helper, TensorProto
     from bvn_arena import OnnxPolicyBot
     obs=helper.make_tensor_value_info("obs",TensorProto.FLOAT,[1,84])
-    mask=helper.make_tensor_value_info("action_mask",TensorProto.FLOAT,[1,19])
-    logits=helper.make_tensor_value_info("logits",TensorProto.FLOAT,[1,19])
-    g=helper.make_graph([helper.make_node("Identity",["action_mask"],["logits"])],"old_agent",[obs,mask],[logits])
+    mask=helper.make_tensor_value_info("action_mask",TensorProto.FLOAT,[1,20])
+    logits=helper.make_tensor_value_info("logits",TensorProto.FLOAT,[1,20])
+    g=helper.make_graph([helper.make_node("Identity",["action_mask"],["logits"])],"v3_agent",[obs,mask],[logits])
     model=helper.make_model(g,opset_imports=[helper.make_opsetid("",17)])
     model.ir_version=9
-    target=tmp_path/"legacy.onnx"
+    target=tmp_path/"v3.onnx"
     onnx.save(model,str(target))
     env=make()
     o,_=env.reset()
     legal=env.action_masks()[0]
     a=OnnxPolicyBot(target,mask_invalid_actions=True).act(o,legal)
-    assert 0 <= a < 19 and legal[a]
+    assert 0 <= a < 20 and legal[a]
 
 def test_training_override_keeps_normal_hitstun_recovery(make):
     frames = replay(make(rule_overrides={"training_mode": True}), {1: A.ATTACK})
@@ -310,7 +310,7 @@ def test_training_override_keeps_normal_hitstun_recovery(make):
 def test_blocked_ghost_same_frame_dash_works_on_either_player(make):
     # Both neutral and pressed-on-the-same-frame decisions must work regardless
     # of which physical side of the engine performs the ghost.
-    attacker = {1: A.ATTACK, 8: A.GHOST_STEP}
+    attacker = {1: A.ATTACK, 8: A.GHOST_DOWN}
     defender = {**dict.fromkeys(range(1, 8), A.GUARD), 8: A.DASH}
     for atk, defense, i in ((attacker, defender, 1), (defender, attacker, 0)):
         frames = replay(make(), atk, defense, end=12)

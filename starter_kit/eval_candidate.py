@@ -1,7 +1,7 @@
 """Fast in-process BO3 evaluator for comparing candidate ONNX policies (decision modes).
 
 This is a development helper; official numbers come from `bvn-arena tournament`.
-It mirrors the sports_v2 BO3 structure: 16 ordered fighter pairs per seed, side
+It mirrors the sports_v3 BO3 structure: 16 ordered fighter pairs per seed, side
 swap between games, per-game bot resets, and the 3600-frame no-damage watchdog.
 
 Example:

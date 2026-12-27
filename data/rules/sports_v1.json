@@ -1,6 +1,6 @@
 {
-  "ruleset_id": "sports_v2",
-  "name": "Arena Competitive Rules v2",
+  "ruleset_id": "sports_v3",
+  "name": "Arena Competitive Rules v3 (atomic directional movement)",
   "fps": 60,
   "round_time_frames": 0,
   "obs_delay_frames": 15,

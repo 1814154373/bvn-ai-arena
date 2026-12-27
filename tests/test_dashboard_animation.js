@@ -32,19 +32,22 @@ assert.deepEqual(chord(["Space"]), [0,0]);
 assert.deepEqual(chord(["KeyK"]), [3,0]);
 assert.deepEqual(Array.from(keyboard.readHumanActions()), [0,0]);
 assert.deepEqual(chord(["KeyS","KeyK"], {state:4}), [4,4]);
-assert.deepEqual(chord(["KeyL"], {can_ghost_step:true}), [17,0]);
-assert.deepEqual(chord(["KeyL","KeyW"], {can_ghost_step:true}),[3,17]);
+// Atomic requests: bare L never turns into a ghost, even during contact.
+assert.deepEqual(chord(["KeyL"], {state:5,can_ghost_step:true}),[6,0]);
+assert.deepEqual(chord(["KeyL","KeyW"], {state:0,can_ghost_step:true}),[17,0]);
+assert.deepEqual(chord(["KeyS","KeyL"], {state:4}),[19,5]);
+assert.deepEqual(chord(["KeyS","KeyL"], {state:7}),[6,6]); // defensive dash on release, not ghost
+assert.deepEqual(chord(["KeyS","KeyW","KeyL"]),[5,5]);     // conflicting directions
 keyboard.clearLiveKeys(); keyboard.pressLiveKey("KeyL"); keyboard.release("KeyL"); keyboard.pressLiveKey("KeyW");
-assert.deepEqual(Array.from(keyboard.readHumanActions({can_ghost_step:true})),[17,0]);
-assert.deepEqual(chord(["Numpad3"], {can_ghost_step:true,last_action:3}), [0,17]);
-assert.deepEqual(chord(["KeyS","KeyL"], {state:7}), [6,6]); // defending a blocked attack
-const whiff = {state:5,cast_id:123,state_frame:2,can_ghost_step:false};
-assert.deepEqual(chord(["KeyW","KeyL"], whiff), [0,0]);
-assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,state_frame:4,can_ghost_step:true})),[3,17]);
-chord(["KeyW","KeyL"], whiff);
-assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,state_frame:8,can_ghost_step:true})),[0,0]);
-chord(["KeyW","KeyL"], whiff);
-assert.deepEqual(Array.from(keyboard.readHumanActions({...whiff,cast_id:124,can_ghost_step:true})),[0,0]);
+assert.deepEqual(Array.from(keyboard.readHumanActions({can_ghost_step:true})),[6,0]);
+assert.deepEqual(chord(["Numpad3"], {can_ghost_step:true,last_action:3}),[6,0]);
+for (const can of [true,false]) {
+  const f={state:5,cast_id:1,state_frame:2,can_ghost_step:can};
+  assert.deepEqual(chord(["KeyW","KeyL"], f),[17,0]);
+  assert.deepEqual(chord(["KeyS","KeyL"], f),[19,5]);
+  // No input from the past is resurrected when a hit is confirmed later.
+  assert.deepEqual(Array.from(keyboard.readHumanActions({...f,can_ghost_step:true})),[5,5]);
+}
 for (const [dir,aim] of [["KeyW",3],["ArrowDown",4]]) {
   for (const name of ["air_attack","air_ranged","air_bisha"]) {
     const f = {roster_index:3,state:5,current_move_name:name,move_remaining_frames:12};
@@ -69,8 +72,8 @@ for (const [key, air, cancel] of [["KeyJ",7,9],["KeyU",10,12],["KeyI",14,15]]) {
   assert.equal(chord(["KeyW",key],{state:5,on_ground:false})[0],cancel);
 }
 assert.equal(chord(["KeyS","KeyK"],{state:2,on_ground:false})[0],3);
-assert.deepEqual(chord(["KeyW","KeyL"], {can_ghost_step:true}), [3,17]);
-assert.deepEqual(chord(["KeyS","KeyL"], {can_ghost_step:true}), [4,17]);
+assert.deepEqual(chord(["KeyW","KeyL"], {can_ghost_step:true}), [17,0]);
+assert.deepEqual(chord(["KeyS","KeyL"], {can_ghost_step:true}), [19,5]);
 assert.deepEqual(chord(["ArrowDown","Numpad2"]), [4,5]);
 assert.deepEqual(chord(["NumpadAdd"]), [18,0]);
 keyboard.clearLiveKeys();

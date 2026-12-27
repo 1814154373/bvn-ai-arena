@@ -1,4 +1,4 @@
-"""Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v2`.
+"""Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v3`.
 
 Single continuous BudgetedVecEnv training session with:
   * Dense KO-aligned reward shaping (net damage, spacing, anti-stall, time cost,
@@ -47,6 +47,7 @@ from torch.distributions import Categorical
 from bvn_arena import (
     DEFAULT_OBS_DELAY_FRAMES,
     NUM_ACTIONS,
+    RULES,
     OBS_DIM,
     OBS_INDEX,
     ROSTER,
@@ -180,6 +181,8 @@ def export_onnx(
             {
                 "name": bot_name,
                 "type": "onnx",
+                "num_actions": NUM_ACTIONS,
+                "ruleset_id": RULES["ruleset_id"],
                 "model_path": "policy.onnx",
                 "deterministic": deterministic,
                 "mask_invalid_actions": True,

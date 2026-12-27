@@ -18,7 +18,29 @@ from typing import Any
 
 import numpy as np
 
-from .constants import DECISION_TIMEOUT_MS, NUM_ACTIONS, OBS_DIM
+from .constants import DECISION_TIMEOUT_MS, NUM_ACTIONS, OBS_DIM, RULES
+
+
+def historical_submission_reason(root: Path) -> str | None:
+    """Recognize explicitly versioned artifacts; leave original files untouched."""
+    root = Path(root)
+    if root.is_file():
+        root = root.parent
+    for name in ("manifest.json", "training_receipt.json"):
+        path = root / name
+        if not path.is_file():
+            continue
+        try:
+            meta = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue  # Normal parsing/validation handles malformed submissions.
+        if not isinstance(meta, dict):
+            continue
+        if "ruleset_id" in meta and meta["ruleset_id"] != RULES["ruleset_id"]:
+            return f"Historical ruleset {meta['ruleset_id']}; requires retraining under {RULES['ruleset_id']}"
+        if "num_actions" in meta and (type(meta["num_actions"]) is not int or meta["num_actions"] != NUM_ACTIONS):
+            return f"Historical action space {meta['num_actions']}; requires {NUM_ACTIONS} actions"
+    return None
 
 
 def _load_manifest(manifest_path: Path) -> dict[str, Any]:
@@ -146,8 +168,8 @@ class FighterBot(ABC):
 
     @abstractmethod
     def act(self, obs: np.ndarray, action_mask: np.ndarray | None = None) -> int:
-        """Return an integer action in [0, 18] given the 84-dim float32 obs vector
-        (and optional 19-dim bool legal action_mask derived solely from self 0-frame state).
+        """Return an integer action in [0, 19] given the 84-dim float32 obs vector
+        (and optional 20-dim bool legal action_mask derived solely from self 0-frame state).
         """
 
 
@@ -155,11 +177,11 @@ class OnnxPolicyBot(FighterBot):
     """Pure-RL track bot powered strictly by an exported ONNX policy network.
 
     Supports three standard policy signatures automatically:
-      1. Stateless single-frame MLP:    obs [1, 84] -> logits [1, 19]
-      2. Frame-stack / Transformer:     obs [1, K, 84] or [1, K*84] -> logits [1, 19]
+      1. Stateless single-frame MLP:    obs [1, 84] -> logits [1, 20]
+      2. Frame-stack / Transformer:     obs [1, K, 84] or [1, K*84] -> logits [1, 20]
       3. Recurrent GRU / LSTM memory:   (obs [1, 84] or [1, 1, 84], h_in..., [c_in...])
-                                        -> (logits [1, 19], h_out..., [c_out...])
-    Optionally consumes an explicit input named 'action_mask' ([1, 19] float32) if present,
+                                        -> (logits [1, 20], h_out..., [c_out...])
+    Optionally consumes an explicit input named 'action_mask' ([1, 20] float32) if present,
     or applies action masking to output logits when `mask_invalid_actions=True`.
     """
 
@@ -200,6 +222,10 @@ class OnnxPolicyBot(FighterBot):
         if not inputs or not outputs:
             raise ValueError(f"ONNX model {onnx_path} must define at least 1 input and 1 output")
 
+        output_shape = outputs[0].shape
+        if output_shape and isinstance(output_shape[-1], int) and output_shape[-1] != NUM_ACTIONS:
+            raise ValueError(f"ONNX action space {output_shape[-1]} is incompatible with {NUM_ACTIONS} actions; retrain the policy")
+
         self.obs_input = inputs[0]
         self.obs_input_name = self.obs_input.name
         self.mask_input_name: str | None = None
@@ -207,6 +233,8 @@ class OnnxPolicyBot(FighterBot):
 
         for inp in inputs[1:]:
             if inp.name == "action_mask":
+                if inp.shape and isinstance(inp.shape[-1], int) and inp.shape[-1] != NUM_ACTIONS:
+                    raise ValueError(f"ONNX action_mask requires {NUM_ACTIONS} actions")
                 self.mask_input_name = inp.name
             else:
                 resolved_shape = tuple(
@@ -765,6 +793,10 @@ def load_bot_from_spec(spec: str) -> FighterBot:
         return create_baseline_bot(spec.split(":", 1)[1])
 
     path = Path(spec)
+    if path.is_dir() or (path.suffix == ".onnx" and path.is_file()):
+        if reason := historical_submission_reason(path):
+            raise ValueError(reason)
+
     if path.suffix == ".onnx" and path.is_file():
         return OnnxPolicyBot(path)
 

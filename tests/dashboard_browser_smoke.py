@@ -146,7 +146,7 @@ def run(root):
                 assert page.request.post(base+"/api/exhibition", data=opts).status == 400
             print("PASS HTTP form bounds and fixed official rule rejection")
             page.locator("[data-tab=bots]").click()
-            expect(page.locator("#botListScroll")).to_contain_text("ppo_gru_baseline")
+            expect(page.locator("#botListScroll")).not_to_contain_text("ppo_gru_baseline")
             expect(page.locator("#botListScroll")).to_contain_text("COM_VeryHard")
             expect(page.locator("#botListScroll")).to_contain_text("COM_Hell")
             page.locator("[data-tab=play]").click()

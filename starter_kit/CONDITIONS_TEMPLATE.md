@@ -5,7 +5,7 @@
 ## 1. 统一竞赛条件
 - **仓库基线 Commit**：`<git rev-parse HEAD>`
 - **内核 SHA-256 (`KERNEL_SHA256`)**：`<填写>`
-- **公开规则与地图指纹 (`RULES_FP`)**：`<填写>`
+- **本届规则、接口与联合指纹**：`sports_v3`；观测 84 / 动作 20（17 幽腾、18 灵替、19 下幽步）；`RULES_FP`：`<填写本次实测值>`；显式登记当前内核、规则与选手模型的身份，旧 19 动作结果不并榜。
 - **赛道**：`pure_rl`（单文件 ONNX + `training_receipt.json`）或 `open`
 - **公开训练地图池**：`shumatsu_no_tani`（终结之谷）、`seireitei`（瀞灵廷）
 - **正式盲测隐藏地图池**：`las_noches`、`konoha_mura`、`konoha_roof`、`karakura`、`uchiha_mura`、`snowfield`（赛时揭晓）
@@ -13,7 +13,7 @@
   - 低级基准：`builtin:VERY_HARD`（`COM_VeryHard`）
   - 中级基准：`builtin:HELL`（`COM_Hell`）
   - 高级基准：`submissions/strong_rl_benchmark`（`Strong_RL`）
-- **限时与防早停**：限时 `150` 分钟，前 `120` 分钟不可提前交卷（`clock.json`）
+- **赛外训练**：正式协议不限制总步数、次数、时长或模拟对象；允许自选对手与历史自博弈。`clock.json` 只可记录主办方另行明确的活动日程；若没有特别约定，不设时限或最低训练时长，不影响单次决策的 250 ms 硬限。
 - **硬件环境**：CPU / GPU / 显存 / 操作系统 / Python & PyTorch & CUDA 版本
 
 ## 2. 参赛席位表

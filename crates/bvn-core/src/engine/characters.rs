@@ -1,4 +1,4 @@
-//! Sports-v1 character controls layered onto the existing 19-action policy ABI.
+//! Character-specific controls layered onto the shared 20-action policy ABI.
 //! The handbook confirms the mechanics, not the exact windows/angles/costs.
 //! We derive those from the existing Arena move profiles; see docs/character-mechanics.md.
 use super::*;

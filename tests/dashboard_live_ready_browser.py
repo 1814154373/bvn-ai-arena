@@ -49,9 +49,14 @@ def run(root):
     block_start, entered_start, release_start = [threading.Event() for _ in range(3)]
     block_stop, entered_stop, release_stop = [threading.Event() for _ in range(3)]
     late = {}
+    stale_protocol = threading.Event()
     class Service(ArenaHubService):
         def start_play_session(self, req):
             result = super().start_play_session(req)
+            if stale_protocol.is_set():
+                stale_protocol.clear()
+                late["legacy_sid"] = result["session_id"]
+                result = dict(result, replay=dict(result["replay"], ruleset_id="arena_live_v1"))
             if block_start.is_set():
                 block_start.clear()
                 late["sid"] = result["session_id"]; entered_start.set()
@@ -201,6 +206,16 @@ def run(root):
             assert page.evaluate("activeStage") is None and snapshot(sid4)["frame"] == 0
             page.locator("[data-tab=play]").click()
             print("PASS missing-media fallback opt-in, stop/start out-of-order replies, leave during countdown and refresh; no later room advanced.")
+            # Simulate a stale pre-migration service answering a current 20-action page.
+            stale_protocol.set()
+            select("ichigo", "seireitei")
+            with page.expect_response(lambda r:r.url.endswith("/api/play/stop") and r.request.post_data_json.get("discard") is True and r.request.post_data_json.get("session_id") == late.get("legacy_sid")) as discarded:
+                stale_sid = open_match()
+            assert discarded.value.request.post_data_json["session_id"] == stale_sid
+            expect(page.locator("#toast")).to_contain_text("旧版输入规则")
+            assert not exists(stale_sid) and page.evaluate("liveSession") is None
+            assert all(payload["session_id"] != stale_sid for _,payload in calls)
+            print("PASS current dashboard refuses an old room before play, reports the mismatch and discards it.")
             assert not errors,errors
             browser.close()
     finally:

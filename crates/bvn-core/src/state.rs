@@ -1,7 +1,7 @@
 use crate::config::{CompiledFighter, MapConfig, RulesConfig};
 use serde::{Deserialize, Serialize};
 
-pub const NUM_ACTIONS: usize = 19;
+pub const NUM_ACTIONS: usize = 20;
 pub const OBS_DIM: usize = 84;
 pub const MAX_OBS_PROJECTILES: usize = 4;
 
@@ -25,8 +25,9 @@ pub enum Action {
     Bisha = 14,
     BishaUp = 15,
     BishaSuper = 16,
-    GhostStep = 17,
+    GhostRise = 17,
     Escape = 18,
+    GhostDown = 19,
 }
 
 impl Action {
@@ -48,8 +49,9 @@ impl Action {
             14 => Action::Bisha,
             15 => Action::BishaUp,
             16 => Action::BishaSuper,
-            17 => Action::GhostStep,
+            17 => Action::GhostRise,
             18 => Action::Escape,
+            19 => Action::GhostDown,
             _ => Action::Noop,
         }
     }
@@ -162,6 +164,9 @@ pub struct FighterRuntime {
 }
 
 impl FighterRuntime {
+    /// Full number of jump actions currently modelled for every roster fighter.
+    pub(crate) const FULL_JUMPS: u8 = 2;
+
     pub fn new(fighter: &CompiledFighter, rules: &RulesConfig, spawn_x: f32, facing: f32) -> Self {
         Self {
             roster_index: fighter.roster_index,
@@ -177,7 +182,7 @@ impl FighterRuntime {
             stamina_delay: 0,
             qi: rules.initial_qi,
             escape_cd: 0,
-            jumps_left: 2,
+            jumps_left: Self::FULL_JUMPS,
             on_ground: true,
             drop_through_timer: 0,
             state: FighterStateKind::Idle,
@@ -276,12 +281,23 @@ impl FighterRuntime {
             && !matches!(self.state, FighterStateKind::Knockdown | FighterStateKind::Wakeup)
     }
 
-    pub fn can_ghost_step(&self, rules: &RulesConfig) -> bool {
-        rules.allow_ghost_step
-            && self.state == FighterStateKind::Attack
-            && (self.move_has_hit || self.move_was_blocked)
-            && self.qi >= rules.ghost_step_min_qi
-            && self.stamina >= rules.ghost_step_stamina_cost
+    /// Shared sports/live eligibility for BOTH atomic directional moves.
+    /// A contact is not required. No target observations enter this predicate.
+    pub fn can_ghost_step(&self, rules: &RulesConfig, cfg: &CompiledFighter) -> bool {
+        if !rules.allow_ghost_step || self.guard_release_left > 0
+            || self.qi < rules.ghost_step_min_qi.max(rules.ghost_step_qi_cost)
+            || self.stamina < rules.ghost_step_stamina_cost { return false; }
+        match self.state {
+            FighterStateKind::Idle | FighterStateKind::Walk |
+            FighterStateKind::Jump | FighterStateKind::Guard => true,
+            // Active ordinary moves, including a whiff, can be cancelled.
+            // Supers, hit/block stun, knockdown, wakeup and other locked states cannot.
+            FighterStateKind::Attack => self.current_move_idx
+                .and_then(|idx| cfg.moves.get(idx))
+                .is_some_and(|mv| !matches!(mv.spec.id.as_str(),
+                    "bisha" | "air_bisha" | "bisha_up" | "bisha_super")),
+            _ => false,
+        }
     }
 
     pub fn can_escape(&self, rules: &RulesConfig) -> bool {
@@ -442,7 +458,7 @@ impl FighterSnapshot {
             knockdown_protected: rt.knockdown_protected,
             move_remaining_frames: move_rem,
             move_has_hit_or_blocked: rt.move_has_hit || rt.move_was_blocked,
-            can_ghost_step: rt.can_ghost_step(rules),
+            can_ghost_step: rt.can_ghost_step(rules, cfg),
             can_escape: rt.can_escape(rules),
             combo_hits_taken: rt.combo_hits_taken,
             combo_stun_meter: rt.combo_stun_meter,
@@ -498,7 +514,7 @@ pub fn build_observation(
         out[10] = if f.can_escape { 1.0 } else { 0.0 };
         out[11] = (f.escape_cd as f32) / (rules.escape_cooldown_frames as f32).max(1.0);
         out[12] = if f.on_ground { 1.0 } else { 0.0 };
-        out[13] = (f.jumps_left as f32) / 2.0;
+        out[13] = (f.jumps_left as f32) / (FighterRuntime::FULL_JUMPS as f32);
         out[14] = (f.state as f32) / 14.0;
         out[15] = (f.state_frame as f32).min(60.0) / 60.0;
         out[16] = (f.stun_remaining as f32).min(40.0) / 40.0;

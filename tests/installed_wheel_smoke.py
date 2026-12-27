@@ -98,7 +98,7 @@ def main():
                         page.goto((hub.viewer_dir / "index.html").as_uri())
                         expect(page.locator("#ruleBadge")).to_have_text("等待载入录像")
                         page.locator("#fileInput").set_input_files(replay)
-                        expect(page.locator("#ruleBadge")).to_contain_text("sports_v2")
+                        expect(page.locator("#ruleBadge")).to_contain_text(hub.rules["ruleset_id"])
                         expect(page.locator("#metaTitle")).to_contain_text("Seed 72", timeout=30000)
                         page.locator("#btnNext").click()
                         expect(page.locator("#p1Stats")).to_contain_text("对局结果")

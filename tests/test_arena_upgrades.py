@@ -352,7 +352,7 @@ def test_parallel_workers_checkpoint_resume_and_incremental_merge(tmp_path: Path
 
 # ==================== 4. DASHBOARD API: MAPS, LIVE FILTERING & PLAY VS AI ====================
 
-@pytest.mark.parametrize("direction,event", [(3,"p1_ghost_rise"), (4,"p1_ghost_ground_lunge")])
+@pytest.mark.parametrize("direction,event", [(17,"p1_ghost_rise"), (19,"p1_ghost_ground_lunge")])
 def test_live_ghost_chord_and_meter(tmp_path, direction, event, monkeypatch):
     # Warmup timing is covered separately; this test exercises a fighting sequence.
     monkeypatch.setattr("bvn_arena.dashboard_server.LIVE_READY_COUNTDOWN_MS", 0)
@@ -369,10 +369,10 @@ def test_live_ghost_chord_and_meter(tmp_path, direction, event, monkeypatch):
     service.ready_play_session({"session_id":sid})
     def step(**options):
         return service.step_play_session({"session_id":sid, **options})["frames"][-1]
-    step(action=7, second_action=0)
-    before = step(steps=5)["fighters"][0]
+    before = step(steps=1)["fighters"][0]
+    assert not before["move_has_hit_or_blocked"]
     assert before["can_ghost_step"]
-    result = step(action=direction, second_action=17)
+    result = step(action=direction, steps=1)
     assert event in result["events"]
     assert result["fighters"][0]["qi"] == pytest.approx(before["qi"] - 60)
     assert service.rules["initial_qi"] == 0
@@ -446,10 +446,19 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         assert len(expanded["frames"]) > 10
         assert expanded["map"]["map_id"] == "shumatsu_no_tani"
 
+        # Do not silently map legacy action 17 to a different move in a current room.
+        from urllib.error import HTTPError
+        for stale in ({}, {"input_protocol": 1}):
+            with pytest.raises(HTTPError) as err:
+                post_json("/api/play/start", stale)
+            assert err.value.code == 400 and "旧版输入规则" in json.load(err.value)["error"]
+        assert not svc._play_sessions
+
         # 5. A real HTTP human match never thinks, moves or damages while waiting/counting down.
         started = post_json(
             "/api/play/start",
             {
+                "input_protocol": 2,
                 "p1_fighter": "ichigo",
                 "p2_fighter": "sasuke",
                 "p2_spec": "builtin:VERY_HARD",
@@ -459,7 +468,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         )
         sid = started["session_id"]
         assert started["replay"]["map"]["map_id"] == "seireitei"
-        assert started["replay"]["ruleset_id"] == "arena_live_v1"
+        assert started["replay"]["ruleset_id"] == "arena_live_v2"
         assert [f["qi"] for f in started["replay"]["frames"][0]["fighters"]] == [100, 100]
         early = {"session_id": sid, "action": 7}
         initial = svc._play_sessions[sid]["env"].current_snapshot_json()

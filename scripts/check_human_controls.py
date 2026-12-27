@@ -10,6 +10,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = (
+    "dashboard_directional_ghost_e2e.py", # raw direction tests with no contact, and bare L on contact
     "dashboard_live_ready_browser.py",    # selected assets, real countdown, stale room callbacks
     "dashboard_keyboard_duel.py",         # precise input windows, action transport, and native replay
     "dashboard_human_controls_e2e.py",    # desktop backend process, real-time keyboard for all four fighters

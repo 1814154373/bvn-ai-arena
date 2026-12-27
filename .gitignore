@@ -46,5 +46,6 @@ scripts/extract_bvn_fighters.py
 !crates/bvn-desktop/Cargo.lock
 !submissions/ppo_gru_baseline/policy.onnx
 !submissions/sports_v2_reference/policy.onnx
+!submissions/sports_v3_reference/policy.onnx
 # Wheel-only staged resources must never pollute editable checkouts.
 python/bvn_arena/_resources/

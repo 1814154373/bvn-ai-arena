@@ -164,7 +164,7 @@ fn live_idle_turn_and_corner_lunge_respect_side() {
         let x = if i == 0 { 55. } else { e.map.width - 55. };
         e.fighters[i].x = x;
         e.fighters[i].facing = -dir;
-        e.trigger_ghost_step(i, Action::JumpDown, &mut vec![]);
+        e.trigger_ghost_step(i, Action::GhostDown, e.fighters[1-i].x, &mut vec![]);
         assert!((e.fighters[i].x - x) * dir > 100.);
     }
 }

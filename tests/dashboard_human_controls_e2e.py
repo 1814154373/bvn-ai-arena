@@ -117,9 +117,9 @@ async def prove(url, screenshot_dir=None):
                 await wait(page,'replay.frames.at(-1).fighters[1].x - replay.frames.at(-1).fighters[0].x < 48',24000)
                 await page.keyboard.up('KeyD')
                 await page.keyboard.press('KeyJ')
-                await wait(page,"replay.frames.at(-1).fighters[0].can_ghost_step",8000)
-                # Neutral L must be a ghost cancel, not a normal dash (the reported regression).
-                await page.keyboard.press('KeyL')
+                await wait(page,"replay.frames.at(-1).fighters[0].move_has_hit_or_blocked",8000)
+                # Contact remains a valid use of a directional move, not a prerequisite.
+                await page.keyboard.press('KeyS+KeyL')
                 await wait(page,"replay.frames.some(f => f.events.includes('p1_ghost_step'))",6000)
                 wall=await stop(page)
                 by_frame = [(fr, pair[0]) for fr,pair in zip(wall['frames'][1:],wall['actions'])]
@@ -127,10 +127,10 @@ async def prove(url, screenshot_dir=None):
                 prev=wall['frames'][ghost[0]['frame']-1]['fighters'][0]
                 after=ghost[0]['fighters'][0]
                 assert wall['p1']['fighter_id'] == fighter and wall['stats']['p1_ghost_steps']==1
-                assert ghost[1]==17 and prev['can_ghost_step'] and after['state']==13
+                assert ghost[1]==19 and prev['can_ghost_step'] and after['state']==13
                 assert abs((prev['qi']-after['qi'])-60) < 1, (prev['qi'],after['qi'])
                 assert any(a==7 and fr['fighters'][0]['current_move_name'] for fr,a in by_frame)
-                print(json.dumps(dict(case=fighter, input='D -> J -> L', attack=next(fr['fighters'][0]['current_move_name']
+                print(json.dumps(dict(case=fighter, input='D -> J -> S+L', attack=next(fr['fighters'][0]['current_move_name']
                     for fr,a in by_frame if a==7 and fr['fighters'][0]['current_move_name']),
                     ghost_frame=ghost[0]['frame'],action=ghost[1],event='p1_ghost_step',state=after['state'],
                     qi=[prev['qi'],after['qi']],event_count=wall['stats']['p1_ghost_steps']),ensure_ascii=False),flush=True)

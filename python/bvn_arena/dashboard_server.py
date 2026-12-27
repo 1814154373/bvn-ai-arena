@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from .arena import TournamentRunner, _fighter_max_hp_map, play_match
-from .bot_api import load_bot_from_spec
+from .bot_api import historical_submission_reason, load_bot_from_spec
 from .budget import verify_training_receipt
 from .constants import (
     DEFAULT_OBS_DELAY_FRAMES,
@@ -163,7 +163,7 @@ class ArenaHubService:
             f2 = str(mm.get("p2_fighter", "naruto"))
             mhp1 = self.max_hp_map.get(f1, 1000.0)
             mhp2 = self.max_hp_map.get(f2, 1000.0)
-            if raw.get("ruleset") != self.rules["ruleset_id"]:
+            if raw.get("ruleset") not in {"sports_v2", self.rules["ruleset_id"]}:
                 mhp1 /= self.rules["hp_multiplier"]
                 mhp2 /= self.rules["hp_multiplier"]
             p1_hp = float(mm.get("p1_hp", 0.0))
@@ -489,6 +489,8 @@ class ArenaHubService:
             for child in sorted(self.submissions_dir.iterdir()):
                 if not child.is_dir():
                     continue
+                if historical_submission_reason(child):
+                    continue
                 rel_spec = f"submissions/{child.name}"
                 manifest: dict[str, Any] = {}
                 if (child / "manifest.json").is_file():
@@ -644,6 +646,8 @@ class ArenaHubService:
         p = (self.root / spec).resolve()
         if p.parent != self.submissions_dir.resolve() or not p.is_dir():
             raise ValueError("Choose an installed submission or listed built-in bot")
+        if reason := historical_submission_reason(p):
+            raise ValueError(reason)
         return str(p), f"submissions/{p.name}"
 
     def _resolve_spec(self, spec: str) -> str:
@@ -761,7 +765,7 @@ class ArenaHubService:
         with tempfile.TemporaryDirectory(prefix="bvn-live-") as tmp:
             root = Path(tmp)
             (root / "rules").mkdir()
-            rules = dict(self.rules, ruleset_id="arena_live_v1", initial_qi=100, auto_direct=True,
+            rules = dict(self.rules, ruleset_id="arena_live_v2", initial_qi=100, auto_direct=True,
                          ghost_step_qi_cost=60, substitution_stamina_refund=100)
             (root / "rules/sports_v1.json").write_text(json.dumps(rules), encoding="utf-8")
             for folder in ("fighters", "maps"):
@@ -1047,6 +1051,9 @@ def make_handler(service: ArenaHubService):
                     self._send_json(HTTPStatus.OK, job)
                     return
                 if path == "/api/play/start":
+                    # Reject stale dashboards before allocating a bot or a playable room.
+                    if body.get("input_protocol") != 2:
+                        raise ValueError("对战页面仍使用旧版输入规则。请关闭旧窗口，重新打开更新后的竞技场。")
                     self._send_json(HTTPStatus.OK, service.start_play_session(body))
                     return
                 if path == "/api/play/ready":
