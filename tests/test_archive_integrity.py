@@ -91,3 +91,22 @@ def test_resume_and_merge_reject_conflicting_series_and_replay(tmp_path):
         TournamentRunner(**options, output_dir=cup, resume=True).run()
     with pytest.raises(ValueError, match="digest"):
         TournamentRunner(**options, merge_from=cup).run()
+
+
+def test_replay_rejects_mixed_formats_and_impossible_decision_counts(tmp_path, disqualified):
+    path = tmp_path / "round.replay.json"
+    play_match(disqualified, "builtin:L2", replay_output_path=path)
+    full = json.loads(path.read_text(encoding="utf-8"))
+    assert verify_replay(path)["winner"] == 2
+    for key, value in (("format_version", "future"), ("format_version", "bvn_replay_compact_v1"),
+                       ("frames", None), ("actions", {})):
+        path.write_text(json.dumps(full | {key: value}), encoding="utf-8")
+        with pytest.raises(ValueError):
+            verify_replay(path)
+    # An illegal return is a decision on the first unexecuted input.
+    for side, field, value in (("p2", "decision_calls", 0), ("p1", "timeouts", 1)):
+        data = json.loads(json.dumps(full))
+        data["adjudication"][side][field] = value
+        path.write_text(json.dumps(data), encoding="utf-8")
+        with pytest.raises(ValueError):
+            verify_replay(path)

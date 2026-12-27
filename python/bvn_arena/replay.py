@@ -82,8 +82,13 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
         raise ValueError("Replay ruleset_id mismatch")
     if type(replay.get("num_actions")) is not int or replay["num_actions"] != NUM_ACTIONS:
         raise ValueError("Replay action space mismatch")
-    actions = replay["actions"]
-    is_compact = replay.get("format_version") == "bvn_replay_compact_v1" and "frames" not in replay
+    actions = replay.get("actions")
+    version = replay.get("format_version")
+    is_compact = version == "bvn_replay_compact_v1"
+    if (not isinstance(actions, list) or version not in ("bvn_replay_v1", "bvn_replay_compact_v1")
+            or (is_compact and "frames" in replay)
+            or (not is_compact and not isinstance(replay.get("frames"), list))):
+        raise ValueError("Invalid replay format or payload")
     frames = None if is_compact else replay["frames"]
     if frames is not None and len(frames) != len(actions) + 1:
         raise ValueError("Frame and action counts differ")
@@ -106,7 +111,7 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     for index, pair in enumerate(actions):
         if index - last_damage_frame >= watchdog:
             raise ValueError("Input after no-damage watchdog")
-        if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < NUM_ACTIONS for a in pair):
+        if done or not isinstance(pair, list) or len(pair) != 2 or any(type(a) is not int or not 0 <= a < NUM_ACTIONS for a in pair):
             raise ValueError("Invalid input sequence or input after terminal frame")
         _, _, _, _, done, info = env.step(*pair)
         if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
@@ -161,6 +166,17 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
                 or (cause.startswith("act_hang_timeout(") and not timeouts)
                 or (cause == f"act_hang_timeout(>{DECISION_TIMEOUT_MS:g}ms)" and peak <= DECISION_TIMEOUT_MS)):
             raise ValueError(f"Inconsistent recorded decision evidence for {side}")
+        # An illegal return or a deadline miss terminates the match immediately.
+        # No action from this final attempted frame enters the simulation.
+        if (illegal > 1 or timeouts > 1
+                or (timeouts and peak <= DECISION_TIMEOUT_MS and not cause.startswith("act_hang_timeout("))
+                or (cause.startswith(("illegal_action(", "act_hang_timeout(")) and calls != len(actions) + 1)):
+            raise ValueError(f"Impossible decision counts for {side}")
+    if p1_dq != p2_dq:
+        offender, other = ("p1", "p2") if p1_dq else ("p2", "p1")
+        if (verdict[offender]["reason"].startswith(("illegal_action(", "act_hang_timeout("))
+                and verdict[other]["decision_calls"] != len(actions) + 1):
+            raise ValueError("Missing opponent decision on the forfeited frame")
     expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
     if stats != expected_stats:
         raise ValueError("Archived stats differ from adjudicated simulation")
