@@ -10,7 +10,7 @@ from typing import Any
 import numpy as np
 
 from . import _bvn_core
-from .constants import RULES, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .constants import competition_rules, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
 from .env import BvnVecEnv
 
 
@@ -100,6 +100,17 @@ def verify_training_receipt(
     steps = receipt.get("total_env_steps")
     if not isinstance(steps, int) or isinstance(steps, bool) or steps <= 0:
         raise ValueError(f"Invalid total_env_steps={steps!r} in '{receipt_path}'")
+    # These invariants come from BudgetedVecEnv, independently of algorithm
+    # choice and without imposing a competition-wide training budget.
+    if receipt.get("ruleset_id") != competition_rules(data_dir)["ruleset_id"]:
+        raise ValueError("Training ruleset_id mismatch")
+    seed, width = receipt.get("seed"), receipt.get("num_envs")
+    if type(seed) is not int or seed < 0 or type(width) is not int or width <= 0 or steps % width:
+        raise ValueError("Inconsistent seed, num_envs or total_env_steps in training receipt")
+    counts = [receipt.get(k) for k in ("total_episodes", "p1_wins", "p2_wins", "draws")]
+    if (any(type(n) is not int or n < 0 for n in counts)
+            or counts[0] != sum(counts[1:]) or counts[0] > steps):
+        raise ValueError("Inconsistent training episode counts")
     if max_env_steps is not None and steps > max_env_steps:
         raise ValueError(
             f"Training step budget exceeded: {steps:,} > allowed {max_env_steps:,} ({receipt_path})"
@@ -188,6 +199,7 @@ class BudgetedVecEnv:
         self.max_wall_sec = max_wall_sec
         self.base_seed = int(base_seed)
         self.obs_delay_frames = int(obs_delay_frames)
+        self.ruleset_id = competition_rules(data_dir)["ruleset_id"]
         self.ruleset_fingerprint = compute_ruleset_fingerprint(data_dir)
         self.log_interval_steps = max(1, int(log_interval_steps))
 
@@ -308,7 +320,7 @@ class BudgetedVecEnv:
         payload: dict[str, Any] = {
             "receipt_version": "bvn_training_receipt_v2",
             "bot_name": bot_name,
-            "ruleset_id": RULES["ruleset_id"],
+            "ruleset_id": self.ruleset_id,
             "kernel_sha256": _bvn_core.KERNEL_SHA256,
             "ruleset_fingerprint": self.ruleset_fingerprint,
             "obs_delay_frames": self.obs_delay_frames,
