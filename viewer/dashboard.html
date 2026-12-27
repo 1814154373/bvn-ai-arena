@@ -1979,7 +1979,9 @@ function renderPlayForms() {
   const p2Sel = document.getElementById("exP2Bot");
   const liveP2Sel = document.getElementById("liveP2Bot");
   const prev1 = p1Sel.value, prev2 = p2Sel.value, prevLive = liveP2Sel.value;
-  p1Sel.innerHTML = opts; p2Sel.innerHTML = opts; liveP2Sel.innerHTML = opts;
+  p1Sel.innerHTML = opts; p2Sel.innerHTML = opts;
+  // The stationary practice dummy is a live keyboard opponent only, not a benchmark entrant.
+  liveP2Sel.innerHTML = opts + '<option value="builtin:L0">练习木桩（不移动、不攻击）</option>';
   if (prev1) p1Sel.value = prev1;
   if (prev2) p2Sel.value = prev2;
   else if (all.length > 1) p2Sel.selectedIndex = 1;
