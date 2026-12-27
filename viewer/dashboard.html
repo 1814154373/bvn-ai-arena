@@ -782,11 +782,17 @@
     min-height: 0;
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: max-content;
     gap: 14px;
     align-items: start;
     overflow-y: auto;
   }
   @media (max-width: 1180px) { .play-grid-3 { grid-template-columns: 1fr; } }
+  @media (max-width: 1050px) {
+    .brand-tag, .top-actions > .primary { display: none; }
+    .topbar { padding: 0 12px; gap: 8px; }
+    .nav-btn { padding-inline: 8px; }
+  }
 
   .toast {
     position: fixed; right: 20px; bottom: 20px; z-index: 999;
@@ -1036,17 +1042,14 @@
           <div class="live-duel-bar" id="liveDuelBar">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);">
               <span class="pill danger">LIVE 真人实战</span>
-              <span><span class="kbd-tag">A</span>/<span class="kbd-tag">D</span> 移动</span>
-              <span><span class="kbd-tag">W</span> 跳</span>
-              <span><span class="kbd-tag">S</span> 下穿</span>
-              <span><span class="kbd-tag">J</span> 普攻 (+W/S技能)</span>
-              <span><span class="kbd-tag">U</span> 远程 (+W/S特技)</span>
-              <span><span class="kbd-tag">I</span> 必杀 (+W/S大招)</span>
-              <span><span class="kbd-tag">O</span> 投</span>
-              <span><span class="kbd-tag">K</span> 防御</span>
-              <span><span class="kbd-tag">L</span> 瞬步</span>
-              <span><span class="kbd-tag">H</span> 幽步</span>
-              <span><span class="kbd-tag">Space</span> 灵替</span>
+              <span><span class="kbd-tag">A/D</span> 移动</span>
+              <span><span class="kbd-tag">S</span> 防御</span>
+              <span><span class="kbd-tag">K</span> 跳 / 二段跳</span>
+              <span><span class="kbd-tag">S+K</span> 下台阶</span>
+              <span><span class="kbd-tag">L</span> 瞬步 · S+L 幽突 / 幽坠 · W+L 幽腾</span>
+              <span><span class="kbd-tag">J/U/I</span> 普攻 / 技能 / 必杀（可配 W/S）</span>
+              <span><span class="kbd-tag">P</span> 灵爆 / 替身</span>
+              <span><span class="kbd-tag">←或→ + J/U</span> 贴身投</span>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
               <span id="liveDuelHint" class="card-sub">等待操作...</span>
@@ -1133,7 +1136,10 @@
             <div class="field"><label>对战地图</label><select id="liveMapSelect"></select></div>
           </div>
           <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
-            键盘：<span class="kbd-tag">WASD</span> 移动/跳/下穿 · <span class="kbd-tag">J</span>/<span class="kbd-tag">U</span>/<span class="kbd-tag">I</span> 攻击/远程/必杀 · <span class="kbd-tag">K</span> 防 · <span class="kbd-tag">L</span> 瞬步 · <span class="kbd-tag">O</span> 投 · <span class="kbd-tag">H</span> 幽步 · <span class="kbd-tag">Space</span> 灵替。打完自动进入回放复盘！
+            A / D 移动 · 按住 S 防御 · K 跳跃，再按二段跳 · S+K 下台阶<br>
+            J 普攻 · U 技能 · I 必杀 · W / S 配合 J、U、I 出上下招<br>
+            L 瞬步 · 命中或被防后，S+L 地面幽突 / 空中幽坠，W+L 幽腾 · P 灵爆 / 替身<br>
+            面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。双方开局 100 气。
           </div>
           <button class="btn primary" id="btnStartLiveDuel" style="width:100%;">立刻上手与 AI 单挑 →</button>
         </div>
@@ -1280,8 +1286,7 @@ let selectedBotSpec = null;
 let lbSort = { key: "score_rate", asc: false };
 let liveSession = null;
 let liveLoopTimer = null;
-let liveStepping = false;
-const liveKeys = new Set();
+
 
 function applyTheme(name) {
   currentTheme = CANVAS_THEMES[name] ? name : "paper";
@@ -1340,6 +1345,7 @@ function switchTab(tabId) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-" + tabId));
   if (tabId !== "theater") {
+    clearLiveKeys();
     bvnAudio.pauseBgm();
   } else if (playing && replay) {
     bvnAudio.syncBgm(true);
@@ -2017,31 +2023,80 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
 };
 
 /* ==================== LIVE KEYBOARD PLAY VS AI ==================== */
-function readHumanAction() {
-  const w = liveKeys.has("KeyW") || liveKeys.has("ArrowUp");
-  const s = liveKeys.has("KeyS") || liveKeys.has("ArrowDown");
-  const a = liveKeys.has("KeyA") || liveKeys.has("ArrowLeft");
-  const d = liveKeys.has("KeyD") || liveKeys.has("ArrowRight");
-  if (liveKeys.has("Space")) return 18; // ESCAPE
-  if (liveKeys.has("KeyH")) return 17;  // GHOST_STEP
-  if (liveKeys.has("KeyI")) return s ? 16 : (w ? 15 : 14); // BISHA_SUPER / BISHA_UP / BISHA
-  if (liveKeys.has("KeyO")) return 13;  // THROW
-  if (liveKeys.has("KeyU")) return s ? 11 : (w ? 12 : 10); // SU / WU / RANGED
-  if (liveKeys.has("KeyJ")) return s ? 8 : (w ? 9 : 7);    // SJ / WJ / ATTACK
-  if (liveKeys.has("KeyL")) return 6;   // DASH
-  if (liveKeys.has("KeyK")) return 5;   // GUARD
-  if (w) return 3;                      // JUMP
-  if (s) return 4;                      // JUMP_DOWN
-  if (a && !d) return 1;                // MOVE_LEFT
-  if (d && !a) return 2;                // MOVE_RIGHT
-  return 0;                             // NOOP
+// BVN Sports 3.8.8.6 keyboard layout. Both physical layouts control the human seat.
+const liveKeys = new Set();
+const liveTaps = [];
+let pendingDirection = 0;
+const liveBindings = {
+  KeyA:"left", KeyD:"right", KeyW:"up", KeyS:"down",
+  KeyJ:"attack", KeyK:"jump", KeyL:"dash", KeyU:"skill", KeyI:"super", KeyO:"assist", KeyP:"escape",
+  ArrowLeft:"left", ArrowRight:"right", ArrowUp:"up", ArrowDown:"down",
+  Numpad1:"attack", Numpad2:"jump", Numpad3:"dash", Numpad4:"skill",
+  Numpad5:"super", Numpad6:"assist", NumpadAdd:"escape",
+};
+function clearLiveKeys() {
+  liveKeys.clear();
+  liveTaps.length = 0;
+  pendingDirection = 0;
+}
+function heldDirections() {
+  const held = new Set([...liveKeys].map(code => liveBindings[code]));
+  return {left:held.has("left"), right:held.has("right"), up:held.has("up"), down:held.has("down")};
+}
+function pressLiveKey(code) {
+  const key = liveBindings[code];
+  if (!key || liveKeys.has(code)) return;
+  liveKeys.add(code);
+  if (key === "assist" || key === "up") return;
+  if (["left","right","down"].includes(key)) {
+    pendingDirection = key === "left" ? 1 : key === "right" ? 2 : 5;
+    return;
+  }
+  // Preserve quick taps and their modifiers even between two network updates.
+  if (liveTaps.length < 4) liveTaps.push({key, ...heldDirections()});
+}
+function canThrowHere(fighter, target) {
+  if (!fighter?.on_ground || !target?.hurtbox || !fighter.hurtbox ||
+      ![0, 1, 4].includes(fighter.state) || target.state === 6 || target.invuln_frames > 0 ||
+      Math.abs(fighter.y - target.y) >= 1 || (target.x - fighter.x) * fighter.facing <= 0) return false;
+  const a = fighter.hurtbox, b = target.hurtbox;
+  return Math.max(a.x1 - b.x2, b.x1 - a.x2) < 2;
+}
+function readHumanActions(fighter, target) {
+  const held = heldDirections();
+  const move = held.left === held.right ? 0 : held.left ? 1 : 2;
+  const sustain = held.down ? 5 : move;
+  const tap = liveTaps.shift();
+  const pulse = pendingDirection;
+  pendingDirection = 0;
+  if (!tap) return [sustain || (held.left && held.right ? 0 : pulse), sustain];
+  const {key, up, down, left, right} = tap;
+  const freeAir = fighter?.on_ground === false && fighter.state !== 5;
+  let act;
+  if (key === "escape") act = 18;
+  if (key === "jump") act = down && !freeAir ? 4 : 3;
+  if (key === "dash") {
+    // The engine reads the previous frame for directional ghost cancels.
+    if (down || up) {
+      if (fighter?.can_ghost_step) return [down ? 4 : 3, 17];
+      return [sustain, sustain];
+    }
+    act = 6;
+  }
+  // Neutral air attacks have their own moves. Directional skills are cancels.
+  if (key === "super") act = freeAir ? 14 : down ? 16 : up ? 15 : 14;
+  if (key === "skill") act = freeAir ? 10 : down ? 11 : up ? 12 : 10;
+  if (key === "attack") act = freeAir ? 7 : down ? 8 : up ? 9 : 7;
+  if ((act === 7 || act === 10) && (left || right) && canThrowHere(fighter, target)) act = 13;
+  // Leaving Guard consumes the first frame. Retry on the next, never double-jump.
+  if (fighter?.state === 4) return [act, act];
+  return [act, sustain];
 }
 
 function stopLiveDuelUI(keepReplay = true) {
-  if (liveLoopTimer) { clearInterval(liveLoopTimer); liveLoopTimer = null; }
+  if (liveLoopTimer) { clearTimeout(liveLoopTimer); liveLoopTimer = null; }
   liveSession = null;
-  liveStepping = false;
-  liveKeys.clear();
+  clearLiveKeys();
   document.getElementById("liveDuelBar")?.classList.remove("active");
   const ctrl = document.getElementById("replayControlsBar");
   if (ctrl) ctrl.style.display = "";
@@ -2094,17 +2149,20 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
     switchTab("theater");
     bvnAudio.syncBgm(true);
 
-    liveLoopTimer = setInterval(async () => {
-      if (!liveSession || liveStepping) return;
-      liveStepping = true;
-      const act = readHumanAction();
+    const session = liveSession;
+    const frameMs = 1000 / replay.fps;
+    let nextStep = performance.now() + 2 * frameMs;
+    const stepLive = async () => {
+      if (liveSession !== session) return;
+      const [act, second] = readHumanActions(...replay.frames.at(-1).fighters);
       try {
         const st = await apiPost("/api/play/step", {
           session_id: liveSession.session_id,
           action: act,
+          second_action: second,
           steps: 2,
         });
-        if (!liveSession) return;
+        if (liveSession !== session) return;
         for (const fr of st.frames || []) {
           const prev = replay.frames[replay.frames.length - 1];
           replay.frames.push(fr);
@@ -2118,14 +2176,21 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
         draw();
         if (st.done && st.replay) {
           await finishLiveDuel(st.replay);
+          return;
         }
+        // Hit pauses are simulation frames, independent of display refresh.
+        // Never catch up a delayed request by fast-forwarding the next batch.
+        const now = performance.now();
+        nextStep = Math.max(nextStep + 2 * frameMs, now) + hitstopFrames * frameMs;
+        hitstopFrames = 0;
+        liveLoopTimer = setTimeout(stepLive, Math.ceil(nextStep - now));
       } catch (err) {
+        if (liveSession !== session) return;
         stopLiveDuelUI(true);
         showToast("实战中断: " + err.message);
-      } finally {
-        liveStepping = false;
       }
-    }, 33);
+    };
+    liveLoopTimer = setTimeout(stepLive, Math.ceil(2 * frameMs));
   } catch (err) {
     showToast("无法启动真人实战: " + err.message);
   }
@@ -3386,7 +3451,7 @@ function tick(ts) {
     if (!lastTs) lastTs = ts;
     const dt = Math.min(0.06, (ts - lastTs) / 1000); lastTs = ts;
     if (hitstopFrames > 0) {
-      hitstopFrames--;
+      hitstopFrames = Math.max(0, hitstopFrames - dt * replay.fps * speed);
       draw();
     } else {
       accum += dt * replay.fps * speed;
@@ -3436,8 +3501,9 @@ scrubber.oninput = (e) => {
 ["chkFX", "chkCam", "chkBoxes", "chkDelayGhost", "chkLabels"].forEach(id => { document.getElementById(id).onchange = () => draw(); });
 window.addEventListener("keydown", (e) => {
   if (liveSession && document.getElementById("tab-theater").classList.contains("active")) {
-    if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) e.preventDefault();
-    liveKeys.add(e.code);
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (liveBindings[e.code] || e.code === "Space") e.preventDefault();
+    if (!e.repeat) pressLiveKey(e.code);
     return;
   }
   if (!document.getElementById("tab-theater").classList.contains("active") || !replay) return;
@@ -3446,7 +3512,7 @@ window.addEventListener("keydown", (e) => {
   if (e.code === "ArrowRight") { e.preventDefault(); document.getElementById("btnNext").click(); }
 });
 window.addEventListener("keyup", (e) => { liveKeys.delete(e.code); });
-window.addEventListener("blur", () => { liveKeys.clear(); });
+window.addEventListener("blur", clearLiveKeys);
 
 applyTheme(currentTheme);
 initBvnAssets();

@@ -60,7 +60,8 @@ uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2
 
 启动本地看板 `uv run bvn-arena dashboard` 后访问 `http://127.0.0.1:8765/`：
 - 可浏览历届锦标赛总榜（含 95% CI、统计并列、实时点击剔除/筛选 Bot 重算）、4×4 角色热力图、AI 五维战术画像，并点击任意对局观看 60 FPS 逐帧回放（紧凑录像自动透明展开）；
-- 在「表演赛 & 开赛」页可直接 **键盘上手（WASD + J/U/I/O/K/L/H/Space）60Hz 实机挑战任意内置基准或训练成品 AI**，打完自动切入回放复盘。
+- 在「表演赛 & 开赛」页可键盘挑战 AI。A/D 移动，S 防御，K 跳跃，S+K 下台阶，L 瞬步，P 灵爆或替身。J/U/I 可配 W 或 S。正面贴身时，左或右配合 J/U 触发投技。可幽步时 W+L 幽腾，S+L 地面幽突、空中幽坠。单挑不提供辅助或变身。
+- 真人单挑使用独立的 `arena_live_v1`，双方开局 100 气，幽步耗气 60，替身回满耐力。真人输入参考 [5DPLAY 按键逻辑](https://github.com/5DPLAY-Game-Studio/BleachVsNaruto/blob/8289c07faf1941536b2a0f857823087fee854f66/CORE_KernelLogic/src/net/play5d/game/bvn/fighter/ctrler/FighterKeyCtrl.as) 和竞技版 3.8.8.6 的设置。J 投、U 投共用 Arena 的投技动作。正式 AI 赛事仍使用 `sports_v2`。
 - 也可以直接打开离线单文件回放器 [viewer/index.html](viewer/index.html) 加载完整帧 `.replay.json` / `.replay.json.gz`。
 
 ### 4. 让不同 AI Agent 自主搭建 RL Bot 并打擂台

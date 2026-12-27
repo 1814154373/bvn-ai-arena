@@ -8,6 +8,7 @@ import inspect
 import json
 import os
 import re
+import shutil
 import threading
 import time
 import urllib.parse
@@ -751,16 +752,23 @@ class ArenaHubService:
             p.kind == inspect.Parameter.VAR_POSITIONAL for p in sig.parameters.values()
         )
 
-        env = BvnDualEnv(
-            p1_fighter=f1,
-            p2_fighter=f2,
-            data_dir=self.data_dir,
-            obs_delay_frames=delay,
-            mirror_p2=True,
-            record_replay=True,
-            seed=seed,
-            map_id=map_id,
-        )
+        # The native constructor reads the entire bundle eagerly. Keep local
+        # keyboard duels separate from the competition rules and receipt hashes.
+        with tempfile.TemporaryDirectory(prefix="bvn-live-") as tmp:
+            root = Path(tmp)
+            (root / "rules").mkdir()
+            rules = dict(self.rules, ruleset_id="arena_live_v1", initial_qi=100,
+                         ghost_step_qi_cost=60, substitution_stamina_refund=100)
+            (root / "rules/sports_v1.json").write_text(json.dumps(rules), encoding="utf-8")
+            for folder in ("fighters", "maps"):
+                for source in (self.data_dir / folder).rglob("*.json"):
+                    dest = root / source.relative_to(self.data_dir)
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, dest)
+            env = BvnDualEnv(
+                p1_fighter=f1, p2_fighter=f2, data_dir=root, obs_delay_frames=delay,
+                mirror_p2=True, record_replay=True, seed=seed, map_id=map_id,
+            )
         o1, o2 = env.reset(seed=seed)
         ai_bot.reset(f2, f1, side=1, seed=seed)
         initial_replay = json.loads(env.export_replay_json("真人玩家 (P1)", ai_bot.name))
@@ -784,6 +792,10 @@ class ArenaHubService:
         sid = str(req.get("session_id", ""))
         action = _integer_option(req, "action", 0, 0, NUM_ACTIONS - 1)
         steps = _integer_option(req, "steps", 2, 1, 6)
+        # A keyboard tap may last just one frame. Legacy callers repeat one action.
+        second = _integer_option(req, "second_action", action, 0, NUM_ACTIONS - 1)
+        if "second_action" in req and steps != 2:
+            raise ValueError("second_action requires two steps")
         with self._play_lock:
             sess = self._play_sessions.get(sid)
             if sess is None:
@@ -793,13 +805,13 @@ class ArenaHubService:
             bot = sess["bot"]
             frames: list[dict[str, Any]] = []
             done = bool(sess["done"])
-            for _ in range(steps):
+            for frame_index in range(steps):
                 if done:
                     break
                 _, m2 = env.action_masks()
                 a2 = bot.act(sess["obs_p2"], m2) if sess["accepts_mask"] else bot.act(sess["obs_p2"])
                 a2 = int(a2) if isinstance(a2, (int, float)) and 0 <= int(a2) < NUM_ACTIONS else 0
-                _, o2, _, _, done, _ = env.step(action, a2)
+                _, o2, _, _, done, _ = env.step(action if frame_index == 0 else second, a2)
                 sess["obs_p2"] = o2
                 frames.append(json.loads(env.current_snapshot_json()))
             sess["done"] = done
