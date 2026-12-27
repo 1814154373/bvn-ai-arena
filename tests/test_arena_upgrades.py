@@ -352,6 +352,30 @@ def test_parallel_workers_checkpoint_resume_and_incremental_merge(tmp_path: Path
 
 # ==================== 4. DASHBOARD API: MAPS, LIVE FILTERING & PLAY VS AI ====================
 
+@pytest.mark.parametrize("direction,event", [(3,"p1_ghost_rise"), (4,"p1_ghost_ground_lunge")])
+def test_live_ghost_chord_and_meter(tmp_path, direction, event):
+    shutil.copytree(default_data_dir(), tmp_path / "data")
+    for rel, changes in [
+        ("maps/standard_arena.json", {"spawn_p1_x":577, "spawn_p2_x":623}),
+        ("rules/sports_v1.json", {"spawn_jitter_x":0}),
+    ]:
+        path = tmp_path / "data" / rel
+        path.write_text(json.dumps(json.loads(path.read_text("utf-8")) | changes), "utf-8")
+    service = ArenaHubService(tmp_path)
+    sid = service.start_play_session({"p2_spec":"builtin:L0", "p2_fighter":"ichigo",
+                                      "map_id":"standard_arena"})["session_id"]
+    def step(**options):
+        return service.step_play_session({"session_id":sid, **options})["frames"][-1]
+    step(action=7, second_action=0)
+    before = step(steps=5)["fighters"][0]
+    assert before["can_ghost_step"]
+    result = step(action=direction, second_action=17)
+    assert event in result["events"]
+    assert result["fighters"][0]["qi"] == pytest.approx(before["qi"] - 60)
+    assert service.rules["initial_qi"] == 0
+    service.stop_play_session({"session_id":sid})
+
+
 def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
     root = tmp_path / "hub"
     src_root = default_data_dir().parent
@@ -432,8 +456,14 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         )
         sid = started["session_id"]
         assert started["replay"]["map"]["map_id"] == "seireitei"
+        assert started["replay"]["ruleset_id"] == "arena_live_v1"
+        assert [f["qi"] for f in started["replay"]["frames"][0]["fighters"]] == [100, 100]
+        jumped = post_json("/api/play/step", {"session_id": sid, "action": 3, "second_action": 0})
+        assert [frame["fighters"][0]["last_action"] for frame in jumped["frames"]] == [3, 0]
+        assert jumped["frames"][-1]["fighters"][0]["jumps_left"] == 1
         stepped = post_json("/api/play/step", {"session_id": sid, "action": 7, "steps": 4})
         assert len(stepped["frames"]) == 4
+        assert all(frame["fighters"][0]["last_action"] == 7 for frame in stepped["frames"])
         stopped = post_json("/api/play/stop", {"session_id": sid})
         assert stopped["stopped"] is True
         assert len(stopped["replay"]["frames"]) >= 5

@@ -10,6 +10,56 @@ const script = fs.readFileSync(path.join(root, "viewer/dashboard.html"), "utf8")
   .match(/<script>([\s\S]+?)<\/script>/)[1];
 // Parse the whole embedded script to catch JS syntax errors, without starting its DOM/audio.
 new vm.Script(script);
+// Use the production keyboard decoder without the browser timer. Each request
+// contains two simulation frames, and taps can be shorter than the request.
+const keyboard = vm.createContext({});
+vm.runInContext(script.slice(script.indexOf("const liveKeys = new Set();"),
+                            script.indexOf("function stopLiveDuelUI(")) +
+                "\nthis.release = code => liveKeys.delete(code);", keyboard);
+function chord(keys, fighter = {}, target = undefined) {
+  keyboard.clearLiveKeys();
+  for (const code of keys) keyboard.pressLiveKey(code);
+  return Array.from(keyboard.readHumanActions(fighter, target));
+}
+for (const [combo, action] of Object.entries({
+  A:1, D:2, W:0, S:5, K:3, SK:4, L:6, J:7, SJ:8, WJ:9,
+  U:10, SU:11, WU:12, ADJ:7, ADU:10, I:14, WI:15, SI:16,
+  P:18, O:0, H:0, ADSJ:8, ADWJ:9,
+})) {
+  assert.equal(chord([...combo].map(c => "Key" + c))[0], action, combo);
+}
+assert.deepEqual(chord(["Space"]), [0,0]);
+assert.deepEqual(chord(["KeyK"]), [3,0]);
+assert.deepEqual(Array.from(keyboard.readHumanActions()), [0,0]);
+assert.deepEqual(chord(["KeyS","KeyK"], {state:4}), [4,4]);
+assert.deepEqual(chord(["KeyL"], {can_ghost_step:true}), [6,0]);
+const p1 = {on_ground:true, state:0, x:50, y:0, facing:1, hurtbox:{x1:26,x2:74}};
+const p2 = {...p1,x:97,facing:-1,hurtbox:{x1:75,x2:119}};
+for (const [key, fallback] of [["KeyJ",7], ["KeyU",10]]) {
+  assert.equal(chord(["KeyD",key],p1,p2)[0],13);
+  assert.equal(chord(["KeyA",key],p2,p1)[0],13);
+  assert.equal(chord([key],p1,p2)[0],fallback);
+  for (const overrides of [{y:1},{invuln_frames:1},{state:6},{hurtbox:{x1:76,x2:120}}]) {
+    assert.equal(chord(["KeyD",key],p1,{...p2,...overrides})[0],fallback);
+  }
+  assert.equal(chord(["KeyD",key],{...p1,facing:-1},p2)[0],fallback);
+}
+assert.equal(chord(["KeyD","KeyW","KeyJ"],p1,p2)[0],9);
+for (const [key, air, cancel] of [["KeyJ",7,9],["KeyU",10,12],["KeyI",14,15]]) {
+  assert.equal(chord(["KeyW",key],{state:2,on_ground:false})[0],air);
+  assert.equal(chord(["KeyW",key],{state:5,on_ground:false})[0],cancel);
+}
+assert.equal(chord(["KeyS","KeyK"],{state:2,on_ground:false})[0],3);
+assert.deepEqual(chord(["KeyW","KeyL"], {can_ghost_step:true}), [3,17]);
+assert.deepEqual(chord(["KeyS","KeyL"], {can_ghost_step:true}), [4,17]);
+assert.deepEqual(chord(["ArrowDown","Numpad2"]), [4,5]);
+assert.deepEqual(chord(["NumpadAdd"]), [18,0]);
+keyboard.clearLiveKeys();
+for (const code of ["KeyW","KeyJ"]) keyboard.pressLiveKey(code);
+for (const code of ["KeyJ","KeyW"]) keyboard.release(code);
+assert.deepEqual(Array.from(keyboard.readHumanActions()), [9,0]);
+assert.deepEqual(Array.from(keyboard.readHumanActions()), [0,0]);
+console.log("Keyboard checks passed: movement, taps, chords, guard release and ghost cancels.");
 const begin = script.indexOf("const MOVE_TOTAL_FRAMES = {");
 const end = script.indexOf("const BISHA_CALLOUTS = {", begin);
 const fnBegin = script.indexOf("function pickAnimAndFrame(");
