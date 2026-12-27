@@ -78,6 +78,20 @@ def run(root):
             with page.expect_response(lambda r: "/api/tournaments/browser-fixture" in r.url):
                 page.locator("#btnResetTournFilter").click()
             expect(page.locator("#lbTableHost")).to_contain_text("L1_SpamAttack")
+            # Keep only the final pairing. Its archive indices exceed the filtered list length.
+            with page.expect_response(lambda r: "/api/tournaments/browser-fixture?" in r.url and "exclude=" in r.url):
+                page.locator("#tournFilterChips .bot-chip", has_text="COM_VeryHard").click()
+            expect(page.locator("#lbTableHost")).not_to_contain_text("COM_VeryHard")
+            page.locator("[data-tsub=matches]").click()
+            with page.expect_response(lambda r: r.url.endswith("/api/replay")) as event:
+                page.locator("#matchTableBody button").last.click()
+            assert event.value.request.post_data_json["match_index"] == len(res["matches"]) - 1
+            expect(page.locator("#tab-theater")).to_be_visible()
+            page.locator("[data-tab=tournaments]").click()
+            with page.expect_response(lambda r: "/api/tournaments/browser-fixture" in r.url):
+                page.locator("#btnResetTournFilter").click()
+            expect(page.locator("#lbTableHost")).to_contain_text("COM_VeryHard")
+            print("PASS filtered replay opens with original archive index")
             # Check Matchups sub-tab (4x4 fighter matrix + tactical profile)
             page.locator("[data-tsub=matchups]").click()
             expect(page.locator("#fighterMatrixHost")).to_contain_text("一护")

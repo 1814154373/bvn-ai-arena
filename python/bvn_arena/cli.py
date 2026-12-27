@@ -414,7 +414,7 @@ def main() -> None:
     p_tourn.add_argument("--resume", action="store_true", help="Resume an interrupted tournament in --out")
     p_tourn.add_argument("--merge", type=str, default=None, help="Existing tournament dir to merge incrementally")
     p_tourn.add_argument("--anchor", type=str, default=None, help="Fixed 0-point anchor bot name (e.g. COM_VeryHard)")
-    p_tourn.add_argument("--bootstrap", type=int, default=400, help="Bootstrap resamples for 95% CI")
+    p_tourn.add_argument("--bootstrap", type=int, default=400, help="Bootstrap resamples for 95%% CI")
     p_tourn.add_argument("--delay", type=int, choices=[DEFAULT_OBS_DELAY_FRAMES], default=DEFAULT_OBS_DELAY_FRAMES)
     p_tourn.add_argument("--timeout-ms", type=float, choices=[DECISION_TIMEOUT_MS], default=DECISION_TIMEOUT_MS)
     p_tourn.add_argument("--track", choices=("open", "pure_rl"), default="open")
@@ -422,7 +422,7 @@ def main() -> None:
     p_tourn.add_argument("--out", type=str, default="results/tournament")
     p_tourn.set_defaults(func=cmd_tournament)
 
-    p_rescore = sub.add_parser("rescore", help="Filter bots and recompute BT-Elo + 95% CI offline")
+    p_rescore = sub.add_parser("rescore", help="Filter bots and recompute BT-Elo + 95%% CI offline")
     p_rescore.add_argument("path", help="Tournament directory or leaderboard.json path")
     p_rescore.add_argument("--exclude", nargs="*", default=None, help="Bot names to exclude before rescoring")
     p_rescore.add_argument("--only", nargs="*", default=None, help="Only keep these bot names")

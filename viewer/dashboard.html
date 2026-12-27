@@ -2442,8 +2442,8 @@ const bvnAudio = {
 /* ==================== REPLAY WATCH & 60 FPS BVN THEATER ==================== */
 async function watchTournamentMatch(matchIndex) {
   if (!activeTourn) return;
-  const m = activeTourn.matches[matchIndex];
-  if (!m) return;
+  // Filtered rows keep the original archive index used by /api/replay.
+  if (!activeTourn.matches.some(m => m.match_index === matchIndex)) return;
   bvnAudio.ensureCtx();
   showToast("正在加载 60 FPS 录像...");
   await watchReplay({

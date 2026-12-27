@@ -508,6 +508,8 @@ def rescore_tournament_payload(
             "draws": 0,
             "unresolved_series": 0,
             "rounds": 0,
+            "round_wins": 0, "round_losses": 0, "round_draws": 0,
+            "hp_rem": 0.0, "hits": 0, "blocks": 0,
             "ko_kills": 0,
             "ko_deaths": 0,
             "timeout_wins": 0,
@@ -560,6 +562,9 @@ def rescore_tournament_payload(
             opp = str(m.get(f"p{opp_side}_bot", ""))
             st = stats_by_bot[b]
             st["rounds"] += 1
+            st["hp_rem"] += float(m.get(f"p{side}_hp_rem_pct", 0))
+            st["hits"] += int(m.get(f"p{side}_hits_landed", 0))
+            st["blocks"] += int(m.get(f"p{side}_blocks", 0))
             st["dmg_sum"] += float(m.get(f"p{side}_damage_dealt", 0.0))
             st["hp_lost_sum"] += float(m.get(f"p{side}_hp_lost", 0.0))
             st["max_combo"] = max(st["max_combo"], int(m.get(f"p{side}_max_combo", 0)))
@@ -582,6 +587,7 @@ def rescore_tournament_payload(
 
             decided_round = w in (1, 2) or reason == "double_ko"
             if decided_round:
+                st["round_wins" if w == side else "round_draws" if w == 0 else "round_losses"] += 1
                 sc = 1.0 if w == side else (0.5 if w == 0 else 0.0)
                 fid = str(m.get(f"p{side}_fighter", ""))
                 if fid in st["fighter_scores"]:
@@ -618,10 +624,13 @@ def rescore_tournament_payload(
         bt_entry = bt_res["ratings"].get(b, {})
         bt_val = bt_entry.get("rating")
         if bt_val is None:
-            bt_val = 0.0 if (anchor is not None and anchor in kept_set) else 1500.0
+            bt_val = 0.0 if (bt_res["anchor"] is not None) else 1500.0
 
         anc_entry = anchored_res["ratings"].get(b, {}) if anchored_res else {}
         new_row = dict(orig_r)
+        if len(kept_bots) != len(all_bots):
+            new_row.pop("decision_calls", None)  # per-call samples are not archived
+        scored = st["round_wins"] + st["round_draws"] + st["round_losses"]
         new_row.update(
             {
                 "bot": b,
@@ -632,6 +641,17 @@ def rescore_tournament_payload(
                 "score_rate": score_rate,
                 "win_rate": score_rate,
                 "bt_elo": bt_val,
+                "elo": bt_val,
+                "round_wins": st["round_wins"],
+                "round_losses": st["round_losses"],
+                "round_draws": st["round_draws"],
+                "unresolved_rounds": st["rounds"] - scored,
+                "round_score_rate": round(100 * (st["round_wins"] + 0.5 * st["round_draws"]) / max(1, scored), 2),
+                "avg_hp_rem_pct": round(st["hp_rem"] / rounds, 1),
+                "total_hits_landed": st["hits"],
+                "total_blocks": st["blocks"],
+                "best_combo": st["max_combo"],
+                "dq_count": st["dqs"],
                 "bt_ci_low": bt_entry.get("low"),
                 "bt_ci_high": bt_entry.get("high"),
                 "stat_rank": bt_res["stat_rank"].get(b),
@@ -689,11 +709,15 @@ def rescore_tournament_payload(
     out = dict(raw)
     out["leaderboard"] = new_lb
     out["h2h_matrix"] = h2h_matrix
+    if "entrants" in raw:
+        out["entrants"] = [e for e in raw["entrants"] if e["name"] in kept_set]
     out["matches"] = filtered_matches
     if has_series:
         out["series"] = filtered_series
         out["total_series"] = len(filtered_series)
     out["total_matches"] = len(filtered_matches)
+    out["total_ko_kills"] = sum(st["ko_kills"] for st in stats_by_bot.values())
+    out["ko_rate"] = round(100 * out["total_ko_kills"] / max(1, len(filtered_matches)), 1)
     out["bt_stats"] = {
         "anchor": bt_res["anchor"],
         "bootstrap_samples": bt_res["bootstrap_samples"],

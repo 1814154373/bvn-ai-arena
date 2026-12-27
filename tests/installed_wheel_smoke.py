@@ -71,6 +71,7 @@ def main():
         def run(*cmd):
             subprocess.run(list(map(str, cmd)), cwd=outside, check=True, timeout=180)
         run(cli, "--help")
+        run(cli, "tournament", "--help")
         run(cli, "bench", "--num-envs", "2", "--steps", "10")
         replay = outside / "installed-match.replay.json"
         run(cli, "match", "--p1", "builtin:L3", "--p2", "builtin:L1_SPAM_ATTACK",

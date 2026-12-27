@@ -166,6 +166,10 @@ def test_rescore_subset_filtering_and_diagnostics(tmp_path: Path) -> None:
         bootstrap=100,
     ).run()
     assert len(res["leaderboard"]) == 3
+    rescored = rescore_tournament_payload(res, bootstrap=100)
+    assert [(r["bot"], r["bt_elo"]) for r in rescored["leaderboard"]] == [
+        (r["bot"], r["bt_elo"]) for r in res["leaderboard"]
+    ]
     assert "fighter_matchup_matrix" in res
     assert "tactical_profiles" in res
 
@@ -185,6 +189,9 @@ def test_rescore_subset_filtering_and_diagnostics(tmp_path: Path) -> None:
     assert sub["filter_meta"]["filtered"] is True
     vh_row = next(r for r in sub["leaderboard"] if r["bot"] == "COM_VeryHard")
     assert vh_row["bt_elo"] == 0.0
+    assert vh_row["elo"] == 0.0
+    assert len(sub["entrants"]) == 2
+    assert sum(vh_row[k] for k in ("round_wins", "round_losses", "round_draws", "unresolved_rounds")) == len(sub["matches"])
     # All retained series/matches must involve only the 2 included bots
     assert all(
         s["p1_bot"] != "L1_SpamAttack" and s["p2_bot"] != "L1_SpamAttack"
@@ -288,6 +295,10 @@ def test_parallel_workers_checkpoint_resume_and_incremental_merge(tmp_path: Path
     assert v_worker["format"] == "compact" and v_worker["frames"] > 0
 
     # 2. Resume the completed tournament -> skips all already-completed fixtures!
+    checkpoint = cup_a / "checkpoint.jsonl"
+    complete = checkpoint.read_bytes()
+    with checkpoint.open("ab") as stream:
+        stream.write(b'{"fixture_key":')
     res_resume = TournamentRunner(
         bots=["builtin:VERY_HARD", "builtin:HELL"],
         fighters=("ichigo",),
@@ -301,6 +312,17 @@ def test_parallel_workers_checkpoint_resume_and_incremental_merge(tmp_path: Path
         bootstrap=80,
     ).run()
     assert res_resume["total_series"] == res_a["total_series"]
+    assert res_resume["series"] == res_a["series"]
+    assert res_resume["matches"] == res_a["matches"]
+    assert checkpoint.read_bytes() == complete
+    options = dict(bots=["builtin:VERY_HARD", "builtin:HELL"], fighters=("ichigo",),
+                   isolated=False, output_dir=cup_a, replay_mode="compact", resume=True)
+    with pytest.raises(ValueError, match="configuration"):
+        TournamentRunner(**options, maps="hidden").run()
+    checkpoint.write_bytes(complete + b'{}\n')
+    with pytest.raises(ValueError, match="Invalid checkpoint line"):
+        TournamentRunner(**options, maps="public").run()
+    checkpoint.write_bytes(complete)
 
     # 3. Incremental merge: add a 3rd bot (L1_SpamAttack) without replaying VH vs HELL!
     cup_merged = tmp_path / "cup_merged"
@@ -386,6 +408,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         # 3. /api/tournaments/<id>?exclude=L1_SpamAttack&anchor=COM_VeryHard live rescoring
         filtered = get_json("/api/tournaments/api_cup?exclude=L1_SpamAttack&anchor=COM_VeryHard")
         assert len(filtered["leaderboard"]) == 2
+        assert filtered["total_ko_kills"] == sum(r["ko_kills"] for r in filtered["leaderboard"])
         assert filtered["filter_meta"]["excluded_bots"] == ["L1_SpamAttack"]
         vh = next(r for r in filtered["leaderboard"] if r["bot"] == "COM_VeryHard")
         assert vh["bt_elo"] == 0.0

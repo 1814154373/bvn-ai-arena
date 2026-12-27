@@ -730,7 +730,22 @@ class TournamentRunner:
         if raw.get("obs_delay_frames") != self.obs_delay_frames:
             raise ValueError("Cannot merge tournaments with different obs_delay_frames")
 
+        if self.isolated and not raw.get("official"):
+            raise ValueError("Cannot merge unofficial results into an official tournament")
         prev_entrants = list(raw.get("entrants") or [])
+        if not prev_entrants or any(not e.get("spec") for e in prev_entrants):
+            raise ValueError("Merge requires reproducible entrant specs")
+        previous_meta = self.merge_from / "checkpoint.meta.json"
+        if previous_meta.is_file():
+            baseline = json.loads(previous_meta.read_text(encoding="utf-8"))
+            for name, spec, identity in baseline["entrants"]:
+                if submission_identity(spec) != identity:
+                    raise ValueError(f"Merge entrant artifacts changed: {name}")
+            maps_dir = Path(self.data_dir or default_data_dir()) / "maps"
+            available = {p.name: p for p in maps_dir.rglob("*.json")}
+            for filename, digest in baseline["map_files"].items():
+                if filename not in available or compute_file_sha256(available[filename]) != digest:
+                    raise ValueError(f"Merge map changed: {filename}")
         prev_series: list[SeriesResult] = []
         max_batch = 1
         for s in raw.get("series", []):
@@ -850,6 +865,8 @@ class TournamentRunner:
 
             # 2. Disambiguate duplicate names & verify training receipts
             unique_names = _ensure_unique_names(raw_names)
+            if self.merge_from and unique_names[:len(prev_entrants)] != [e["name"] for e in prev_entrants]:
+                raise ValueError("Merge would change archived bot names")
             for runner, uname, spec_str in zip(runners, unique_names, spec_list):
                 if isinstance(runner, SubprocessBotRunner):
                     runner._override_name = uname
@@ -889,31 +906,64 @@ class TournamentRunner:
                     latencies[m.p2_bot].append(float(m.p2_avg_ms))
 
             ckpt_path = self.output_dir / "checkpoint.jsonl" if self.output_dir else None
+            if self.output_dir:
+                meta = self.output_dir / "checkpoint.meta.json"
+                maps_dir = Path(self.data_dir or default_data_dir()) / "maps"
+                context = {
+                    "rules": expected_fp, "track": self.track, "isolated": self.isolated,
+                    "fighters": list(self.fighters), "seeds": self.seeds_per_pair,
+                    "maps": list(self.maps), "replay_mode": self.replay_mode,
+                    "map_files": {f.name: compute_file_sha256(f) for f in maps_dir.rglob("*.json")
+                                  if f.stem in self.maps},
+                    "entrants": [[name, self.spec_labels.get(spec, spec), submission_identity(spec)]
+                                 for name, spec in zip(unique_names, spec_list)],
+                    "baseline": compute_file_sha256(self.merge_from / "leaderboard.json")
+                                if self.merge_from else None,
+                }
+                if self.resume and meta.exists():
+                    if json.loads(meta.read_text(encoding="utf-8")) != context:
+                        raise ValueError("Checkpoint configuration or bot artifacts changed")
+                elif self.resume and (ckpt_path.exists() or (self.output_dir / "leaderboard.json").exists()):
+                    raise ValueError("Missing checkpoint metadata, cannot verify resume configuration")
+                else:
+                    meta.write_text(json.dumps(context, ensure_ascii=False), encoding="utf-8")
+
             if self.resume and ckpt_path and ckpt_path.is_file():
-                for line in ckpt_path.read_text(encoding="utf-8").splitlines():
-                    if not line.strip():
-                        continue
-                    try:
-                        entry = json.loads(line)
-                        fk = str(entry["fixture_key"])
-                        if fk in completed_keys:
-                            continue
+                seen_ids = {s.series_id for s in series}
+                # A crash may truncate the last write. Keep only fully committed lines
+                # so the next append cannot concatenate two JSON objects.
+                with ckpt_path.open("rb+") as stream:
+                    for number, line in enumerate(iter(stream.readline, b""), 1):
+                        if not line.endswith(b"\n"):
+                            stream.seek(-len(line), 1)
+                            stream.truncate()
+                            break
+                        try:
+                            entry = json.loads(line)
+                            item = SeriesResult(**entry["series"])
+                            fk = _fixture_key(item.p1_bot, item.p2_bot, item.p1_fighter,
+                                              item.p2_fighter, item.map_id, item.seed)
+                            rounds = [MatchRecord(**m) for m in entry["rounds"]]
+                            samples = {name: array("d", vals) for name, vals in entry["latencies"].items()}
+                            if (entry["fixture_key"] != fk or fk in completed_keys
+                                    or item.series_id in seen_ids
+                                    or not rounds or len(rounds) != item.rounds
+                                    or any(m.series_id != item.series_id or m.round_number != i
+                                           for i, m in enumerate(rounds, 1))
+                                    or set(samples) != {item.p1_bot, item.p2_bot}
+                                    or not samples.keys() <= latencies.keys()):
+                                raise ValueError("Inconsistent series")
+                        except (ValueError, KeyError, TypeError, OverflowError, AttributeError) as exc:
+                            raise ValueError(f"Invalid checkpoint line {number}") from exc
                         completed_keys.add(fk)
-                        sd = dict(entry["series"])
-                        sd.setdefault("map_id", DEFAULT_MAP_ID)
-                        sd.setdefault("p1_fighter", "")
-                        sd.setdefault("p2_fighter", "")
-                        sd.setdefault("run_batch", 1)
-                        series.append(SeriesResult(**sd))
-                        for md in entry.get("rounds", []):
-                            mdd = dict(md)
-                            mdd.setdefault("map_id", sd["map_id"])
-                            records.append(MatchRecord(**mdd))
-                        for bname, vals in entry.get("latencies", {}).items():
-                            if bname in latencies:
-                                latencies[bname].extend(vals)
-                    except Exception:
-                        continue
+                        seen_ids.add(item.series_id)
+                        series.append(item)
+                        records.extend(rounds)
+                        for name, vals in samples.items():
+                            latencies[name].extend(vals)
+                # Parallel workers append in completion order, unlike the published archive.
+                series.sort(key=lambda s: s.series_id)
+                records.sort(key=lambda m: (m.series_id or 0, m.round_number or 0))
 
             # 4. Build fixture schedule across maps x pairs x 4x4 fighters x seeds x mirror
             wins_needed = competition_rules(self.data_dir)["series_wins"]
@@ -1150,7 +1200,6 @@ class TournamentRunner:
             # 5. Compute leaderboard, order-invariant BT-Elo, 95% CIs, tie groups & diagnostics
             leaderboard = self._compute_leaderboard(unique_names, records, receipts, latencies)
             decided = [r for r in series if r.winner]
-            elo_legacy = compute_bradley_terry_elo(unique_names, decided)
             bt_rows = [
                 {
                     "stratum": (r.map_id, r.seed),
@@ -1201,11 +1250,9 @@ class TournamentRunner:
                 losses = sum(bool(r.winner) for r in played) - victories
                 ci_info = bt_ci["ratings"].get(name, {})
                 anc_info = anchored_ci["ratings"].get(name, {}) if anchored_ci else {}
-                bt_val = (
-                    ci_info["rating"]
-                    if (self.anchor is not None and ci_info.get("rating") is not None)
-                    else elo_legacy[name]
-                )
+                bt_val = ci_info.get("rating")
+                if bt_val is None:
+                    bt_val = 0.0 if bt_ci["anchor"] else 1500.0
                 row.update(
                     round_wins=row["wins"],
                     round_losses=row["losses"],

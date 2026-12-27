@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies (CPU wheel index) and build core
         run: |
           uv venv --python 3.12
-          uv pip install --python .venv/bin/python -e ".[dev]"
+          uv pip install --python .venv/bin/python --no-sources --torch-backend=cpu --group dev -e .
           uv run --no-sync maturin develop --release
 
       - name: Validate built-in benchmarks
