@@ -6,7 +6,9 @@
 - **0.25s 拟真竞技延迟**：内核原生维护 15 帧环形缓冲区，对手状态与敌方飞行道具强制延迟 **250ms（15 帧）**，己方状态 0 帧无延迟，杜绝超人 0 帧龟缩最优解。
 - **竞技规则内置（`sports_v2`）**：保留血/耐/气三资源、耐力 `<30` 过载、气量达到 60 点且耐力达到 25 点时可在命中或被防确认后幽步取消后摇、死神灵压爆发 vs 火影替身术、无限连红倒地保护、关闭自动回正与背击破防；已关闭变身与辅助系统。
 - **初始四位对称角色**：黑崎·一护（全能）、漩涡·鸣人（机动压制）、宇智波·佐助（技巧防反 + 剑技弹波）、石田·雨龙（纯远程阵地），全部由 `data/fighters/*.json` 数据驱动。
-- **独立网页观战与回放器（`viewer/`）**：打开即可拖拽加载 `.replay.json` / `.replay.json.gz` 回放录像，实时查看 Hitbox/Hurtbox、僵直条、耐力过载闪烁、幽步气量刻度（60/300）与连段统计。
+- **8 张原版 BVN 竞技地图（2 公开 + 6 隐藏盲测）**：直接从原版 BVN `.swf` 提取真实地形与高台几何。**2 张固定公开训练/常驻地图**（`shumatsu_no_tani` 终结之谷、`seireitei` 瀞灵廷）位于 `data/maps/`；**6 张正式竞赛盲测隐藏地图**（`las_noches`、`konoha_mura`、`konoha_roof`、`karakura`、`uchiha_mura`、`snowfield` 1800px 超宽图）位于 `data/maps/hidden/`，且隐藏图不参与 `compute_ruleset_fingerprint()`，正式赛揭晓时不破坏纯 RL 训练收据校验。
+- **三档官方基准 + 一键闯关 + 实时筛选榜单**：UI 与 `challenge` 阶梯统一精简为**低级基准 `COM_VeryHard`（`builtin:VERY_HARD`）、中级基准 `COM_Hell`（`builtin:HELL`）、高级基准 `Strong_RL`（放置于 `submissions/strong_rl_benchmark` 自动激活）**；支持固定锚点 BT-Elo、分层块 Bootstrap 95% 置信区间、统计并列分组（`T1/T2`）、实时/离线剔除或筛选任意 Bot 重算成绩（`rescore --exclude/--only` 与看板筛选标签）、4×4 角色克制热力图与 AI 战术五维画像。
+- **高吞吐并发赛场 + 真人键盘实战**：支持 `--workers N` 多进程并发开赛、`checkpoint.jsonl` 断点续跑（`--resume`）、增量合赛（`--merge`）、`--replay-mode compact` 紧凑动作流录像（省 50x 体积，观战时透明展开）及看板内 **60Hz 真人键盘单挑 AI**。
 
 ---
 
@@ -47,31 +49,44 @@ node tests/test_dashboard_animation.js
 ### 2. 跑一次吞吐量压测与单局对战录像
 
 ```powershell
-# 压测 64 并行格斗场的仿真 FPS
-uv run bvn-arena bench --num-envs 64 --steps 2000
+# 压测 64 并行格斗场在 2 张公开原版图上的仿真 FPS
+uv run bvn-arena bench --maps public --num-envs 64 --steps 2000
 
-# 让 L3 战术 Bot 控制一护 vs 鸣人，并导出录像文件
-uv run bvn-arena match --p1 builtin:L3 --p2 builtin:L3 --f1 ichigo --f2 naruto --replay results/demo.replay.json
+# 让中级基准 COM_Hell 控制一护 vs 鸣人在瀞灵廷对战，并导出录像文件
+uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2 naruto --map seireitei --replay results/demo.replay.json
 ```
 
-### 3. 观看对局回放
+### 3. 观看对局回放与真人键盘挑战 AI
 
-直接用浏览器打开 [viewer/index.html](viewer/index.html)（或运行 `python -m http.server 8080` 后访问 `http://localhost:8080/viewer/`），点击「加载录像」选择 `results/demo.replay.json` 即可观战！
+启动本地看板 `uv run bvn-arena dashboard` 后访问 `http://127.0.0.1:8765/`：
+- 可浏览历届锦标赛总榜（含 95% CI、统计并列、实时点击剔除/筛选 Bot 重算）、4×4 角色热力图、AI 五维战术画像，并点击任意对局观看 60 FPS 逐帧回放（紧凑录像自动透明展开）；
+- 在「表演赛 & 开赛」页可直接 **键盘上手（WASD + J/U/I/O/K/L/H/Space）60Hz 实机挑战任意内置基准或训练成品 AI**，打完自动切入回放复盘。
+- 也可以直接打开离线单文件回放器 [viewer/index.html](viewer/index.html) 加载完整帧 `.replay.json` / `.replay.json.gz`。
 
 ### 4. 让不同 AI Agent 自主搭建 RL Bot 并打擂台
 
-1. 将 [starter_kit/AGENT_PROMPT_TEMPLATE.md](starter_kit/AGENT_PROMPT_TEMPLATE.md) 与 [starter_kit/SPEC.md](starter_kit/SPEC.md) 分发给不同参赛 AI Agent。
-2. 每个 Agent 将成品提交到 `submissions/<bot_name>/` 并通过校验：
+1. 将 [starter_kit/AGENT_PROMPT_TEMPLATE.md](starter_kit/AGENT_PROMPT_TEMPLATE.md)、[starter_kit/SPEC.md](starter_kit/SPEC.md) 及多模型盲赛主办模板（[starter_kit/CONDITIONS_TEMPLATE.md](starter_kit/CONDITIONS_TEMPLATE.md)、[starter_kit/NOTES_TEMPLATE.md](starter_kit/NOTES_TEMPLATE.md)、[starter_kit/clock.py](starter_kit/clock.py)）分发给参赛 AI Agent。
+2. 每个 Agent 将成品提交到 `submissions/<bot_name>/` 并通过校验与一键三档闯关：
    ```powershell
-   # 开放赛道校验（4角色 x 双边 + 延迟沙箱）
-   uv run bvn-arena validate submissions/<bot_name>
-
-   # 纯 RL 赛道严格校验（强制 ONNX 纯模型权重推理）
+   # 1) 独立进程合规校验（覆盖 4 角色 × 双边 × 2 张公开原版图 + 250ms 延迟沙箱）
    uv run bvn-arena validate submissions/<bot_name> --track pure_rl
+
+   # 2) 一键挑战三档官方基准（输出以 COM_VeryHard=0 锚定的 BT-Elo、95% CI 与评级结论）
+   uv run bvn-arena challenge submissions/<bot_name> --track pure_rl --maps public --workers 2
+
+   # 3) 评测训练过程快照，生成演化曲线（需配合 starter_kit/snapshots.py 定时落盘）
+   uv run bvn-arena eval-snapshots results/<run>/snapshots --maps public --workers 2
    ```
-3. 一键开赛（自动全角色互换 P1/P2 循环 BO3 赛 + BT-Elo 积分榜 + 两两胜率矩阵 + 逐局压缩归档录像；内置基准支持 `builtin:L2`、`builtin:VERY_HARD`（低级基准，原版非常困难改造）、`builtin:L3`、`builtin:HELL`（中级基准，原版地狱难度改造））：
+3. 并发开赛、断点续跑、增量合赛与离线筛选重算：
    ```powershell
-   uv run bvn-arena tournament --bots builtin:VERY_HARD builtin:HELL builtin:L3 submissions/agent_a --out results/cup_01
+   # 并发开赛（默认公开 2 图 + 紧凑动作流录像；正式盲测可传 --maps all 或 --maps hidden）
+   uv run bvn-arena tournament --bots builtin:VERY_HARD builtin:HELL submissions/agent_a --maps public --workers 2 --replay-mode compact --out results/cup_01
+
+   # 增量加入新选手合赛（直接复用旧赛结果，不重跑已完成的对阵）
+   uv run bvn-arena tournament --bots builtin:VERY_HARD builtin:HELL submissions/agent_a submissions/agent_b --maps public --workers 2 --merge results/cup_01 --out results/cup_02
+
+   # 离线剔除某个 Bot 并锚定 COM_VeryHard=0 重算总榜与 95% CI
+   uv run bvn-arena rescore results/cup_02 --exclude agent_b --anchor COM_VeryHard
    ```
 
 

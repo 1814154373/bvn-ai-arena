@@ -680,7 +680,8 @@ def test_dashboard_hub_service_telemetry_and_on_demand_replay(tmp_path: Path) ->
     # Point ArenaHubService at project root, test real /api logic + on-demand replay!
     svc = ArenaHubService()
     bots_payload = svc.list_bots()
-    assert len(bots_payload["builtins"]) >= 5
+    assert [b["spec"] for b in bots_payload["builtins"]] == ["builtin:VERY_HARD", "builtin:HELL"]
+    assert "strong_benchmark_ready" in bots_payload
     replay_str = svc.get_or_generate_replay(
         {
             "p1_spec": "builtin:L3",

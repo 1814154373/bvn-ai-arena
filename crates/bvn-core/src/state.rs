@@ -467,11 +467,12 @@ pub fn build_observation(
     let me_x = map_x(me.x);
     let opp_x = map_x(opp.x);
 
-    // 0..4 Global
+    // 0..4 Global (canonical 1200px scale for rel_dx so melee/projectile reach is map-width invariant)
+    const CANONICAL_DIST_SCALE: f32 = 1200.0;
     let time_rem = rules.round_time_frames.saturating_sub(current.frame) as f32;
     obs[0] = if rules.round_time_frames == 0 { 1.0 } else { time_rem / rules.round_time_frames as f32 };
     obs[1] = (rules.obs_delay_frames as f32) / 60.0;
-    obs[2] = (opp_x - me_x) / map.width;
+    obs[2] = (opp_x - me_x) / CANONICAL_DIST_SCALE;
     obs[3] = (opp.y - me.y) / 300.0;
 
     // Helper to pack 28 fighter floats
@@ -534,7 +535,7 @@ pub fn build_observation(
         let px = map_x(p.x);
         obs[base] = 1.0;
         obs[base + 1] = if p.owner == opp_idx { 1.0 } else { -1.0 };
-        obs[base + 2] = (px - me_x) / map.width;
+        obs[base + 2] = (px - me_x) / CANONICAL_DIST_SCALE;
         obs[base + 3] = (p.y - me.y) / 300.0;
         obs[base + 4] = map_vx(p.vx) / 25.0;
         obs[base + 5] = p.vy / 25.0;

@@ -1,0 +1,10 @@
+{
+  "map_id": "las_noches",
+  "name": "虚夜宫 · Las Noches",
+  "width": 1200.0,
+  "floor_y": 0.0,
+  "ceiling_y": 540.0,
+  "spawn_p1_x": 390.0,
+  "spawn_p2_x": 810.0,
+  "platforms": []
+}

@@ -25,6 +25,7 @@ class BvnDualEnv:
         mirror_p2: bool = True,
         record_replay: bool = False,
         seed: int = 0,
+        map_id: str | None = None,
     ) -> None:
         self.data_dir = str(Path(data_dir) if data_dir else default_data_dir())
         self.p1_fighter = p1_fighter
@@ -40,7 +41,9 @@ class BvnDualEnv:
             obs_delay_frames,
             mirror_p2,
             record_replay,
+            map_id,
         )
+        self.map_id: str = self._core.map_id
 
     def reset(self, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
         o1, o2 = self._core.reset(seed)
@@ -85,6 +88,12 @@ class BvnDualEnv:
     def export_replay_json(self, p1_bot_name: str = "P1", p2_bot_name: str = "P2") -> str:
         return self._core.export_replay_json(p1_bot_name, p2_bot_name)
 
+    def current_snapshot_json(self) -> str:
+        return self._core.current_snapshot_json()
+
+    def map_json(self) -> str:
+        return self._core.map_json()
+
 
 class BvnSingleAgentEnv(gym.Env):
     """Standard Gymnasium Env for training a single RL agent against a FighterBot opponent.
@@ -105,12 +114,13 @@ class BvnSingleAgentEnv(gym.Env):
         reward_fn: Callable[[np.ndarray, float, float, bool, int], float] | None = None,
         seed: int = 0,
         stall_watchdog_frames: int | None = None,
+        map_id: str | None = None,
     ) -> None:
         super().__init__()
         if opponent is None:
             from .baselines import create_baseline_bot
 
-            opponent = create_baseline_bot("L2")
+            opponent = create_baseline_bot("VERY_HARD")
         self.fighter_id = fighter_id
         self.opp_fighter_id = opp_fighter_id
         self.opponent = opponent
@@ -140,6 +150,7 @@ class BvnSingleAgentEnv(gym.Env):
             mirror_p2=True,
             record_replay=False,
             seed=seed,
+            map_id=map_id,
         )
         self.observation_space = spaces.Box(
             low=-2.0, high=2.0, shape=(OBS_DIM,), dtype=np.float32
@@ -214,6 +225,7 @@ class BvnVecEnv:
         mirror_p2: bool = True,
         auto_reset: bool = True,
         base_seed: int = 1,
+        map_ids: list[str] | tuple[str, ...] | None = None,
     ) -> None:
         self.data_dir = str(Path(data_dir) if data_dir else default_data_dir())
         if matchups is None:
@@ -221,6 +233,7 @@ class BvnVecEnv:
             matchups = [all_pairs[i % len(all_pairs)] for i in range(num_envs)]
         self.matchups = matchups
         self.num_envs = len(matchups)
+        resolved_maps = [str(m) for m in map_ids] if map_ids else None
         self._core = _bvn_core.PyVecMatchEngine(
             self.data_dir,
             matchups,
@@ -228,7 +241,9 @@ class BvnVecEnv:
             obs_delay_frames,
             mirror_p2,
             auto_reset,
+            resolved_maps,
         )
+        self.map_ids: list[str] = list(self._core.map_ids)
 
     def reset_all(self, base_seed: int = 1) -> tuple[np.ndarray, np.ndarray]:
         o1, o2 = self._core.reset_all(base_seed)

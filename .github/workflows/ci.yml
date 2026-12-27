@@ -1,0 +1,45 @@
+name: BVN AI Arena CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-and-python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Run Rust core unit tests
+        run: cargo test --manifest-path crates/bvn-core/Cargo.toml
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Set up Python 3.12
+        run: uv python install 3.12
+
+      - name: Install dependencies (CPU wheel index) and build core
+        run: |
+          uv venv --python 3.12
+          uv pip install --python .venv/bin/python -e ".[dev]"
+          uv run --no-sync maturin develop --release
+
+      - name: Validate built-in benchmarks
+        run: |
+          uv run --no-sync bvn-arena validate builtin:VERY_HARD
+          uv run --no-sync bvn-arena validate builtin:HELL
+
+      - name: Run pytest regression suite
+        run: uv run --no-sync pytest -q -rs tests
+
+      - name: Run viewer JS animation checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node tests/test_dashboard_animation.js

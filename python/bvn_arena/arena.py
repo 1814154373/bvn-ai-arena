@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from array import array
+import atexit
+from concurrent.futures import FIRST_COMPLETED, ProcessPoolExecutor, wait
 import gzip
 import json
 import math
+import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable, Sequence
@@ -21,8 +24,23 @@ from .bot_api import (
 )
 from . import _bvn_core
 from .budget import compute_file_sha256, compute_ruleset_fingerprint, verify_training_receipt
-from .constants import RULES, DECISION_TIMEOUT_MS, competition_rules, DEFAULT_OBS_DELAY_FRAMES, ROSTER, default_data_dir
+from .constants import (
+    DECISION_TIMEOUT_MS,
+    DEFAULT_MAP_ID,
+    DEFAULT_OBS_DELAY_FRAMES,
+    ROSTER,
+    RULES,
+    competition_rules,
+    default_data_dir,
+    resolve_map_pool,
+)
 from .env import BvnDualEnv
+from .replay import strip_replay_frames
+from .scoring import (
+    compute_4x4_fighter_matrix,
+    compute_bt_with_ci,
+    compute_tactical_profiles,
+)
 
 
 @dataclass
@@ -77,6 +95,7 @@ class MatchRecord:
     series_id: int | None = None
     round_number: int | None = None
     replay_sha256: str | None = None
+    map_id: str = DEFAULT_MAP_ID
 
 
 @dataclass
@@ -89,6 +108,10 @@ class SeriesResult:
     winner: int
     finish_reason: str
     rounds: int
+    map_id: str = DEFAULT_MAP_ID
+    p1_fighter: str = ""
+    p2_fighter: str = ""
+    run_batch: int = 1
 
 
 def _fighter_max_hp_map(data_dir: str | Path | None) -> dict[str, float]:
@@ -139,6 +162,8 @@ def _run_match_with_runners(
     p2_spec: str | None = None,
     progress: Callable[[dict], None] | None = None,
     abort: Callable[[], bool] | None = None,
+    map_id: str | None = None,
+    replay_mode: str = "full",
 ) -> MatchRecord:
     env = BvnDualEnv(
         p1_fighter=p1_fighter,
@@ -146,8 +171,9 @@ def _run_match_with_runners(
         data_dir=data_dir,
         obs_delay_frames=obs_delay_frames,
         mirror_p2=True,
-        record_replay=record_replay or (replay_output_path is not None),
+        record_replay=record_replay or (replay_output_path is not None and replay_mode != "none"),
         seed=seed,
+        map_id=map_id,
     )
     w1.reset_match_stats()
     w2.reset_match_stats()
@@ -213,7 +239,7 @@ def _run_match_with_runners(
         reason = str(st["finish_reason"])
 
     saved_replay: str | None = None
-    if replay_output_path is not None:
+    if replay_output_path is not None and replay_mode != "none":
         rp = Path(replay_output_path)
         rp.parent.mkdir(parents=True, exist_ok=True)
         replay = json.loads(env.export_replay_json(w1.name, w2.name))
@@ -229,6 +255,8 @@ def _run_match_with_runners(
             replay["adjudication"][key] = {"reason": runner.disqualify_reason,
                 "decision_calls": runner.latency.calls, "timeouts": runner.latency.timeouts,
                 "illegal_actions": runner.latency.illegal_actions, "max_ms": runner.latency.max_ms}
+        if replay_mode == "compact":
+            replay = strip_replay_frames(replay)
         if rp.suffix == ".gz":
             with gzip.open(rp, "wt", encoding="utf-8", compresslevel=1) as stream:
                 json.dump(replay, stream, ensure_ascii=False, separators=(",", ":"))
@@ -294,6 +322,7 @@ def _run_match_with_runners(
         p2_bot_spec=p2_spec,
         replay_path=saved_replay,
         replay_sha256=compute_file_sha256(saved_replay) if saved_replay else None,
+        map_id=env.map_id,
     )
 
 
@@ -312,6 +341,8 @@ def play_match(
     replay_output_path: str | Path | None = None,
     data_dir: str | Path | None = None,
     spec_labels: dict[str, str] | None = None,
+    map_id: str | None = None,
+    replay_mode: str = "full",
 ) -> MatchRecord:
     """Run a single 1v1 match. When `isolated=True` and specs are strings, runs each bot in its own OS process."""
     max_hp_map = _fighter_max_hp_map(data_dir)
@@ -354,6 +385,8 @@ def play_match(
                 max_hp_map,
                 p1_spec=labels.get(p1_bot, p1_bot),
                 p2_spec=labels.get(p2_bot, p2_bot),
+                map_id=map_id,
+                replay_mode=replay_mode,
             )
 
     b1 = load_bot_from_spec(p1_bot) if isinstance(p1_bot, str) else p1_bot
@@ -384,6 +417,8 @@ def play_match(
         max_hp_map,
         p1_spec=labels.get(p1_bot, p1_bot) if isinstance(p1_bot, str) else None,
         p2_spec=labels.get(p2_bot, p2_bot) if isinstance(p2_bot, str) else None,
+        map_id=map_id,
+        replay_mode=replay_mode,
     )
 
 
@@ -452,9 +487,160 @@ def _read_training_receipt(spec: str | None) -> dict[str, Any]:
     return {}
 
 
+_WORKER_CTX: dict[str, Any] = {}
+
+
+def _worker_cleanup() -> None:
+    for r in _WORKER_CTX.get("runners", {}).values():
+        try:
+            r.close()
+        except Exception:
+            pass
+    _WORKER_CTX.clear()
+
+
+def _worker_init(config: dict[str, Any]) -> None:
+    _worker_cleanup()
+    atexit.register(_worker_cleanup)
+    _WORKER_CTX["config"] = config
+    _WORKER_CTX["runners"] = {}
+    _WORKER_CTX["max_hp_map"] = _fighter_max_hp_map(config["data_dir"])
+
+
+def _worker_get_runner(bot_idx: int) -> SandboxedBotWrapper | SubprocessBotRunner:
+    runners = _WORKER_CTX["runners"]
+    if bot_idx not in runners:
+        cfg = _WORKER_CTX["config"]
+        spec = cfg["specs"][bot_idx]
+        uname = cfg["unique_names"][bot_idx]
+        if cfg["isolated"]:
+            r = SubprocessBotRunner(
+                spec,
+                required_track=cfg["track"],
+                timeout_ms=cfg["timeout_ms"],
+                max_illegal_actions=cfg["max_illegal_actions"],
+            )
+            if r.load_error is not None:
+                r.close()
+                raise RuntimeError(f"Worker failed to load '{spec}': {r.load_error}")
+            r._override_name = uname
+            runners[bot_idx] = r
+        else:
+            bot = load_bot_from_spec(spec)
+            w = SandboxedBotWrapper(
+                bot,
+                timeout_ms=cfg["timeout_ms"],
+                max_illegal_actions=cfg["max_illegal_actions"],
+                display_name=uname,
+            )
+            runners[bot_idx] = w
+    return runners[bot_idx]
+
+
+def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
+    cfg = _WORKER_CTX["config"]
+    max_hp_map = _WORKER_CTX["max_hp_map"]
+    sid = int(task["sid"])
+    first = int(task["first"])
+    second = int(task["second"])
+    home_fighter = str(task["home_fighter"])
+    away_fighter = str(task["away_fighter"])
+    seed = int(task["seed"])
+    map_id = str(task["map_id"])
+    wins_needed = int(task["wins_needed"])
+    run_batch = int(task["run_batch"])
+    output_dir = Path(cfg["output_dir"]) if cfg["output_dir"] else None
+    replay_mode = str(cfg["replay_mode"])
+
+    r_first = _worker_get_runner(first)
+    r_second = _worker_get_runner(second)
+    score = [0, 0]
+    reason = "unresolved"
+    round_records: list[dict[str, Any]] = []
+    lat_samples: dict[str, list[float]] = {
+        cfg["unique_names"][first]: [],
+        cfg["unique_names"][second]: [],
+    }
+
+    for n in range(2 * wins_needed - 1):
+        reverse = n % 2
+        a, b = (second, first) if reverse else (first, second)
+        ra, rb = (r_second, r_first) if reverse else (r_first, r_second)
+        fighters = (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
+        rp = (
+            output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
+            if (output_dir is not None and replay_mode != "none")
+            else None
+        )
+        rec = _run_match_with_runners(
+            ra,
+            rb,
+            *fighters,
+            seed + n,
+            cfg["obs_delay_frames"],
+            rp is not None,
+            rp,
+            cfg["data_dir"],
+            max_hp_map,
+            p1_spec=cfg["public_specs"][a],
+            p2_spec=cfg["public_specs"][b],
+            map_id=map_id,
+            replay_mode=replay_mode,
+        )
+        if rp is not None and output_dir is not None:
+            rec.replay_path = str(rp.relative_to(output_dir)).replace("\\", "/")
+        rec.series_id = sid
+        rec.round_number = n + 1
+        round_records.append(asdict(rec))
+        lat_samples[cfg["unique_names"][a]].extend(ra.latency.samples_ms)
+        lat_samples[cfg["unique_names"][b]].extend(rb.latency.samples_ms)
+        if rec.winner in (1, 2):
+            score[(rec.winner - 1) ^ reverse] += 1
+        if max(score) == wins_needed:
+            reason = "series_won"
+            break
+        if rec.finish_reason.startswith(("technical_abort", "double_dq")):
+            reason = rec.finish_reason
+            break
+
+    winner = score.index(wins_needed) + 1 if wins_needed in score else 0
+    s_obj = SeriesResult(
+        series_id=sid,
+        p1_bot=cfg["unique_names"][first],
+        p2_bot=cfg["unique_names"][second],
+        seed=seed,
+        score=score,
+        winner=winner,
+        finish_reason=reason,
+        rounds=len(round_records),
+        map_id=map_id,
+        p1_fighter=home_fighter,
+        p2_fighter=away_fighter,
+        run_batch=run_batch,
+    )
+    return {
+        "fixture_key": task["fixture_key"],
+        "series": asdict(s_obj),
+        "rounds": round_records,
+        "latencies": lat_samples,
+    }
+
+
+def _fixture_key(
+    p1_bot: str,
+    p2_bot: str,
+    p1_fighter: str,
+    p2_fighter: str,
+    map_id: str,
+    seed: int,
+) -> str:
+    return f"{p1_bot}|{p2_bot}|{p1_fighter}|{p2_fighter}|{map_id}|{seed}"
+
+
 class TournamentRunner:
     """Runs fair full-matrix (4x4 = 16 fighter combinations x fixed-fighter Bot swap) round-robin
-    tournaments with process isolation, order-invariant Bradley-Terry Elo, and rich diagnostics.
+    tournaments across one or more maps with process isolation, optional multi-worker concurrency,
+    checkpoint/resume, incremental merge, compact replays, and BT-Elo + 95% CI ratings.
     """
 
     def __init__(
@@ -474,6 +660,13 @@ class TournamentRunner:
         save_replays: int = 6,
         data_dir: str | Path | None = None,
         spec_labels: dict[str, str] | None = None,
+        maps: str | Sequence[str] | None = None,
+        workers: int = 1,
+        replay_mode: str = "full",
+        resume: bool = False,
+        merge_from: str | Path | None = None,
+        anchor: str | None = None,
+        bootstrap: int = 400,
     ) -> None:
         if track not in {"pure_rl", "open"} or not fighters or len(bots) < 2 or any(f not in ROSTER for f in fighters):
             raise ValueError("Tournament requires two entrants and valid track/fighters")
@@ -481,39 +674,146 @@ class TournamentRunner:
             raise ValueError("Tournament observation delay, decision deadline and action sanction are fixed")
         if len(set(fighters)) != len(fighters):
             raise ValueError("Roster contains duplicate fighters")
-        self.raw_entrants = list(bots)
-        self.fighters = tuple(fighters)
         if type(seeds_per_pair) is not int or seeds_per_pair <= 0:
             raise ValueError("seeds_per_pair must be a positive integer")
+        if type(workers) is not int or workers <= 0:
+            raise ValueError("workers must be a positive integer")
+        if replay_mode not in {"full", "compact", "none"}:
+            raise ValueError("replay_mode must be 'full', 'compact', or 'none'")
+        if max_env_steps is not None or max_wall_sec is not None:
+            raise ValueError("Training limits belong to a training job, not tournament admission")
+
+        self.raw_entrants = list(bots)
+        self.fighters = tuple(fighters)
         self.seeds_per_pair = seeds_per_pair
         self.obs_delay_frames = obs_delay_frames
         self.timeout_ms = timeout_ms
         self.max_illegal_actions = max_illegal_actions
         self.track = track
-        if max_env_steps is not None or max_wall_sec is not None:
-            raise ValueError("Training limits belong to a training job, not tournament admission")
         self.require_receipt = track == "pure_rl" or bool(require_receipt)
-        # Default to true OS subprocess isolation whenever all entrants are passed as specs (str)
         all_specs = all(isinstance(b, str) for b in self.raw_entrants)
         self.isolated = all_specs if isolated is None else (isolated and all_specs)
         self.output_dir = Path(output_dir) if output_dir else None
         self.data_dir = data_dir
         self.spec_labels = dict(spec_labels or {})
+        self.maps = (
+            (DEFAULT_MAP_ID,)
+            if maps is None
+            else resolve_map_pool(maps, data_dir=data_dir)
+        )
+        self.workers = workers
+        self.replay_mode = "none" if (save_replays == 0 and replay_mode == "full") else replay_mode
+        self.resume = bool(resume)
+        self.merge_from = Path(merge_from) if merge_from else None
+        self.anchor = anchor
+        self.bootstrap = max(0, int(bootstrap))
+
+    def _load_merge_baseline(
+        self,
+        expected_ruleset: str,
+        expected_fp: str,
+    ) -> tuple[list[dict[str, Any]], list[SeriesResult], list[MatchRecord], int]:
+        """Validate and load an existing tournament directory for incremental merging."""
+        assert self.merge_from is not None
+        lb_file = self.merge_from / "leaderboard.json"
+        if not lb_file.is_file():
+            raise ValueError(f"Merge source missing leaderboard.json: {self.merge_from}")
+        raw = json.loads(lb_file.read_text(encoding="utf-8"))
+        if raw.get("ruleset") != expected_ruleset:
+            raise ValueError("Cannot merge tournaments with different ruleset_id")
+        if raw.get("kernel_sha256") != _bvn_core.KERNEL_SHA256:
+            raise ValueError("Cannot merge tournaments compiled with a different kernel_sha256")
+        if raw.get("ruleset_fingerprint") != expected_fp:
+            raise ValueError("Cannot merge tournaments with different ruleset_fingerprint")
+        if raw.get("track") != self.track:
+            raise ValueError(f"Cannot merge track={raw.get('track')} into track={self.track}")
+        if raw.get("obs_delay_frames") != self.obs_delay_frames:
+            raise ValueError("Cannot merge tournaments with different obs_delay_frames")
+
+        prev_entrants = list(raw.get("entrants") or [])
+        prev_series: list[SeriesResult] = []
+        max_batch = 1
+        for s in raw.get("series", []):
+            sd = dict(s)
+            sd.setdefault("map_id", DEFAULT_MAP_ID)
+            sd.setdefault("p1_fighter", "")
+            sd.setdefault("p2_fighter", "")
+            sd.setdefault("run_batch", 1)
+            max_batch = max(max_batch, int(sd["run_batch"]))
+            prev_series.append(SeriesResult(**sd))
+        prev_matches: list[MatchRecord] = []
+        for m in raw.get("matches", []):
+            md = dict(m)
+            md.setdefault("map_id", DEFAULT_MAP_ID)
+            prev_matches.append(MatchRecord(**md))
+
+        # Backfill series fighter labels from round 1 when merging legacy archives
+        r1_lookup = {
+            int(m.series_id): (m.p1_fighter, m.p2_fighter, m.map_id)
+            for m in prev_matches
+            if m.series_id is not None and m.round_number == 1
+        }
+        for s in prev_series:
+            if (not s.p1_fighter or not s.p2_fighter) and s.series_id in r1_lookup:
+                s.p1_fighter, s.p2_fighter, s.map_id = r1_lookup[s.series_id]
+
+        # Copy archived replay files into the new output_dir so merged archive stays self-contained
+        if self.output_dir and self.output_dir.resolve() != self.merge_from.resolve():
+            src_replays = self.merge_from / "replays"
+            dst_replays = self.output_dir / "replays"
+            if src_replays.is_dir():
+                dst_replays.mkdir(parents=True, exist_ok=True)
+                for rp in src_replays.glob("*.replay.json*"):
+                    dst = dst_replays / rp.name
+                    if not dst.exists():
+                        shutil.copy2(rp, dst)
+
+        return prev_entrants, prev_series, prev_matches, max_batch + 1
 
     def run(self, progress: Callable[[dict], None] | None = None,
             abort: Callable[[], bool] | None = None) -> dict[str, Any]:
         max_hp_map = _fighter_max_hp_map(self.data_dir)
+        expected_ruleset = competition_rules(self.data_dir)["ruleset_id"]
+        expected_fp = compute_ruleset_fingerprint(self.data_dir)
         runners: list[SandboxedBotWrapper | SubprocessBotRunner] = []
         receipts: dict[str, dict[str, Any]] = {}
 
         try:
-            if self.output_dir and self.output_dir.exists() and any(self.output_dir.iterdir()):
-                raise ValueError("Tournament output directory must be empty")
+            if (
+                self.output_dir
+                and self.output_dir.exists()
+                and any(self.output_dir.iterdir())
+                and not self.resume
+            ):
+                raise ValueError("Tournament output directory must be empty (or pass resume=True)")
 
-            # 1. Instantiate all runners (isolated subprocess or in-process) and enforce track rules
+            # Load merge baseline first if requested, preserving prior entrants + new entrants
+            merged_series: list[SeriesResult] = []
+            merged_records: list[MatchRecord] = []
+            run_batch = 1
+            effective_entrants = list(self.raw_entrants)
+            if self.merge_from is not None:
+                if self.output_dir:
+                    self.output_dir.mkdir(parents=True, exist_ok=True)
+                prev_entrants, merged_series, merged_records, run_batch = self._load_merge_baseline(
+                    expected_ruleset, expected_fp
+                )
+                existing_specs = [str(e["spec"]) for e in prev_entrants if e.get("spec")]
+                if existing_specs:
+                    combined: list[FighterBot | str] = list(existing_specs)
+                    seen_specs = set(existing_specs)
+                    for ent in self.raw_entrants:
+                        if isinstance(ent, str) and ent in seen_specs:
+                            continue
+                        combined.append(ent)
+                        if isinstance(ent, str):
+                            seen_specs.add(ent)
+                    effective_entrants = combined
+
+            # 1. Instantiate / validate all entrants
             raw_names: list[str] = []
             spec_list: list[str | None] = []
-            for entry in self.raw_entrants:
+            for entry in effective_entrants:
                 if self.isolated:
                     assert isinstance(entry, str)
                     r = SubprocessBotRunner(
@@ -548,7 +848,7 @@ class TournamentRunner:
                     raw_names.append(w.name)
                     spec_list.append(spec_str)
 
-            # 2. Disambiguate duplicate names so stats NEVER silently merge & enforce receipts
+            # 2. Disambiguate duplicate names & verify training receipts
             unique_names = _ensure_unique_names(raw_names)
             for runner, uname, spec_str in zip(runners, unique_names, spec_list):
                 if isinstance(runner, SubprocessBotRunner):
@@ -570,97 +870,378 @@ class TournamentRunner:
 
             if self.output_dir:
                 self.output_dir.mkdir(parents=True, exist_ok=True)
-                (self.output_dir / "replays").mkdir(exist_ok=True)
+                if self.replay_mode != "none":
+                    (self.output_dir / "replays").mkdir(exist_ok=True)
 
-            # Each fixture has a mirrored series. Within a series each bot keeps
-            # its character and alternates side, including on the deciding round.
-            records: list[MatchRecord] = []
-            # Weight each decision once, even in short forfeits and unresolved rounds.
-            latencies = {name: array("d") for name in unique_names}
-            series: list[SeriesResult] = []
+            # 3. Load completed fixtures from merge_from and/or resume checkpoint
+            records: list[MatchRecord] = list(merged_records)
+            series: list[SeriesResult] = list(merged_series)
+            completed_keys: set[str] = {
+                _fixture_key(s.p1_bot, s.p2_bot, s.p1_fighter, s.p2_fighter, s.map_id, s.seed)
+                for s in series
+            }
+            latencies: dict[str, array] = {name: array("d") for name in unique_names}
+            # Restore rough per-round latency samples for merged rounds when exact call stream wasn't stored
+            for m in records:
+                if m.p1_bot in latencies:
+                    latencies[m.p1_bot].append(float(m.p1_avg_ms))
+                if m.p2_bot in latencies:
+                    latencies[m.p2_bot].append(float(m.p2_avg_ms))
+
+            ckpt_path = self.output_dir / "checkpoint.jsonl" if self.output_dir else None
+            if self.resume and ckpt_path and ckpt_path.is_file():
+                for line in ckpt_path.read_text(encoding="utf-8").splitlines():
+                    if not line.strip():
+                        continue
+                    try:
+                        entry = json.loads(line)
+                        fk = str(entry["fixture_key"])
+                        if fk in completed_keys:
+                            continue
+                        completed_keys.add(fk)
+                        sd = dict(entry["series"])
+                        sd.setdefault("map_id", DEFAULT_MAP_ID)
+                        sd.setdefault("p1_fighter", "")
+                        sd.setdefault("p2_fighter", "")
+                        sd.setdefault("run_batch", 1)
+                        series.append(SeriesResult(**sd))
+                        for md in entry.get("rounds", []):
+                            mdd = dict(md)
+                            mdd.setdefault("map_id", sd["map_id"])
+                            records.append(MatchRecord(**mdd))
+                        for bname, vals in entry.get("latencies", {}).items():
+                            if bname in latencies:
+                                latencies[bname].extend(vals)
+                    except Exception:
+                        continue
+
+            # 4. Build fixture schedule across maps x pairs x 4x4 fighters x seeds x mirror
             wins_needed = competition_rules(self.data_dir)["series_wins"]
-            fixtures = product(combinations(range(len(runners)), 2),
-                               enumerate(self.fighters), enumerate(self.fighters),
-                               range(self.seeds_per_pair), (False, True))
-            for (i, j), (ix, f1), (iy, f2), k, mirror in fixtures:
-                if abort and abort():
-                    break
-                # Pair selection and side independently: all four allocations of
-                # two different characters must see the same world/round seeds.
-                # Allocate disjoint round blocks for each unordered pair and k.
+            next_sid = max((s.series_id for s in series), default=0) + 1
+            pending_tasks: list[dict[str, Any]] = []
+            fixtures = product(
+                enumerate(self.maps),
+                combinations(range(len(runners)), 2),
+                enumerate(self.fighters),
+                enumerate(self.fighters),
+                range(self.seeds_per_pair),
+                (False, True),
+            )
+            stride_per_map = len(self.fighters) * len(self.fighters) * self.seeds_per_pair * (2 * wins_needed - 1) + 100
+            for (map_idx, map_id), (i, j), (ix, f1), (iy, f2), k, mirror in fixtures:
                 low, high = sorted((ix, iy))
                 pair_index = low * len(self.fighters) + high
-                seed = 1001 + (pair_index * self.seeds_per_pair + k) * (2 * wins_needed - 1)
+                seed = (
+                    1001
+                    + map_idx * stride_per_map
+                    + (pair_index * self.seeds_per_pair + k) * (2 * wins_needed - 1)
+                )
                 first, second = (j, i) if mirror else (i, j)
-                # Mirror sides, not character ownership: both series compare
-                # the same two bot/fighter pairs on identical round seeds.
                 home_fighter, away_fighter = (f2, f1) if mirror else (f1, f2)
-                sid = len(series) + 1
-                score = [0, 0]
-                reason = "unresolved"
-                for n in range(2 * wins_needed - 1):
-                    if abort and abort():
-                        reason = "technical_abort_operator"
-                        break
-                    reverse = n % 2
-                    a, b = (second, first) if reverse else (first, second)
-                    fighters = ((away_fighter, home_fighter) if reverse
-                                else (home_fighter, away_fighter))
-                    rp = (self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
-                          if self.output_dir else None)
-                    rec = _run_match_with_runners(
-                        runners[a], runners[b], *fighters, seed+n,
-                        self.obs_delay_frames, rp is not None, rp,
-                        self.data_dir, max_hp_map,
-                        self.spec_labels.get(spec_list[a], spec_list[a]) if spec_list[a] else None,
-                        self.spec_labels.get(spec_list[b], spec_list[b]) if spec_list[b] else None,
-                        progress=(lambda state: progress(dict(state, series_id=sid, round_number=n+1,
-                                                             series_score=list(score)))) if progress else None,
-                        abort=abort,
-                    )
-                    if rp is not None:
-                        rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
-                    rec.series_id, rec.round_number = sid, n + 1
-                    records.append(rec)
-                    for index in (a, b):
-                        latencies[unique_names[index]].extend(runners[index].latency.samples_ms)
-                    if rec.winner in (1, 2):
-                        score[(rec.winner - 1) ^ reverse] += 1
-                    if max(score) == wins_needed:
-                        reason = "series_won"
-                        break
-                    if rec.finish_reason.startswith(("technical_abort", "double_dq")):
-                        reason = rec.finish_reason
-                        break
-                winner = score.index(wins_needed) + 1 if wins_needed in score else 0
-                rounds_played = sum(1 for r in records if r.series_id == sid)
-                series.append(SeriesResult(sid, unique_names[first], unique_names[second],
-                                           seed, score, winner, reason, rounds_played))
+                fk = _fixture_key(
+                    unique_names[first],
+                    unique_names[second],
+                    home_fighter,
+                    away_fighter,
+                    map_id,
+                    seed,
+                )
+                if fk in completed_keys:
+                    continue
+                pending_tasks.append(
+                    {
+                        "sid": next_sid,
+                        "first": first,
+                        "second": second,
+                        "home_fighter": home_fighter,
+                        "away_fighter": away_fighter,
+                        "seed": seed,
+                        "map_id": map_id,
+                        "wins_needed": wins_needed,
+                        "run_batch": run_batch,
+                        "fixture_key": fk,
+                    }
+                )
+                next_sid += 1
 
+            def append_checkpoint(payload: dict[str, Any]) -> None:
+                if ckpt_path is not None:
+                    with ckpt_path.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+            use_parallel = (
+                self.workers > 1
+                and len(pending_tasks) > 1
+                and all(s is not None for s in spec_list)
+            )
+            if use_parallel:
+                # Close main-process runners before spawning workers to avoid idle duplicate subprocesses
+                for r in runners:
+                    r.close()
+                runners.clear()
+                public_specs = [
+                    self.spec_labels.get(s, s) if s else None for s in spec_list
+                ]
+                worker_cfg = {
+                    "specs": spec_list,
+                    "public_specs": public_specs,
+                    "unique_names": unique_names,
+                    "isolated": self.isolated,
+                    "track": self.track,
+                    "timeout_ms": self.timeout_ms,
+                    "max_illegal_actions": self.max_illegal_actions,
+                    "obs_delay_frames": self.obs_delay_frames,
+                    "data_dir": str(self.data_dir) if self.data_dir else None,
+                    "output_dir": str(self.output_dir) if self.output_dir else None,
+                    "replay_mode": self.replay_mode,
+                }
+                completed_in_pool: list[dict[str, Any]] = []
+                with ProcessPoolExecutor(
+                    max_workers=min(self.workers, len(pending_tasks)),
+                    initializer=_worker_init,
+                    initargs=(worker_cfg,),
+                ) as pool:
+                    pending_futs = {pool.submit(_worker_run_series, t): t for t in pending_tasks}
+                    while pending_futs:
+                        if abort and abort():
+                            for f in pending_futs:
+                                f.cancel()
+                            break
+                        done_futs, _ = wait(
+                            pending_futs.keys(),
+                            timeout=0.25,
+                            return_when=FIRST_COMPLETED,
+                        )
+                        for fut in done_futs:
+                            pending_futs.pop(fut, None)
+                            if abort and abort():
+                                continue
+                            res_item = fut.result()
+                            completed_in_pool.append(res_item)
+                            append_checkpoint(res_item)
+                            if progress:
+                                s_info = res_item["series"]
+                                total_fr = sum(int(r.get("total_frames", 0)) for r in res_item["rounds"])
+                                progress(
+                                    {
+                                        "frame": total_fr,
+                                        "series_id": s_info["series_id"],
+                                        "round_number": s_info["rounds"],
+                                        "series_score": s_info["score"],
+                                        "p1_bot": s_info["p1_bot"],
+                                        "p2_bot": s_info["p2_bot"],
+                                        "p1_fighter": s_info["p1_fighter"],
+                                        "p2_fighter": s_info["p2_fighter"],
+                                        "map_id": s_info["map_id"],
+                                        "seed": s_info["seed"],
+                                    }
+                                )
+                completed_in_pool.sort(key=lambda x: int(x["series"]["series_id"]))
+                for item in completed_in_pool:
+                    series.append(SeriesResult(**item["series"]))
+                    for md in item["rounds"]:
+                        records.append(MatchRecord(**md))
+                    for bname, vals in item["latencies"].items():
+                        latencies[bname].extend(vals)
+            else:
+                for task in pending_tasks:
+                    if abort and abort():
+                        break
+                    sid = int(task["sid"])
+                    first = int(task["first"])
+                    second = int(task["second"])
+                    home_fighter = str(task["home_fighter"])
+                    away_fighter = str(task["away_fighter"])
+                    seed = int(task["seed"])
+                    map_id = str(task["map_id"])
+                    score = [0, 0]
+                    reason = "unresolved"
+                    round_recs: list[MatchRecord] = []
+                    round_lats: dict[str, list[float]] = {
+                        unique_names[first]: [],
+                        unique_names[second]: [],
+                    }
+                    for n in range(2 * wins_needed - 1):
+                        if abort and abort():
+                            reason = "technical_abort_operator"
+                            break
+                        reverse = n % 2
+                        a, b = (second, first) if reverse else (first, second)
+                        fighters = (
+                            (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
+                        )
+                        rp = (
+                            self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
+                            if (self.output_dir is not None and self.replay_mode != "none")
+                            else None
+                        )
+                        rec = _run_match_with_runners(
+                            runners[a],
+                            runners[b],
+                            *fighters,
+                            seed + n,
+                            self.obs_delay_frames,
+                            rp is not None,
+                            rp,
+                            self.data_dir,
+                            max_hp_map,
+                            self.spec_labels.get(spec_list[a], spec_list[a]) if spec_list[a] else None,
+                            self.spec_labels.get(spec_list[b], spec_list[b]) if spec_list[b] else None,
+                            progress=(
+                                lambda state: progress(
+                                    dict(
+                                        state,
+                                        series_id=sid,
+                                        round_number=n + 1,
+                                        series_score=list(score),
+                                        map_id=map_id,
+                                    )
+                                )
+                            )
+                            if progress
+                            else None,
+                            abort=abort,
+                            map_id=map_id,
+                            replay_mode=self.replay_mode,
+                        )
+                        if rp is not None and self.output_dir is not None:
+                            rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
+                        rec.series_id, rec.round_number = sid, n + 1
+                        records.append(rec)
+                        round_recs.append(rec)
+                        for index in (a, b):
+                            samps = list(runners[index].latency.samples_ms)
+                            latencies[unique_names[index]].extend(samps)
+                            round_lats[unique_names[index]].extend(samps)
+                        if rec.winner in (1, 2):
+                            score[(rec.winner - 1) ^ reverse] += 1
+                        if max(score) == wins_needed:
+                            reason = "series_won"
+                            break
+                        if rec.finish_reason.startswith(("technical_abort", "double_dq")):
+                            reason = rec.finish_reason
+                            break
+                    winner = score.index(wins_needed) + 1 if wins_needed in score else 0
+                    s_obj = SeriesResult(
+                        series_id=sid,
+                        p1_bot=unique_names[first],
+                        p2_bot=unique_names[second],
+                        seed=seed,
+                        score=score,
+                        winner=winner,
+                        finish_reason=reason,
+                        rounds=len(round_recs),
+                        map_id=map_id,
+                        p1_fighter=home_fighter,
+                        p2_fighter=away_fighter,
+                        run_batch=run_batch,
+                    )
+                    series.append(s_obj)
+                    if not (abort and abort()):
+                        append_checkpoint(
+                            {
+                                "fixture_key": task["fixture_key"],
+                                "series": asdict(s_obj),
+                                "rounds": [asdict(r) for r in round_recs],
+                                "latencies": round_lats,
+                            }
+                        )
+
+            # 5. Compute leaderboard, order-invariant BT-Elo, 95% CIs, tie groups & diagnostics
             leaderboard = self._compute_leaderboard(unique_names, records, receipts, latencies)
             decided = [r for r in series if r.winner]
-            elo = compute_bradley_terry_elo(unique_names, decided)
+            elo_legacy = compute_bradley_terry_elo(unique_names, decided)
+            bt_rows = [
+                {
+                    "stratum": (r.map_id, r.seed),
+                    "a": r.p1_bot,
+                    "b": r.p2_bot,
+                    "score": 1.0 if r.winner == 1 else 0.0,
+                }
+                for r in decided
+            ]
+            bt_ci = compute_bt_with_ci(
+                bt_rows,
+                unique_names,
+                anchor=self.anchor,
+                base_elo=1500.0,
+                bootstrap=self.bootstrap,
+                seed=0,
+            )
+            auto_anchor = self.anchor
+            if auto_anchor is None:
+                for cand in ("COM_VeryHard", "COM_Hell"):
+                    if cand in unique_names:
+                        auto_anchor = cand
+                        break
+            anchored_ci = (
+                bt_ci
+                if (auto_anchor is not None and auto_anchor == self.anchor)
+                else (
+                    compute_bt_with_ci(
+                        bt_rows,
+                        unique_names,
+                        anchor=auto_anchor,
+                        base_elo=0.0,
+                        bootstrap=self.bootstrap,
+                        seed=0,
+                    )
+                    if auto_anchor is not None
+                    else None
+                )
+            )
+            match_dicts = [asdict(r) for r in records]
+            tactical_profiles = compute_tactical_profiles(match_dicts, unique_names)
+            fighter_matrix = compute_4x4_fighter_matrix(match_dicts, fighters=self.fighters)
+
             for row in leaderboard:
                 name = row["bot"]
                 played = [r for r in series if name in (r.p1_bot, r.p2_bot)]
                 victories = sum((r.p1_bot if r.winner == 1 else r.p2_bot) == name for r in played if r.winner)
                 losses = sum(bool(r.winner) for r in played) - victories
-                row.update(round_wins=row["wins"], round_losses=row["losses"], round_draws=row["draws"],
-                           round_score_rate=row["score_rate"], wins=victories, losses=losses, draws=0,
-                           unresolved_series=len(played)-victories-losses,
-                           score_rate=round(100 * victories / max(1, victories+losses), 2),
-                           bt_elo=elo[name], elo=elo[name])
+                ci_info = bt_ci["ratings"].get(name, {})
+                anc_info = anchored_ci["ratings"].get(name, {}) if anchored_ci else {}
+                bt_val = (
+                    ci_info["rating"]
+                    if (self.anchor is not None and ci_info.get("rating") is not None)
+                    else elo_legacy[name]
+                )
+                row.update(
+                    round_wins=row["wins"],
+                    round_losses=row["losses"],
+                    round_draws=row["draws"],
+                    round_score_rate=row["score_rate"],
+                    wins=victories,
+                    losses=losses,
+                    draws=0,
+                    unresolved_series=len(played) - victories - losses,
+                    score_rate=round(100 * victories / max(1, victories + losses), 2),
+                    bt_elo=bt_val,
+                    elo=bt_val,
+                    bt_ci_low=ci_info.get("low"),
+                    bt_ci_high=ci_info.get("high"),
+                    stat_rank=bt_ci["stat_rank"].get(name),
+                    tie_group=bt_ci["tie_group_id"].get(name),
+                    anchor_bot=anchored_ci["anchor"] if anchored_ci else None,
+                    anchored_elo=anc_info.get("rating"),
+                    anchored_ci_low=anc_info.get("low"),
+                    anchored_ci_high=anc_info.get("high"),
+                    tactical_profile=tactical_profiles.get(name, {}),
+                )
                 row["win_rate"] = row["score_rate"]
             leaderboard.sort(key=lambda r: (-r["score_rate"], -r["bt_elo"], r["bot"]))
             for index, row in enumerate(leaderboard):
                 tied = index and (row["score_rate"], row["bt_elo"]) == (
-                    leaderboard[index-1]["score_rate"], leaderboard[index-1]["bt_elo"])
-                row["rank"] = leaderboard[index-1]["rank"] if tied else index+1
+                    leaderboard[index - 1]["score_rate"],
+                    leaderboard[index - 1]["bt_elo"],
+                )
+                row["rank"] = leaderboard[index - 1]["rank"] if tied else index + 1
             h2h_matrix = self._compute_h2h_matrix(unique_names, decided)
+            all_maps_used = sorted({s.map_id for s in series} | set(self.maps))
             result = {
-                "ruleset": competition_rules(self.data_dir)["ruleset_id"],
+                "ruleset": expected_ruleset,
                 "kernel_sha256": _bvn_core.KERNEL_SHA256,
-                "ruleset_fingerprint": compute_ruleset_fingerprint(self.data_dir),
+                "ruleset_fingerprint": expected_fp,
                 "status": "aborted" if abort and abort() else "finished",
                 "total_series": len(series),
                 "series": [asdict(r) for r in series],
@@ -669,8 +1250,11 @@ class TournamentRunner:
                 "official": self.isolated,
                 "obs_delay_frames": self.obs_delay_frames,
                 "fighters": list(self.fighters),
+                "maps": all_maps_used,
+                "replay_mode": self.replay_mode,
+                "workers": self.workers,
                 "seeds_per_pair": self.seeds_per_pair,
-                "series_per_pair": len(self.fighters) * len(self.fighters) * 2 * self.seeds_per_pair,
+                "series_per_pair": len(self.fighters) * len(self.fighters) * 2 * self.seeds_per_pair * len(self.maps),
                 "total_matches": len(records),
                 "entrants": [
                     {"name": uname, "spec": self.spec_labels.get(s, s) if s else s}
@@ -678,7 +1262,15 @@ class TournamentRunner:
                 ],
                 "leaderboard": leaderboard,
                 "h2h_matrix": h2h_matrix,
-                "matches": [asdict(r) for r in records],
+                "bt_stats": {
+                    "anchor": bt_ci["anchor"],
+                    "bootstrap_samples": bt_ci["bootstrap_samples"],
+                    "tie_groups": bt_ci["tie_groups"],
+                    "adjacent_diffs": bt_ci["diffs"],
+                },
+                "fighter_matchup_matrix": fighter_matrix,
+                "tactical_profiles": tactical_profiles,
+                "matches": match_dicts,
             }
             if self.output_dir:
                 (self.output_dir / "leaderboard.json").write_text(
@@ -687,6 +1279,9 @@ class TournamentRunner:
                 (self.output_dir / "leaderboard.md").write_text(
                     self.format_markdown(leaderboard, h2h_matrix), encoding="utf-8"
                 )
+                with gzip.open(self.output_dir / "matches.jsonl.gz", "wt", encoding="utf-8", compresslevel=3) as fh:
+                    for md in match_dicts:
+                        fh.write(json.dumps(md, ensure_ascii=False, separators=(",", ":")) + "\n")
             return result
         finally:
             for r in runners:
@@ -910,22 +1505,37 @@ class TournamentRunner:
         leaderboard: list[dict[str, Any]],
         h2h_matrix: dict[str, dict[str, float]] | None = None,
     ) -> str:
+        has_ci = any(r.get("bt_ci_low") is not None and r.get("bt_ci_high") is not None for r in leaderboard)
         lines = [
             "# BVN AI Arena Leaderboard",
             "",
-            "| Rank | Bot | Score% | BT-Elo | BO3 W-L-D | Unresolved BO3 | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |",
+            (
+                "| Rank (Stat) | Bot | Score% | BT-Elo (95% CI) | BO3 W-L-D | Unresolved BO3 | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |"
+                if has_ci
+                else "| Rank | Bot | Score% | BT-Elo | BO3 W-L-D | Unresolved BO3 | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |"
+            ),
             "|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
         def percent(value):
             return "—" if value is None else f"{value:.1f}%"
 
         for r in leaderboard:
+            rank_txt = (
+                f"{r['rank']} (T{r['stat_rank']})"
+                if (has_ci and r.get("stat_rank") is not None)
+                else str(r["rank"])
+            )
+            elo_txt = (
+                f"{r['bt_elo']:.1f} [{r['bt_ci_low']:.0f}, {r['bt_ci_high']:.0f}]"
+                if (has_ci and r.get("bt_ci_low") is not None and r.get("bt_ci_high") is not None)
+                else f"{r['bt_elo']:.1f}"
+            )
             lines.append(
-                f"| {r['rank']} | {r['bot']} | {r['score_rate']:.2f}% | {r['bt_elo']:.1f} | "
+                f"| {rank_txt} | {r['bot']} | {r['score_rate']:.2f}% | {elo_txt} | "
                 f"{r['wins']}-{r['losses']}-{r['draws']} | {r.get('unresolved_series', '—')} | "
                 f"{r['ko_kills']}/{r['ko_deaths']} | "
                 f"{r['avg_damage']:.1f} / {r['avg_hp_lost']:.1f} | {r['net_hp_diff']:+.1f} | "
-                f"{percent(r['weakest_fighter_wr'])} | {r['best_combo']} | "
+                f"{percent(r['weakest_fighter_wr'])} | {r.get('best_combo', r.get('max_combo', 0))} | "
                 f"{r['avg_latency_ms']:.3f} / {r['p99_latency_ms']:.3f} |"
             )
 

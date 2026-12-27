@@ -43,7 +43,12 @@
 
 按帧保留输入顺序。现有 [机制复测表](../docs/mechanics-repair.md) 的 B1–B12 和 [角色输入说明](../docs/character-mechanics.md) 是参赛者必读资料。两份文档的战斗输入部分适用于当前接口，赛制与训练资格以本规格为准。特别检查上一帧方向再幽步、同键持续与重新点按、空中起手的瞄准窗口、同技能重复保护和幽步连段伤害档位；训练及推理的历史缓冲都要在每局重置。有效受击连段中幽步后，续击不为攻击方集气；在普通连击衰减上再乘第 1/2/≥3 次幽步的 0.70/0.40/0.00，连段重置后恢复。动作掩码表示本帧基本可执行性，上一帧的方向与按键边沿仍是策略可利用的时序信息。
 
-## 3. 观测空间 (`OBS_DIM = 84`, `float32`)
+## 3. 多图机制与观测空间 (`OBS_DIM = 84`, `float32`)
+
+### 3.1 原版 BVN 多图池（2 公开 + 6 隐藏盲测）
+- **公开训练图（`data/maps/`）**：`shumatsu_no_tani`（终结之谷，宽 1160px，5 块河岸落脚高台）、`seireitei`（瀞灵廷，宽 1200px，3 块屋檐高台）。`BudgetedVecEnv` 与 `train_ppo_baseline.py` 默认在公开 2 图上轮转训练。
+- **隐藏竞赛盲测图（`data/maps/hidden/`）**：`las_noches`（虚夜宫，纯平无台）、`konoha_mura`（木叶村，6 块错落屋顶）、`konoha_roof`（木叶楼顶，4 层纵深塔台）、`karakura`（空座町，9 块双层雨棚）、`uchiha_mura`（宇智波村，右侧非对称回廊）、`snowfield`（雪原，1800px 超宽地形 + 4 块高空冰桥）。隐藏图不计入 `compute_ruleset_fingerprint()`，正式赛揭晓时已训练的纯 RL 收据仍然有效。
+- **跨地图尺度不变性**：`obs[2]`（`rel_dx`）与飞行道具相对横向距离恒按基准 `1200.0` 归一化，确保跨宽度地图（1160px–1800px）的近身/远程距离像素手感完全一致；`self_x`（`obs[4]`）与 `opp_x`（`obs[32]`）按当前 `map.width` 归一化到 `[0, 1]`，保留真实的版边/墙角贴近感。
 
 环境默认开启 **P2 水平镜像归一化（`mirror_p2 = true`）**：无论你的 Bot 被分配到 P1 还是 P2，观测和 `MOVE_LEFT/MOVE_RIGHT` 动作都会自动映射为“己方出生在左侧、朝向 `+X`”的规范视角。
 
@@ -110,12 +115,18 @@
 
 ### 5.3 官方验收与开赛命令
 ```powershell
-# 1. 开放赛道 / 纯 RL 赛道独立进程校验（覆盖 4 角色 × 双边）
+# 1. 开放赛道 / 纯 RL 赛道独立进程校验（覆盖 4 角色 × 双边 × 公开 2 图）
 uv run bvn-arena validate submissions/<my_bot>
 uv run bvn-arena validate submissions/<my_bot> --track pure_rl
 
-# 2. 公平全矩阵锦标赛（支持 --track pure_rl 统一管控与 --seeds 5 正式规模）
-uv run bvn-arena tournament --track pure_rl --seeds 5 --bots submissions/bot_a submissions/bot_b --out results/cup_01
+# 2. 一键挑战三档官方基准（低级 COM_VeryHard / 中级 COM_Hell / 高级 Strong_RL）
+uv run bvn-arena challenge submissions/<my_bot> --track pure_rl --maps public --workers 2
+
+# 3. 公平全矩阵多图并发锦标赛（支持 --workers、--replay-mode compact、--resume、--merge）
+uv run bvn-arena tournament --track pure_rl --maps public --seeds 3 --workers 2 --replay-mode compact --bots submissions/bot_a submissions/bot_b --out results/cup_01
+
+# 4. 离线筛选子集并锚定重算 BT-Elo 与 95% CI
+uv run bvn-arena rescore results/cup_01 --exclude bot_x --anchor COM_VeryHard
 ```
 
 ### 5.4 训练、复现与独立审核

@@ -1,0 +1,26 @@
+{
+  "map_id": "seireitei",
+  "name": "瀞灵廷 · Seireitei",
+  "width": 1200.0,
+  "floor_y": 0.0,
+  "ceiling_y": 540.0,
+  "spawn_p1_x": 390.0,
+  "spawn_p2_x": 810.0,
+  "platforms": [
+    {
+      "x_min": 45.0,
+      "x_max": 270.0,
+      "y": 124.0
+    },
+    {
+      "x_min": 420.0,
+      "x_max": 780.0,
+      "y": 124.0
+    },
+    {
+      "x_min": 930.0,
+      "x_max": 1155.0,
+      "y": 124.0
+    }
+  ]
+}

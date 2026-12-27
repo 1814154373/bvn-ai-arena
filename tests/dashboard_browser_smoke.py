@@ -22,7 +22,13 @@ def run(root):
     shutil.copytree(source / "submissions" / "ppo_gru_baseline", root / "submissions" / "ppo_gru_baseline")
     svc = ArenaHubService(root)
     cup = svc.results_dir / "browser-fixture"
-    res = TournamentRunner(["builtin:L2", "builtin:L3"], fighters=("ichigo",), output_dir=cup).run()
+    res = TournamentRunner(
+        ["builtin:VERY_HARD", "builtin:HELL", "builtin:L1_SPAM_ATTACK"],
+        fighters=("ichigo",),
+        maps=("shumatsu_no_tani",),
+        replay_mode="compact",
+        output_dir=cup,
+    ).run()
     replay = cup / res["matches"][0]["replay_path"]
     # An actual intentionally nonconforming entrant produces official DQ rounds after side swaps.
     invalid = root / "submissions" / "invalid-action"
@@ -31,7 +37,8 @@ def run(root):
         "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n", encoding="utf-8")
     dq_cup = svc.results_dir / "dq-fixture"
     dq = TournamentRunner([str(invalid), "builtin:L2"], fighters=("ichigo",), output_dir=dq_cup).run()
-    shutil.copyfile(replay, svc.results_dir / "sample.replay.json.gz")
+    full_replay = dq_cup / dq["matches"][0]["replay_path"]
+    shutil.copyfile(full_replay, svc.results_dir / "sample.replay.json.gz")
     http = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc))
     worker = threading.Thread(target=http.serve_forever, daemon=True)
     worker.start()
@@ -61,6 +68,21 @@ def run(root):
             expect(page.locator("#lbTableHost")).to_contain_text(
                 f"小局 {leader['round_wins']}胜 / {leader['round_losses']}负 / {leader['round_draws']}平 · "
                 f"未决 {leader.get('unresolved_rounds','未记录')}")
+            # Test interactive bot subset filtering chip + fixed BT anchor rescoring
+            expect(page.locator("#tournFilterBar")).to_be_visible()
+            expect(page.locator("#tournFilterChips .bot-chip")).to_have_count(3)
+            with page.expect_response(lambda r: "/api/tournaments/browser-fixture?" in r.url and "exclude=" in r.url):
+                page.locator("#tournFilterChips .bot-chip", has_text="L1_SpamAttack").click()
+            expect(page.locator("#lbTableHost")).not_to_contain_text("L1_SpamAttack")
+            expect(page.locator("#btnResetTournFilter")).to_be_visible()
+            with page.expect_response(lambda r: "/api/tournaments/browser-fixture" in r.url):
+                page.locator("#btnResetTournFilter").click()
+            expect(page.locator("#lbTableHost")).to_contain_text("L1_SpamAttack")
+            # Check Matchups sub-tab (4x4 fighter matrix + tactical profile)
+            page.locator("[data-tsub=matchups]").click()
+            expect(page.locator("#fighterMatrixHost")).to_contain_text("一护")
+            expect(page.locator("#tacticalProfileHost")).to_contain_text("COM_Hell")
+            print("PASS interactive bot subset filter, fixed BT anchor, 4x4 matrix and tactical profiles")
             expect(page.locator("#archiveGrid")).to_contain_text("sample.replay.json.gz")
             page.locator("[data-tsub=matches]").click()
             page.locator("#seriesScores summary").click()
@@ -111,11 +133,14 @@ def run(root):
             print("PASS HTTP form bounds and fixed official rule rejection")
             page.locator("[data-tab=bots]").click()
             expect(page.locator("#botListScroll")).to_contain_text("ppo_gru_baseline")
+            expect(page.locator("#botListScroll")).to_contain_text("COM_VeryHard")
+            expect(page.locator("#botListScroll")).to_contain_text("COM_Hell")
             page.locator("[data-tab=play]").click()
-            page.locator("#exP1Bot").select_option("builtin:L2")
-            page.locator("#exP2Bot").select_option("builtin:L3")
+            page.locator("#exP1Bot").select_option("builtin:VERY_HARD")
+            page.locator("#exP2Bot").select_option("builtin:HELL")
             page.locator("#exP1Fighter").select_option("sasuke")
             page.locator("#exP2Fighter").select_option("uryuu")
+            page.locator("#exMapSelect").select_option("seireitei")
             page.locator("#exDelay").fill("0.5")
             page.locator("#btnLaunchExhibition").click()
             assert not page.locator("#exDelay").evaluate("el => el.validity.valid")
@@ -126,8 +151,23 @@ def run(root):
             data = event.value.json()
             assert data["obs_delay_frames"] == 0 and data["p1"]["fighter_id"] == "sasuke"
             assert data["p2"]["fighter_id"] == "uryuu"
+            assert data["map"]["map_id"] == "seireitei"
             expect(page.locator("#theaterSub")).to_contain_text("0f (0ms)")
-            print("PASS model library, fighter selection, exhibition and zero-frame delay")
+            print("PASS 3-tier benchmark library, multi-map exhibition and zero-frame delay")
+            # Exercise real-time Play vs AI session lifecycle
+            page.locator("[data-tab=play]").click()
+            page.locator("#liveP2Bot").select_option("builtin:VERY_HARD")
+            page.locator("#liveMapSelect").select_option("shumatsu_no_tani")
+            with page.expect_response(lambda r: r.url.endswith("/api/play/start"), timeout=30000):
+                page.locator("#btnStartLiveDuel").click()
+            expect(page.locator("#liveDuelBar")).to_be_visible()
+            page.keyboard.down("KeyD")
+            page.wait_for_timeout(250)
+            page.keyboard.up("KeyD")
+            with page.expect_response(lambda r: r.url.endswith("/api/play/stop"), timeout=30000):
+                page.locator("#btnStopLiveDuel").click()
+            expect(page.locator("#liveDuelBar")).to_be_hidden()
+            print("PASS real-time Play vs AI start, keyboard step and stop-to-replay")
             page.locator("[data-tab=play]").click()
             page.locator("#newTournName").fill("browser-invalid-track")
             page.locator("#newTournTrack").select_option("pure_rl")
@@ -135,6 +175,7 @@ def run(root):
             expect(page.locator("#tournJobStatus")).to_contain_text("失败", timeout=30000)
             page.locator("#newTournName").fill("browser-stop")
             page.locator("#newTournTrack").select_option("open")
+            page.locator("#newTournWorkers").select_option("1")
             page.locator("#btnStartTourn").click()
             expect(page.locator("#tournJobStatus")).to_contain_text("帧", timeout=30000)
             page.locator("#btnStopTourn").click()
@@ -155,7 +196,7 @@ def run(root):
                 expect(page.locator("#matchTableBody")).to_contain_text("technical_abort")
             print("PASS invalid track feedback, live series status, operator stop and persisted result")
             page.goto((root / "viewer" / "index.html").as_uri())
-            page.locator("#fileInput").set_input_files(replay)
+            page.locator("#fileInput").set_input_files(full_replay)
             expect(page.locator("#metaTitle")).to_contain_text("Seed", timeout=30000)
             page.locator("#btnNext").click()
             expect(page.locator("#p1Stats")).to_contain_text("对局结果")
