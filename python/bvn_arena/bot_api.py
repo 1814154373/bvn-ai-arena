@@ -604,6 +604,11 @@ class SubprocessBotRunner:
         except queue.Empty:
             status, resp, received = b"", b"", time.monotonic_ns()
 
+        if received < started:
+            self._kill_proc()
+            self.disqualified = True
+            self.disqualify_reason = "worker reply predates decision request"
+            return 0
         self.latency.record((received - started) / 1e6, self.hard_act_timeout_sec * 1000)
         if not status or received > deadline:
             self._kill_proc()

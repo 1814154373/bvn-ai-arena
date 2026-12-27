@@ -191,7 +191,7 @@ class ArenaHubService:
             r.setdefault("total_counters", ex.get("counters_sum", 0))
             r.setdefault("total_guard_breaks", ex.get("guard_breaks_sum", 0))
             r.setdefault("p99_latency_ms", r.get("avg_latency_ms", 0.0))
-            r.setdefault("weakest_fighter_wr", 0.0)
+            r.setdefault("weakest_fighter_wr", None)
             r.setdefault("per_fighter_wr", {})
             r["spec"] = spec_map.get(bname) or spec_map.get(_base_bot_name(bname))
             lb_out.append(r)
@@ -371,13 +371,13 @@ class ArenaHubService:
                     "total_escapes": 0,
                     "total_counters": 0,
                     "total_guard_breaks": 0,
-                    "per_fighter_wr": {f: 0.0 for f in ROSTER},
+                    "per_fighter_wr": {f: None for f in ROSTER},
                 }
             g = c["games"]
             avg_dmg = c["total_damage_dealt"] / g
             avg_lost = c["total_hp_lost"] / g
             per_f = {
-                f: round(sum(v) / len(v) * 100.0, 1) if v else 0.0
+                f: round(sum(v) / len(v) * 100.0, 1) if v else None
                 for f, v in c["fighter_scores"].items()
             }
             return {

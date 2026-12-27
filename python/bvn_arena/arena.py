@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from array import array
 import gzip
 import json
 import math
@@ -569,6 +570,8 @@ class TournamentRunner:
             # Each fixture has a mirrored series. Within a series each bot keeps
             # its character and alternates side, including on the deciding round.
             records: list[MatchRecord] = []
+            # Weight each decision once, even in short forfeits and unresolved rounds.
+            latencies = {name: array("d") for name in unique_names}
             series: list[SeriesResult] = []
             wins_needed = competition_rules(self.data_dir)["series_wins"]
             fixtures = product(combinations(range(len(runners)), 2),
@@ -609,6 +612,8 @@ class TournamentRunner:
                         rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
                     rec.series_id, rec.round_number = sid, n + 1
                     records.append(rec)
+                    for index in (a, b):
+                        latencies[unique_names[index]].extend(runners[index].latency.samples_ms)
                     if rec.winner in (1, 2):
                         score[(rec.winner - 1) ^ reverse] += 1
                     if max(score) == wins_needed:
@@ -621,7 +626,7 @@ class TournamentRunner:
                 series.append(SeriesResult(sid, unique_names[first], unique_names[second],
                                            seed, score, winner, reason, n + 1))
 
-            leaderboard = self._compute_leaderboard(unique_names, records, receipts)
+            leaderboard = self._compute_leaderboard(unique_names, records, receipts, latencies)
             decided = [r for r in series if r.winner]
             elo = compute_bradley_terry_elo(unique_names, decided)
             for row in leaderboard:
@@ -680,6 +685,7 @@ class TournamentRunner:
         names: list[str],
         records: list[MatchRecord],
         receipts: dict[str, dict[str, Any]],
+        latencies: dict[str, array],
     ) -> list[dict[str, Any]]:
         bt_elo = compute_bradley_terry_elo(names, records)
         agg: dict[str, dict[str, Any]] = {
@@ -701,8 +707,6 @@ class TournamentRunner:
                 "escapes_sum": 0,
                 "counters_sum": 0,
                 "guard_breaks_sum": 0,
-                "lat_avg_sum": 0.0,
-                "lat_p99_samples": [],
                 "timeouts": 0,
                 "illegal_actions": 0,
                 "dq_count": 0,
@@ -728,8 +732,6 @@ class TournamentRunner:
                     r.p1_escapes,
                     r.p1_counters,
                     r.p1_guard_breaks,
-                    r.p1_avg_ms,
-                    r.p1_p99_ms,
                     r.p1_timeouts,
                     r.p1_illegal_actions,
                     r.p1_dq,
@@ -749,8 +751,6 @@ class TournamentRunner:
                     r.p2_escapes,
                     r.p2_counters,
                     r.p2_guard_breaks,
-                    r.p2_avg_ms,
-                    r.p2_p99_ms,
                     r.p2_timeouts,
                     r.p2_illegal_actions,
                     r.p2_dq,
@@ -771,8 +771,6 @@ class TournamentRunner:
                 escapes,
                 counters,
                 gbreaks,
-                lat_avg,
-                lat_p99,
                 to_cnt,
                 ill_cnt,
                 dq_flag,
@@ -791,8 +789,6 @@ class TournamentRunner:
                 s["escapes_sum"] += escapes
                 s["counters_sum"] += counters
                 s["guard_breaks_sum"] += gbreaks
-                s["lat_avg_sum"] += lat_avg
-                s["lat_p99_samples"].append(lat_p99)
                 s["timeouts"] += to_cnt
                 s["illegal_actions"] += ill_cnt
                 s["dq_count"] += int(dq_flag)
@@ -818,12 +814,13 @@ class TournamentRunner:
             g = max(1, s["games"])  # All played rounds count for telemetry.
             scored = s["wins"] + s["losses"] + s["draws"]
             score_rate = (s["wins"] + 0.5 * s["draws"]) / max(1, scored) * 100.0
-            per_f: dict[str, float] = {}
+            per_f: dict[str, float | None] = {}
             for f in self.fighters:
                 vals = s["fighter_scores"].get(f, [])
-                per_f[f] = round(sum(vals) / len(vals) * 100.0, 1) if vals else 0.0
-            weakest = min(per_f.values()) if per_f else 0.0
-            p99_ms = float(np.percentile(s["lat_p99_samples"], 95)) if s["lat_p99_samples"] else 0.0
+                per_f[f] = round(sum(vals) / len(vals) * 100.0, 1) if vals else None
+            weakest = min((v for v in per_f.values() if v is not None), default=None)
+            samples = np.frombuffer(latencies[name], dtype=np.float64)
+            p99_ms = float(np.percentile(samples, 99)) if samples.size else 0.0
             rec = receipts.get(name, {})
             avg_dmg = s["dmg_sum"] / g
             avg_hp_lost = s["hp_lost_sum"] / g
@@ -859,7 +856,8 @@ class TournamentRunner:
                     "weakest_fighter_wr": weakest,
                     "per_fighter_wr": per_f,
                     "best_combo": s["max_combo"],
-                    "avg_latency_ms": round(s["lat_avg_sum"] / g, 3),
+                    "decision_calls": int(samples.size),
+                    "avg_latency_ms": round(float(samples.mean()), 3) if samples.size else 0.0,
                     "p99_latency_ms": round(p99_ms, 3),
                     "timeouts": s["timeouts"],
                     "illegal_actions": s["illegal_actions"],
@@ -907,13 +905,16 @@ class TournamentRunner:
             "| Rank | Bot | Score% | BT-Elo | BO3 W-L-D | Unresolved BO3 | KO Kills/Deaths | Avg DMG / HP Lost | Net HP | Weakest% | Max Combo | Avg / P99 (ms) |",
             "|---:|---|---:|---:|---|---:|---:|---:|---:|---:|---:|---:|",
         ]
+        def percent(value):
+            return "—" if value is None else f"{value:.1f}%"
+
         for r in leaderboard:
             lines.append(
                 f"| {r['rank']} | {r['bot']} | {r['score_rate']:.2f}% | {r['bt_elo']:.1f} | "
                 f"{r['wins']}-{r['losses']}-{r['draws']} | {r.get('unresolved_series', '—')} | "
                 f"{r['ko_kills']}/{r['ko_deaths']} | "
                 f"{r['avg_damage']:.1f} / {r['avg_hp_lost']:.1f} | {r['net_hp_diff']:+.1f} | "
-                f"{r['weakest_fighter_wr']:.1f}% | {r['best_combo']} | "
+                f"{percent(r['weakest_fighter_wr'])} | {r['best_combo']} | "
                 f"{r['avg_latency_ms']:.3f} / {r['p99_latency_ms']:.3f} |"
             )
 
@@ -923,8 +924,8 @@ class TournamentRunner:
             lines.append("| Bot | " + " | ".join(fighters) + " | Weakest |")
             lines.append("|---|" + "|".join(["---:"] * (len(fighters) + 1)) + "|")
             for r in leaderboard:
-                vals = [f"{r['per_fighter_wr'].get(f, 0.0):.1f}%" for f in fighters]
-                lines.append(f"| {r['bot']} | " + " | ".join(vals) + f" | {r['weakest_fighter_wr']:.1f}% |")
+                vals = [percent(r["per_fighter_wr"].get(f)) for f in fighters]
+                lines.append(f"| {r['bot']} | " + " | ".join(vals) + f" | {percent(r['weakest_fighter_wr'])} |")
 
         if h2h_matrix:
             ordered = [r["bot"] for r in leaderboard]

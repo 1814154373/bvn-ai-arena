@@ -66,7 +66,7 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     elif winner != 0 or reason not in {"technical_abort_no_damage", "technical_abort_operator"}:
         raise ValueError("Unfinished simulation requires a recorded technical abort or forfeit")
     elif reason == "technical_abort_no_damage":
-        if len(actions) - last_damage_frame != competition_rules(data_dir)["stall_watchdog_frames"]:
+        if len(actions) - last_damage_frame != watchdog:
             raise ValueError("Invalid recorded no-damage watchdog interval")
     if not done and len(actions) - last_damage_frame >= watchdog and reason != "technical_abort_no_damage":
         raise ValueError("Missing no-damage watchdog verdict")
@@ -83,7 +83,8 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
                 or not isinstance(cause, str) or bool(cause) != dq
                 or (not dq and (timeouts or illegal or peak > DECISION_TIMEOUT_MS))
                 or (cause.startswith("illegal_action(") and not illegal)
-                or (cause.startswith("act_hang_timeout(") and not timeouts)):
+                or (cause.startswith("act_hang_timeout(") and not timeouts)
+                or (cause == f"act_hang_timeout(>{DECISION_TIMEOUT_MS:g}ms)" and peak <= DECISION_TIMEOUT_MS)):
             raise ValueError(f"Inconsistent recorded decision evidence for {side}")
     expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
     if stats != expected_stats:
