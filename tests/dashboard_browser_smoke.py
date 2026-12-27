@@ -175,6 +175,10 @@ def run(root):
             with page.expect_response(lambda r: r.url.endswith("/api/play/start"), timeout=30000):
                 page.locator("#btnStartLiveDuel").click()
             expect(page.locator("#liveDuelBar")).to_be_visible()
+            expect(page.locator("#btnLiveReady")).to_be_visible()
+            expect(page.locator("#frameLabel")).to_have_text("Frame 0 / 0")
+            with page.expect_response(lambda r: r.url.endswith("/api/play/step"), timeout=12000):
+                page.locator("#btnLiveReady").click()
             page.keyboard.down("KeyD")
             page.wait_for_timeout(250)
             page.keyboard.up("KeyD")

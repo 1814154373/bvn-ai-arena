@@ -772,6 +772,15 @@
     flex-wrap: wrap;
   }
   .live-duel-bar.active { display: flex; }
+  .live-opening {
+    position: absolute; top: 17%; left: 50%; transform: translateX(-50%);
+    text-align: center; max-width: 88%; width: max-content; padding: 9px 18px;
+    border-radius: 10px; color: #fff; background: rgba(15,22,35,.91);
+  }
+  .live-opening[hidden], .live-opening [hidden] { display: none; }
+  .live-opening strong { display: block; font-size: 16px; }
+  .live-opening button { margin-top: 6px; }
+  .live-opening[data-phase="countdown"] strong { font: bold 32px Consolas, monospace; }
   .kbd-tag {
     display: inline-block; padding: 1px 5px; border-radius: 4px;
     background: var(--surface-2); border: 1px solid var(--border-strong);
@@ -1037,7 +1046,11 @@
       <div class="theater-shell">
         <div class="theater-left">
           <div class="canvas-frame">
-            <canvas id="arenaCanvas" width="1200" height="620"></canvas>
+            <canvas id="arenaCanvas" width="1200" height="620" tabindex="-1"></canvas>
+            <div class="live-opening" id="liveOpening" hidden>
+              <strong id="liveOpeningTitle" role="status" aria-live="polite"></strong>
+              <button id="btnLiveReady" class="btn primary xs" hidden>我准备好了（Enter）</button>
+            </div>
           </div>
           <div class="live-duel-bar" id="liveDuelBar">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);">
@@ -1046,7 +1059,8 @@
               <span><span class="kbd-tag">S</span> 防御</span>
               <span><span class="kbd-tag">K</span> 跳 / 二段跳</span>
               <span><span class="kbd-tag">S+K</span> 下台阶</span>
-              <span><span class="kbd-tag">L</span> 瞬步 · S+L 幽突 / 幽坠 · W+L 幽腾</span>
+              <span><span class="kbd-tag">L</span> 瞬步 / 命中或被防后水平幽步 · S+L 幽突 / 幽坠 · W+L 幽腾</span>
+              <span class="pill neutral" id="liveGhostStatus">幽步：等招式命中或被防</span>
               <span><span class="kbd-tag">J/U/I</span> 普攻 / 技能 / 必杀（可配 W/S）</span>
               <span><span class="kbd-tag">P</span> 灵爆 / 替身</span>
               <span><span class="kbd-tag">←或→ + J/U</span> 贴身投</span>
@@ -1138,7 +1152,8 @@
           <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
             A / D 移动 · 按住 S 防御 · K 跳跃，再按二段跳 · S+K 下台阶<br>
             J 普攻 · U 技能 · I 必杀 · W / S 配合 J、U、I 出上下招<br>
-            L 瞬步 · 命中或被防后，S+L 地面幽突 / 空中幽坠，W+L 幽腾 · P 灵爆 / 替身<br>
+            L 平时瞬步；自己的招式命中或被防后，气 ≥60、耐 ≥25 时，单按 L 水平幽步；W+L 幽腾，S+L 地面幽突 / 空中幽坠。P 灵爆 / 替身<br>
+            雨龙空 J/U/I 起手后，按住 W/S 调整出箭角度。佐助按住 J 可接普通剑连，松开再点可选特定派生。<br>
             面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。双方开局 100 气。
           </div>
           <button class="btn primary" id="btnStartLiveDuel" style="width:100%;">立刻上手与 AI 单挑 →</button>
@@ -1286,6 +1301,7 @@ let selectedBotSpec = null;
 let lbSort = { key: "score_rate", asc: false };
 let liveSession = null;
 let liveLoopTimer = null;
+let liveGeneration = 0;
 
 
 function applyTheme(name) {
@@ -1345,6 +1361,8 @@ function switchTab(tabId) {
   document.querySelectorAll(".nav-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === tabId));
   document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p.id === "tab-" + tabId));
   if (tabId !== "theater") {
+    if (liveSession) abandonLiveDuel();
+    else liveGeneration++; // Ignore an outstanding stop response after leaving the theater.
     clearLiveKeys();
     bvnAudio.pauseBgm();
   } else if (playing && replay) {
@@ -2004,6 +2022,7 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
   const seed = document.getElementById("exSeed"), delay = document.getElementById("exDelay");
   if (!seed.reportValidity() || !delay.reportValidity()) return;
   showToast("正在生成 60 FPS 对局...");
+  const generation = liveGeneration;
   try {
     const data = await apiPost("/api/exhibition", {
       p1_spec: document.getElementById("exP1Bot").value,
@@ -2014,10 +2033,12 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
       seed: seed.valueAsNumber,
       obs_delay_frames: delay.valueAsNumber,
     });
+    if (liveSession || generation !== liveGeneration) return;
     stopLiveDuelUI(false);
     loadReplayObj(data);
     switchTab("theater");
   } catch (err) {
+    if (generation !== liveGeneration) return;
     showToast("开赛失败: " + err.message);
   }
 };
@@ -2027,6 +2048,7 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
 const liveKeys = new Set();
 const liveTaps = [];
 let pendingDirection = 0;
+let bufferedGhost = null;
 const liveBindings = {
   KeyA:"left", KeyD:"right", KeyW:"up", KeyS:"down",
   KeyJ:"attack", KeyK:"jump", KeyL:"dash", KeyU:"skill", KeyI:"super", KeyO:"assist", KeyP:"escape",
@@ -2038,6 +2060,7 @@ function clearLiveKeys() {
   liveKeys.clear();
   liveTaps.length = 0;
   pendingDirection = 0;
+  bufferedGhost = null;
 }
 function heldDirections() {
   const held = new Set([...liveKeys].map(code => liveBindings[code]));
@@ -2047,13 +2070,17 @@ function pressLiveKey(code) {
   const key = liveBindings[code];
   if (!key || liveKeys.has(code)) return;
   liveKeys.add(code);
-  if (key === "assist" || key === "up") return;
-  if (["left","right","down"].includes(key)) {
-    pendingDirection = key === "left" ? 1 : key === "right" ? 2 : 5;
+  if (key === "assist") return;
+  if (["left","right","up","down"].includes(key)) {
+    // Overlapping chords can arrive key-first within the same transport sample.
+    // Never retroactively modify an action the player has already released.
+    const recent = liveTaps.at(-1);
+    if (recent && liveKeys.has(recent.code)) recent[key] = true;
+    if (key !== "up") pendingDirection = key === "left" ? 1 : key === "right" ? 2 : 5;
     return;
   }
   // Preserve quick taps and their modifiers even between two network updates.
-  if (liveTaps.length < 4) liveTaps.push({key, ...heldDirections()});
+  if (liveTaps.length < 4) liveTaps.push({key, code, ...heldDirections()});
 }
 function canThrowHere(fighter, target) {
   if (!fighter?.on_ground || !target?.hurtbox || !fighter.hurtbox ||
@@ -2062,6 +2089,14 @@ function canThrowHere(fighter, target) {
   const a = fighter.hurtbox, b = target.hurtbox;
   return Math.max(a.x1 - b.x2, b.x1 - a.x2) < 2;
 }
+// A short, cast-local buffer tolerates L just before contact in the 2-frame transport.
+// All eligibility/cost/contact decisions still come from the native simulation.
+const GHOST_BUFFER_FRAMES = 4;
+function ghostPair(f, tap, sustain) {
+  if (tap.up !== tap.down) return [tap.up ? 3 : 4, 17];
+  // A previous aim/jump frame is not an up/down chord if L was pressed alone.
+  return f.last_action === 3 || f.last_action === 4 ? [0,17] : [17,sustain];
+}
 function readHumanActions(fighter, target) {
   const held = heldDirections();
   const move = held.left === held.right ? 0 : held.left ? 1 : 2;
@@ -2069,39 +2104,95 @@ function readHumanActions(fighter, target) {
   const tap = liveTaps.shift();
   const pulse = pendingDirection;
   pendingDirection = 0;
-  if (!tap) return [sustain || (held.left && held.right ? 0 : pulse), sustain];
-  const {key, up, down, left, right} = tap;
-  const freeAir = fighter?.on_ground === false && fighter.state !== 5;
+  const state = fighter?.state, name = fighter?.current_move_name;
+  const holdJ = fighter?.roster_index === 2 && !held.up && !held.down &&
+    (liveKeys.has("KeyJ") || liveKeys.has("Numpad1"));
+  const sword = ["attack_1","attack_2","attack_3","z_attack_4"].includes(name);
+  if (bufferedGhost && (tap || state !== 5 || fighter.cast_id !== bufferedGhost.cast ||
+                        fighter.state_frame > bufferedGhost.until)) bufferedGhost = null;
+  if (!tap) {
+    if (bufferedGhost && fighter.can_ghost_step) {
+      const chord = bufferedGhost.tap;
+      bufferedGhost = null;
+      return ghostPair(fighter, chord, sustain);
+    }
+    // Only while a native air shot is active: ↑/↓ means aim, never auto-jump in neutral.
+    // The engine applies steering during pre-launch only; don't leak an extra input into recovery.
+    if (fighter?.roster_index === 3 && state === 5 &&
+        ["air_attack","air_ranged","air_bisha"].includes(name) && held.up !== held.down) {
+      const aim = held.up ? 3 : 4;
+      return [aim, fighter.move_remaining_frames > 1 ? aim : sustain];
+    }
+    // Holding J links Sasuke's swords. Never repeat a new move in neutral, and never
+    // turn a held button into the fresh edge required for the late fireball branch.
+    if (holdJ && state === 5 && sword) return [7, fighter.move_remaining_frames > 1 ? 7 : sustain];
+    return [sustain || (held.left && held.right ? 0 : pulse), sustain];
+  }
+  const {key, left, right} = tap;
+  const up = tap.up && !tap.down, down = tap.down && !tap.up;
+  const freeAir = fighter?.on_ground === false && state !== 5;
   let act;
   if (key === "escape") act = 18;
   if (key === "jump") act = down && !freeAir ? 4 : 3;
   if (key === "dash") {
-    // The engine reads the previous frame for directional ghost cancels.
-    if (down || up) {
-      if (fighter?.can_ghost_step) return [down ? 4 : 3, 17];
+    if (fighter?.can_ghost_step) return ghostPair(fighter, tap, sustain);
+    if (state === 5) {
+      bufferedGhost = {tap, cast:fighter.cast_id, until:fighter.state_frame + GHOST_BUFFER_FRAMES};
       return [sustain, sustain];
     }
+    // In blockstun S is usually still held. L must reach the native defensive dash
+    // window, including a simultaneous opponent ghost that ends blockstun.
+    if ((down || up) && ![4,7,9,11].includes(state)) return [sustain, sustain];
     act = 6;
   }
-  // Neutral air attacks have their own moves. Directional skills are cancels.
   if (key === "super") act = freeAir ? 14 : down ? 16 : up ? 15 : 14;
   if (key === "skill") act = freeAir ? 10 : down ? 11 : up ? 12 : 10;
   if (key === "attack") act = freeAir ? 7 : down ? 8 : up ? 9 : 7;
-  if ((act === 7 || act === 10) && (left || right) && canThrowHere(fighter, target)) act = 13;
+  if ((act === 7 || act === 10) && left !== right && canThrowHere(fighter, target)) act = 13;
+  // A physical release/repress can fall entirely between HTTP samples. Preserve
+  // that edge instead of presenting two held J frames to the native combo logic.
+  if (act === 7 && state === 5 && sword && fighter.last_action === 7) return [sustain,7];
   // Leaving Guard consumes the first frame. Retry on the next, never double-jump.
-  if (fighter?.state === 4) return [act, act];
+  if (state === 4 || state === 7 && act === 6) return [act, act];
+  if (act === 7 && holdJ && fighter.on_ground) return [7,7];
   return [act, sustain];
 }
 
+function showLiveOpening(phase, label) {
+  const overlay = document.getElementById("liveOpening");
+  overlay.dataset.phase = phase;
+  overlay.hidden = phase === "playing" || phase === "closed";
+  document.getElementById("liveOpeningTitle").textContent = label;
+  const ready = document.getElementById("btnLiveReady");
+  ready.hidden = phase !== "ready";
+  ready.disabled = phase !== "ready";
+  document.getElementById("liveDuelHint").textContent = label;
+}
+
 function stopLiveDuelUI(keepReplay = true) {
-  if (liveLoopTimer) { clearTimeout(liveLoopTimer); liveLoopTimer = null; }
+  liveGeneration++;
+  if (liveLoopTimer !== null) { clearTimeout(liveLoopTimer); liveLoopTimer = null; }
+  if (liveSession) playing = false;
   liveSession = null;
   clearLiveKeys();
-  document.getElementById("liveDuelBar")?.classList.remove("active");
-  const ctrl = document.getElementById("replayControlsBar");
-  if (ctrl) ctrl.style.display = "";
+  showLiveOpening("closed", "");
+  document.getElementById("stageSelect").disabled = false;
+  document.getElementById("liveDuelBar").classList.remove("active");
+  document.getElementById("replayControlsBar").style.display = "";
   if (!keepReplay) bvnAudio.pauseBgm();
 }
+
+function discardLiveRoom(sid) {
+  if (sid) fetch("/api/play/stop", {method:"POST", keepalive:true,
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify({session_id:sid, discard:true})
+  }).catch(() => {});
+}
+function abandonLiveDuel() {
+  const sid = liveSession?.session_id;
+  stopLiveDuelUI(false);
+  discardLiveRoom(sid);
+}
+window.addEventListener("pagehide", () => { if (liveSession) abandonLiveDuel(); });
 
 async function finishLiveDuel(finalReplay) {
   stopLiveDuelUI(true);
@@ -2119,18 +2210,129 @@ document.getElementById("btnStopLiveDuel").onclick = async () => {
   if (!liveSession) return;
   const sid = liveSession.session_id;
   stopLiveDuelUI(true);
+  const generation = liveGeneration;
+  if (!sid) return; // Connection in flight; its eventual response disposes that room.
   try {
-    const res = await apiPost("/api/play/stop", { session_id: sid });
-    if (res.replay) finishLiveDuel(res.replay);
+    const res = await apiPost("/api/play/stop", {session_id:sid});
+    if (generation === liveGeneration && res.replay) finishLiveDuel(res.replay);
   } catch (err) {
-    showToast("结束对局失败: " + err.message);
+    if (generation === liveGeneration) showToast("结束对局失败: " + err.message);
+  }
+};
+
+function scheduleLiveStep(session) {
+  const frameMs = 1000 / replay.fps;
+  let nextStep = performance.now() + 2 * frameMs;
+  const generation = session.armGeneration;
+  const active = () => liveSession === session && session.armGeneration === generation &&
+                       session.phase === "playing" && !document.hidden;
+  async function stepLive() {
+    if (!active()) return;
+    if (session.stepBusy) { liveLoopTimer = setTimeout(stepLive, Math.ceil(frameMs)); return; }
+    session.stepBusy = true;
+    try {
+      const [act, second] = readHumanActions(...replay.frames.at(-1).fighters);
+      const st = await apiPost("/api/play/step", {
+        session_id: session.session_id, action: act, second_action: second, steps: 2,
+      });
+      if (liveSession !== session) return;
+      if (st.phase === "waiting_ready") throw new Error("服务端尚未就绪，请重新开局");
+      if (st.phase === "countdown") {
+        if (active()) liveLoopTimer = setTimeout(stepLive, Math.max(1,st.remaining_ms));
+        return;
+      }
+      for (const fr of st.frames || []) {
+        const prev = replay.frames[replay.frames.length - 1];
+        replay.frames.push(fr);
+        if (fr.events?.length) eventHistory.push({ frame: fr.frame, events: fr.events });
+        spawnFXForFrame(fr, prev);
+      }
+      if (st.stats) replay.stats = st.stats;
+      curFrame = replay.frames.length - 1;
+      scrubber.max = Math.max(0, curFrame);
+      renderTheaterStats();
+      draw();
+      if (st.done && st.replay) { await finishLiveDuel(st.replay); return; }
+      // Hit pauses are simulation frames. Never play catch-up with a delayed request.
+      const now = performance.now();
+      nextStep = Math.max(nextStep + 2 * frameMs, now) + hitstopFrames * frameMs;
+      hitstopFrames = 0;
+      if (active()) {
+        liveLoopTimer = setTimeout(stepLive, Math.ceil(nextStep - now));
+      }
+    } catch (err) {
+      if (liveSession !== session) return;
+      abandonLiveDuel();
+      showToast("实战中断: " + err.message);
+    } finally { session.stepBusy = false; }
+  }
+  liveLoopTimer = setTimeout(stepLive, Math.ceil(2 * frameMs));
+}
+
+// Count only presented, foreground time. Cancelling, refreshing, or hiding a tab
+// invalidates callbacks and never converts elapsed wall time into simulated frames.
+function offerLiveReady(session) {
+  if (liveSession !== session) return;
+  session.phase = "ready";
+  clearLiveKeys();
+  showLiveOpening("ready", session.readyLabel);
+}
+document.addEventListener("visibilitychange", () => {
+  const session = liveSession;
+  if (!document.hidden || !session || !["arming","countdown","playing"].includes(session.phase)) return;
+  clearTimeout(liveLoopTimer); liveLoopTimer = null;
+  playing = false;
+  bvnAudio.pauseBgm();
+  session.armGeneration++;
+  offerLiveReady(session);
+});
+document.getElementById("btnLiveReady").onclick = async () => {
+  const session = liveSession;
+  if (!session || session.phase !== "ready" || document.hidden) return;
+  const attempt = ++session.armGeneration;
+  const current = () => liveSession === session && attempt === session.armGeneration && !document.hidden;
+  session.phase = "arming";
+  clearLiveKeys();
+  showLiveOpening("arming", "双方已就位，正在确认…");
+  try {
+    const st = await apiPost("/api/play/ready", {session_id:session.session_id});
+    if (!current()) return;
+    // Always show the full countdown, even when a READY response was slow or retried.
+    const total = Math.max(1, Math.ceil(st.countdown_ms / 1000));
+    session.phase = "countdown";
+    const count = n => {
+      if (!current() || session.phase !== "countdown") return;
+      if (n > 0) {
+        showLiveOpening("countdown", String(n));
+        liveLoopTimer = setTimeout(() => count(n - 1), 1000);
+      } else {
+        clearLiveKeys();
+        session.phase = "playing"; playing = true;
+        showLiveOpening("playing", "开战！实战进行中 (60Hz)");
+        canvas.focus({preventScroll:true});
+        bvnAudio.syncBgm(true);
+        scheduleLiveStep(session);
+      }
+    };
+    count(total);
+  } catch (err) {
+    if (!current()) return;
+    abandonLiveDuel();
+    showToast("准备失败: " + err.message);
   }
 };
 
 document.getElementById("btnStartLiveDuel").onclick = async () => {
   bvnAudio.ensureCtx();
-  stopLiveDuelUI(false);
-  showToast("正在连接实战房间...");
+  abandonLiveDuel();
+  const session = {session_id:null, phase:"loading", armGeneration:0};
+  liveSession = session;
+  playing = false; replay = null; draw();
+  switchTab("theater");
+  document.getElementById("stageSelect").disabled = true;
+  document.getElementById("liveDuelBar").classList.add("active");
+  document.getElementById("replayControlsBar").style.display = "none";
+  showLiveOpening("loading", "连接实战房间，比赛尚未开始…");
   try {
     const res = await apiPost("/api/play/start", {
       p1_fighter: document.getElementById("liveP1Fighter").value,
@@ -2140,58 +2342,17 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
       seed: Math.floor(Math.random() * 90000) + 1,
       obs_delay_frames: 15,
     });
-    liveSession = { session_id: res.session_id };
-    loadReplayObj(res.replay);
-    playing = true;
-    document.getElementById("liveDuelBar").classList.add("active");
-    document.getElementById("replayControlsBar").style.display = "none";
-    document.getElementById("liveDuelHint").textContent = "实战进行中 (60Hz)";
-    switchTab("theater");
-    bvnAudio.syncBgm(true);
-
-    const session = liveSession;
-    const frameMs = 1000 / replay.fps;
-    let nextStep = performance.now() + 2 * frameMs;
-    const stepLive = async () => {
-      if (liveSession !== session) return;
-      const [act, second] = readHumanActions(...replay.frames.at(-1).fighters);
-      try {
-        const st = await apiPost("/api/play/step", {
-          session_id: liveSession.session_id,
-          action: act,
-          second_action: second,
-          steps: 2,
-        });
-        if (liveSession !== session) return;
-        for (const fr of st.frames || []) {
-          const prev = replay.frames[replay.frames.length - 1];
-          replay.frames.push(fr);
-          if (fr.events?.length) eventHistory.push({ frame: fr.frame, events: fr.events });
-          spawnFXForFrame(fr, prev);
-        }
-        if (st.stats) replay.stats = st.stats;
-        curFrame = replay.frames.length - 1;
-        scrubber.max = Math.max(0, curFrame);
-        renderTheaterStats();
-        draw();
-        if (st.done && st.replay) {
-          await finishLiveDuel(st.replay);
-          return;
-        }
-        // Hit pauses are simulation frames, independent of display refresh.
-        // Never catch up a delayed request by fast-forwarding the next batch.
-        const now = performance.now();
-        nextStep = Math.max(nextStep + 2 * frameMs, now) + hitstopFrames * frameMs;
-        hitstopFrames = 0;
-        liveLoopTimer = setTimeout(stepLive, Math.ceil(nextStep - now));
-      } catch (err) {
-        if (liveSession !== session) return;
-        stopLiveDuelUI(true);
-        showToast("实战中断: " + err.message);
-      }
-    };
-    liveLoopTimer = setTimeout(stepLive, Math.ceil(2 * frameMs));
+    if (liveSession !== session) { discardLiveRoom(res.session_id); return; }
+    session.session_id = res.session_id;
+    loadReplayObj(res.replay, false);
+    showLiveOpening("loading", "正在准备场景和角色；双方停在第 0 帧…");
+    const complete = await prepareLiveOpening(session, res.replay);
+    if (liveSession !== session) return;
+    session.readyLabel = complete ? "画面已就绪，双方等待开战" : "部分本地美术缺失，当前为简化画面；确认后开战";
+    offerLiveReady(session);
   } catch (err) {
+    if (liveSession !== session) return;
+    abandonLiveDuel();
     showToast("无法启动真人实战: " + err.message);
   }
 };
@@ -2313,64 +2474,91 @@ const BISHA_CALLOUTS = {
   uryuu: { bisha: "神圣灭矢!", bisha_up: "破芒阵!", bisha_super: "灭却师最终形态·光雨!!" },
 };
 
-function loadImg(url) {
-  return new Promise((resolve) => {
+// Keep opening-critical jobs addressable per room: another stage, a cut-in or
+// optional VFX/audio must not hold the player at the ready screen.
+const openingJobs = {mapCatalog:null, mapImages:{}, fighters:{}, portraits:{}};
+function loadImg(url, priority = "auto") {
+  return new Promise(resolve => {
     const img = new Image();
-    img.onload = () => resolve(img);
+    img.fetchPriority = priority;
+    img.onload = async () => {
+      try { if (img.decode) await img.decode(); resolve(img.naturalWidth ? img : null); }
+      catch (_) { resolve(null); }
+    };
     img.onerror = () => resolve(null);
     img.src = url;
   });
 }
-
+function cacheImg(bucket, key, url, priority) {
+  return loadImg(url, priority).then(im => {
+    if (im) bucket[key] = im;
+    return im;
+  });
+}
 async function initBvnAssets() {
-  try {
-    const [maps, vfxMeta, ...fMetas] = await Promise.all([
-      apiGet("/assets/maps/manifest.json").catch(() => []),
-      apiGet("/assets/vfx/manifest.json").catch(() => ({})),
-      ...["ichigo", "naruto", "sasuke", "uryuu"].map(f => apiGet(`/assets/fighters/${f}.json`).catch(() => null)),
-    ]);
-    bvnAssets.maps = maps || [];
-    bvnAssets.vfxMeta = vfxMeta || {};
-
-    const stageSel = document.getElementById("stageSelect");
-    if (stageSel && bvnAssets.maps.length) {
-      stageSel.innerHTML = `<option value="auto">场景：自动匹配</option>` +
+  const ambient = [];
+  openingJobs.mapCatalog = apiGet("/assets/maps/manifest.json").catch(() => []).then(maps => {
+    bvnAssets.maps = Array.isArray(maps) ? maps : [];
+    const sel = document.getElementById("stageSelect");
+    if (sel && bvnAssets.maps.length) {
+      sel.innerHTML = '<option value="auto">场景：自动匹配</option>' +
         bvnAssets.maps.map(m => `<option value="${escHtml(m.id)}">场景：${escHtml(m.name)}</option>`).join("");
-      stageSel.onchange = () => {
-        applySelectedStage();
-        draw();
-      };
+      sel.onchange = () => { applySelectedStage(); draw(); };
     }
-
-    const imgJobs = [];
     for (const m of bvnAssets.maps) {
-      imgJobs.push(loadImg(m.image).then(im => { if (im) bvnAssets.mapImgs[m.id] = im; }));
+      openingJobs.mapImages[m.id] = cacheImg(bvnAssets.mapImgs, m.id, m.image);
     }
-    for (const [k, info] of Object.entries(bvnAssets.vfxMeta)) {
-      imgJobs.push(loadImg(info.url).then(im => { if (im) bvnAssets.vfxImgs[k] = im; }));
+  });
+  const fx = apiGet("/assets/vfx/manifest.json").catch(() => ({})).then(meta => {
+    bvnAssets.vfxMeta = meta || {};
+    for (const [key, info] of Object.entries(bvnAssets.vfxMeta)) {
+      ambient.push(cacheImg(bvnAssets.vfxImgs, key, info.url, "low"));
     }
-    for (const fm of fMetas) {
-      if (!fm) continue;
-      bvnAssets.fighters[fm.id] = fm;
-      imgJobs.push(loadImg(fm.atlas).then(im => { if (im) bvnAssets.fighterImgs[fm.id] = im; }));
-      for (const [pkey, pinfo] of Object.entries(fm.projectiles || {})) {
-        imgJobs.push(loadImg(pinfo.url).then(im => { if (im) bvnAssets.projImgs[`${fm.id}_${pkey}`] = im; }));
+  });
+  for (const fid of ["ichigo","naruto","sasuke","uryuu"]) {
+    openingJobs.fighters[fid] = apiGet(`/assets/fighters/${fid}.json`).catch(() => null).then(fm => {
+      if (!fm || fm.id !== fid || !fm.atlas || !fm.frames || !fm.anims) return null;
+      bvnAssets.fighters[fid] = fm;
+      for (const [key, info] of Object.entries(fm.projectiles || {})) {
+        ambient.push(cacheImg(bvnAssets.projImgs, `${fid}_${key}`, info.url, "low"));
       }
-      for (const [vrole, vurl] of Object.entries(fm.voices || {})) {
-        bvnAudio.preloadUrl(`voice_${fm.id}_${vrole}`, vurl);
+      for (const [role, url] of Object.entries(fm.voices || {})) {
+        bvnAudio.preloadUrl(`voice_${fid}_${role}`, url);
       }
+      return cacheImg(bvnAssets.fighterImgs, fid, fm.atlas, "high");
+    });
+    for (const role of ["hud","icon","cutin","win"]) {
+      const key = `${fid}_${role}`;
+      openingJobs.portraits[key] = cacheImg(bvnAssets.portraits, key, `/assets/portraits/${key}.png`, "low");
     }
-    for (const fid of ["ichigo", "naruto", "sasuke", "uryuu"]) {
-      for (const role of ["icon", "hud", "cutin", "win"]) {
-        const key = `${fid}_${role}`;
-        imgJobs.push(loadImg(`/assets/portraits/${key}.png`).then(im => { if (im) bvnAssets.portraits[key] = im; }));
-      }
-    }
-    await Promise.all(imgJobs);
-    bvnAssets.ready = true;
-    bvnAudio.preloadCoreSfx();
-    draw();
-  } catch (_) {}
+  }
+  await Promise.all([openingJobs.mapCatalog, fx, ...Object.values(openingJobs.fighters)]);
+  await Promise.all([...Object.values(openingJobs.mapImages), ...Object.values(openingJobs.portraits), ...ambient]);
+  bvnAssets.ready = true;
+  bvnAudio.preloadCoreSfx();
+  draw();
+}
+
+async function prepareLiveOpening(session, data) {
+  await openingJobs.mapCatalog;
+  if (liveSession !== session) return false;
+  applySelectedStage();
+  const metas = [data.p1, data.p2];
+  const [stage, ...sprites] = await Promise.all([
+    openingJobs.mapImages[activeStage?.id],
+    ...metas.map(m => openingJobs.fighters[m.fighter_id]),
+    ...metas.map(async m => (await openingJobs.portraits[m.fighter_id+"_hud"]) ||
+                              openingJobs.portraits[m.fighter_id+"_icon"]),
+  ]);
+  if (liveSession !== session) return false;
+  const nextPaint = () => new Promise(resolve => requestAnimationFrame(resolve));
+  // A draw call alone need not have been presented. Never unlock a hidden tab.
+  await nextPaint();
+  if (liveSession !== session) return false;
+  draw();
+  await nextPaint();
+  return Boolean(stage && metas.every((m,i) => sprites[i] &&
+    pickAnimAndFrame(data.frames[0].fighters[i], m, 0, false)));
 }
 
 const bvnAudio = {
@@ -2471,7 +2659,7 @@ const bvnAudio = {
     if (!this.bgmEl) return;
     this.bgmEl.volume = Math.min(1.0, this.volume * 0.36);
     const inTheater = document.getElementById("tab-theater")?.classList.contains("active");
-    if (shouldPlay && this.bgmOn && inTheater && this.volume > 0.001) {
+    if (shouldPlay && this.bgmOn && inTheater && (!liveSession || activeStage?.bgm) && this.volume > 0.001) {
       this.bgmEl.play().catch(() => {});
     } else {
       this.bgmEl.pause();
@@ -2517,12 +2705,15 @@ async function watchTournamentMatch(matchIndex) {
 }
 
 async function watchReplay(req) {
+  const generation = liveGeneration;
   try {
     const data = await apiPost("/api/replay", req);
+    if (liveSession || generation !== liveGeneration) return;
     loadReplayObj(data);
     switchTab("theater");
     bvnAudio.syncBgm(true);
   } catch (err) {
+    if (generation !== liveGeneration) return;
     showToast("加载录像失败: " + err.message);
   }
 }
@@ -2539,7 +2730,10 @@ const scrubber = document.getElementById("scrubber");
 function applySelectedStage() {
   if (!bvnAssets.maps.length) { activeStage = null; return; }
   const selVal = document.getElementById("stageSelect")?.value || "auto";
-  if (selVal !== "auto") {
+  if (liveSession && replay) {
+    // A missing live level is an explicitly marked fallback, never a different map.
+    activeStage = bvnAssets.maps.find(m => m.id === replay.map?.map_id) || null;
+  } else if (selVal !== "auto") {
     activeStage = bvnAssets.maps.find(m => m.id === selVal) || bvnAssets.maps[0];
   } else if (replay?.map?.map_id && bvnAssets.maps.some(m => m.id === replay.map.map_id)) {
     activeStage = bvnAssets.maps.find(m => m.id === replay.map.map_id);
@@ -2561,9 +2755,9 @@ function applySelectedStage() {
   }
 }
 
-function loadReplayObj(data) {
+function loadReplayObj(data, autoplay = true) {
   hideToast();
-  replay = data; curFrame = 0; playing = true; accum = 0;
+  replay = data; curFrame = 0; playing = autoplay; accum = 0;
   sparks = []; callouts = []; vfxPool = []; afterimages = [];
   cutinBanner = null; koPlayed = false; shakeFrames = 0; hitstopFrames = 0; bishaDimFrames = 0; flashFrames = 0;
   cam = { cx: 600, cy: 340, zoom: 1.2 };
@@ -2581,6 +2775,15 @@ function loadReplayObj(data) {
 }
 
 function renderTheaterStats() {
+  if (liveSession) {
+    const f = replay.frames.at(-1)?.fighters[0];
+    const tag = document.getElementById("liveGhostStatus");
+    if (f && tag) {
+      tag.textContent = f.can_ghost_step ? "可幽步：L / W+L / S+L"
+        : f.qi < 60 ? "幽步：气不足 60" : f.stamina < 25 ? "幽步：耐力不足 25" : "幽步：等招式命中或被防";
+      tag.className = "pill " + (f.can_ghost_step ? "ok" : "neutral");
+    }
+  }
   const s = replay.stats;
   const reason = String(s.finish_reason ?? "");
   const winTxt = ![1, 2].includes(s.winner) ? (reason === "double_ko" || reason === "timeout" ? `平局 (${reason})` : `未决 (${reason})`) : (s.winner === 1 ? `P1 胜 (${reason})` : `P2 胜 (${reason})`);
@@ -3503,7 +3706,10 @@ window.addEventListener("keydown", (e) => {
   if (liveSession && document.getElementById("tab-theater").classList.contains("active")) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (liveBindings[e.code] || e.code === "Space") e.preventDefault();
-    if (!e.repeat) pressLiveKey(e.code);
+    if (liveSession.phase === "ready" && ["Enter","NumpadEnter","Space"].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) document.getElementById("btnLiveReady").click();
+    } else if (liveSession.phase === "playing" && !e.repeat) pressLiveKey(e.code);
     return;
   }
   if (!document.getElementById("tab-theater").classList.contains("active") || !replay) return;

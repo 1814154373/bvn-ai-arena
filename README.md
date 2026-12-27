@@ -60,8 +60,12 @@ uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2
 
 启动本地看板 `uv run bvn-arena dashboard` 后访问 `http://127.0.0.1:8765/`：
 - 可浏览历届锦标赛总榜（含 95% CI、统计并列、实时点击剔除/筛选 Bot 重算）、4×4 角色热力图、AI 五维战术画像，并点击任意对局观看 60 FPS 逐帧回放（紧凑录像自动透明展开）；
-- 在「表演赛 & 开赛」页可键盘挑战 AI。A/D 移动，S 防御，K 跳跃，S+K 下台阶，L 瞬步，P 灵爆或替身。J/U/I 可配 W 或 S。正面贴身时，左或右配合 J/U 触发投技。可幽步时 W+L 幽腾，S+L 地面幽突、空中幽坠。单挑不提供辅助或变身。
+- 在「表演赛 & 开赛」页可键盘挑战 AI。A/D 移动，S 防御，K 跳跃，S+K 下台阶，L 瞬步，P 灵爆或替身。J/U/I 可配 W 或 S。正面贴身时，左或右配合 J/U 触发投技。招式命中或被防、气 ≥60 且耐 ≥25 时，单按 L 水平幽步，W+L 幽腾，S+L 地面幽突、空中幽坠。没接触时不能幽步。雨龙空 J/U/I 起手后可按住 W/S 抬高/压低箭路；佐助按住 J 接普通剑连，松开再点触发对应窗口的派生。单挑不提供辅助或变身。
 - 真人单挑使用独立的 `arena_live_v1`，双方开局 100 气，幽步耗气 60，替身回满耐力。真人输入参考 [5DPLAY 按键逻辑](https://github.com/5DPLAY-Game-Studio/BleachVsNaruto/blob/8289c07faf1941536b2a0f857823087fee854f66/CORE_KernelLogic/src/net/play5d/game/bvn/fighter/ctrler/FighterKeyCtrl.as) 和竞技版 3.8.8.6 的设置。J 投、U 投共用 Arena 的投技动作。正式 AI 赛事仍使用 `sports_v2`。
+- **真人开局**：进入剧场后，先确认看得到本局场景和双方，再点「我准备好了」或按 Enter。倒数 3、2、1 后才开战；准备期不消耗任何战斗帧，也不缓存按键。缺少本地美术时会单独提示简化画面，不会自动开打。切走浏览器标签再返回须重新确认，离开剧场则结束该场；这些限制不作用于 AI 锦标赛、训练或回放。
+- 更新已有 Windows 安装时，退出旧桌面窗口，同时更新项目的 `viewer/dashboard.html` 和对应的 Python 后端；如果 `.venv` 装的是旧 wheel，请在当前项目重新运行 `uv run --no-sync maturin develop --release` 后再打开。只替换桌面壳 EXE 或旧页面不会更新整个真人对战入口。
+- 真人输入回归可在无私有美术的环境运行：已有项目开发环境中安装 Playwright 与 Chromium 后，执行 `python scripts/check_human_controls.py` 一次跑完全部三组，也可分别执行 `python tests/dashboard_live_ready_browser.py`（慢图及准备门）、`python tests/dashboard_keyboard_duel.py`（幽步变体与角色专属输入）、`python tests/dashboard_human_controls_e2e.py`（和桌面相同的后端进程，四人正常开局、移动、命中再幽步）。可用 `BVN_BROWSER` 指定 Chromium 路径。
+- 四角色逐招验收和键位边界详见 [真人按键出招复验](docs/真人按键出招复验.md)，含 62 条角色招式、进阶派生、气耐限制和可复跑的完整矩阵。
 - 也可以直接打开离线单文件回放器 [viewer/index.html](viewer/index.html) 加载完整帧 `.replay.json` / `.replay.json.gz`。
 
 ### 4. 让不同 AI Agent 自主搭建 RL Bot 并打擂台
