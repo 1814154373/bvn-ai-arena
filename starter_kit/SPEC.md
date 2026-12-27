@@ -97,6 +97,7 @@
    - **单帧 MLP**：`obs [1, 84] -> logits [1, 19]`
    - **历史帧堆叠 / Transformer**：`obs_seq [1, K, 84]` 或 `[1, K*84] -> logits [1, 19]`（自动维护 `K` 帧滑窗）
    - **循环记忆网络（GRU / LSTM）**：`(obs [1, 84], h_in..., [c_in...]) -> (logits [1, 19], h_out..., [c_out...])`（跨帧自动传递并在 `reset()` 清零）
+   - 请导出单文件 ONNX，所有权重内嵌到模型中（PyTorch 导出时设置 `external_data=False`）。裁判只加载摘要覆盖的模型字节，外部权重文件不属于收据验证范围。
    - 在 `manifest.json` 中设置 `"mask_invalid_actions": true` 即可自动屏蔽非法动作 logits。
 
 ### 5.2 进程隔离与严格裁判规则

@@ -71,17 +71,17 @@ def cmd_match(args: argparse.Namespace) -> None:
 
 
 def cmd_tournament(args: argparse.Namespace) -> None:
-    runner = TournamentRunner(
-        bots=args.bots,
-        fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
-        seeds_per_pair=args.seeds,
-        obs_delay_frames=args.delay,
-        timeout_ms=args.timeout_ms,
-        track=args.track,
-        isolated=True,
-        output_dir=args.out,
-    )
     try:
+        runner = TournamentRunner(
+            bots=args.bots,
+            fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
+            seeds_per_pair=args.seeds,
+            obs_delay_frames=args.delay,
+            timeout_ms=args.timeout_ms,
+            track=args.track,
+            isolated=True,
+            output_dir=args.out,
+        )
         res = runner.run()
     except ValueError as exc:
         raise SystemExit(f"TOURNAMENT ABORTED: {exc}")

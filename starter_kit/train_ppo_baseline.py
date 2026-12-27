@@ -129,7 +129,7 @@ class GruActorCritic(nn.Module):
 
 
 def apply_action_mask(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    return logits.masked_fill(~mask, -1e9)
+    return logits.masked_fill(~mask, -torch.inf)
 
 
 def compute_shaped_reward(

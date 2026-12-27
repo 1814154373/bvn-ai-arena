@@ -475,9 +475,13 @@ class TournamentRunner:
             raise ValueError("Tournament requires two entrants and valid track/fighters")
         if obs_delay_frames != DEFAULT_OBS_DELAY_FRAMES or timeout_ms != DECISION_TIMEOUT_MS or max_illegal_actions != 1:
             raise ValueError("Tournament observation delay, decision deadline and action sanction are fixed")
+        if len(set(fighters)) != len(fighters):
+            raise ValueError("Roster contains duplicate fighters")
         self.raw_entrants = list(bots)
         self.fighters = tuple(fighters)
-        self.seeds_per_pair = max(1, int(seeds_per_pair))
+        if type(seeds_per_pair) is not int or seeds_per_pair <= 0:
+            raise ValueError("seeds_per_pair must be a positive integer")
+        self.seeds_per_pair = seeds_per_pair
         self.obs_delay_frames = obs_delay_frames
         self.timeout_ms = timeout_ms
         self.max_illegal_actions = max_illegal_actions

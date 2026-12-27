@@ -552,6 +552,8 @@ class ArenaHubService:
 
         if track not in {"open", "pure_rl"} or not fighters or any(f not in ROSTER for f in fighters):
             raise ValueError("Invalid track or fighters")
+        if len(set(fighters)) != len(fighters):
+            raise ValueError("Roster contains duplicate fighters")
         resolved_bots = [self._resolve_spec(b) for b in bots]
         job_id = uuid.uuid4().hex[:10]
         job = {

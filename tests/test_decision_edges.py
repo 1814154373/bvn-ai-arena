@@ -1,0 +1,59 @@
+"""Regression checks against the actual worker and policy runner."""
+import json
+import numpy as np
+import pytest
+from bvn_arena import play_match
+from bvn_arena.bot_api import OnnxPolicyBot, SubprocessBotRunner
+from bvn_arena.replay import verify_replay
+
+
+@pytest.mark.parametrize("deterministic", [True, False])
+def test_mask_excludes_even_extreme_finite_logits(tmp_path, deterministic):
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+    output = numpy_helper.from_array(np.full((1, 19), -2e9, dtype=np.float32))
+    graph = helper.make_graph(
+        [helper.make_node("Constant", [], ["logits"], value=output)], "low",
+        [helper.make_tensor_value_info("obs", TensorProto.FLOAT, [1, 84])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 19])],
+    )
+    path = tmp_path / "policy.onnx"
+    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9), path)
+    bot = OnnxPolicyBot(str(path), deterministic=deterministic, mask_invalid_actions=True)
+    mask = np.zeros(19, dtype=bool)
+    mask[7] = True
+    assert bot.act(np.zeros(84), mask) == 7
+
+
+def test_worker_logging_does_not_block_decision(tmp_path):
+    (tmp_path / "bot.py").write_text(
+        "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
+        "    def act(self, obs):\n        print('x' * 262144)\n        return 7\n"
+        "def create_bot(): return Entry()\n"
+    )
+    with SubprocessBotRunner(str(tmp_path)) as runner:
+        runner.reset("ichigo", "naruto", 0, 1)
+        assert runner.act(np.zeros(84)) == 7, runner.disqualify_reason
+        assert runner.latency.timeouts == 0
+
+
+def test_forfeit_evidence_must_match_recorded_verdict(tmp_path):
+    (tmp_path / "bot.py").write_text(
+        "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
+        "    def act(self, obs): return True\ndef create_bot(): return Entry()\n"
+    )
+    path = tmp_path / "round.json"
+    play_match(str(tmp_path), "builtin:L2", replay_output_path=path)
+    assert verify_replay(path)["winner"] == 2
+    data = json.loads(path.read_text())
+    for side, key, value in [
+        ("p1", "illegal_actions", 0), ("p2", "timeouts", 1),
+        ("p2", "max_ms", 251), ("p1", "decision_calls", -1),
+        ("p2", "reason", "unexpected"), ("p1", "max_ms", float("nan")),
+    ]:
+        original = data["adjudication"][side][key]
+        data["adjudication"][side][key] = value
+        path.write_text(json.dumps(data))
+        with pytest.raises(ValueError):
+            verify_replay(path)
+        data["adjudication"][side][key] = original

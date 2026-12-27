@@ -1,11 +1,12 @@
 """Verify archived native frames from the original policy inputs and recorded adjudication."""
 import gzip
 import json
+import math
 from pathlib import Path
 
 from . import _bvn_core
 from .budget import compute_ruleset_fingerprint
-from .constants import competition_rules
+from .constants import DECISION_TIMEOUT_MS, competition_rules
 from .env import BvnDualEnv
 
 
@@ -26,13 +27,22 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     env.reset(replay["seed"])
     done = False
     last_damage_frame = 0
-    for pair in actions:
+    watchdog = competition_rules(data_dir)["stall_watchdog_frames"]
+    for index, pair in enumerate(actions):
+        if index - last_damage_frame >= watchdog:
+            raise ValueError("Input after no-damage watchdog")
         if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < 19 for a in pair):
             raise ValueError("Invalid input sequence or input after terminal frame")
         _, _, _, _, done, info = env.step(*pair)
         if info["damage_dealt_p1"] or info["damage_dealt_p2"]:
             last_damage_frame = info["frame"]
     rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
+    for key in ("fps", "round_time_frames", "ruleset_id", "map"):
+        if replay.get(key) != rebuilt.get(key):
+            raise ValueError(f"Replay metadata differs from simulation: {key}")
+    for key in ("p1", "p2"):
+        if any(replay[key].get(k) != v for k, v in rebuilt[key].items()):
+            raise ValueError("Fighter metadata differs from simulation")
     if frames != rebuilt["frames"]:
         raise ValueError("Archived frames differ from deterministic simulation")
     stats, verdict = replay["stats"], replay["adjudication"]
@@ -58,6 +68,23 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     elif reason == "technical_abort_no_damage":
         if len(actions) - last_damage_frame != competition_rules(data_dir)["stall_watchdog_frames"]:
             raise ValueError("Invalid recorded no-damage watchdog interval")
+    if not done and len(actions) - last_damage_frame >= watchdog and reason != "technical_abort_no_damage":
+        raise ValueError("Missing no-damage watchdog verdict")
+    # These are consistency checks, not a reconstruction of historical process time.
+    for side, dq in (("p1", p1_dq), ("p2", p2_dq)):
+        evidence = verdict[side]
+        calls, timeouts, illegal = (evidence.get(k) for k in ("decision_calls", "timeouts", "illegal_actions"))
+        peak, cause = evidence.get("max_ms"), evidence.get("reason")
+        if (any(type(n) is not int or n < 0 for n in (calls, timeouts, illegal))
+                or not len(actions) <= calls <= len(actions) + int(p1_dq or p2_dq)
+                or max(timeouts, illegal) > calls
+                or type(peak) not in (int, float) or not math.isfinite(peak) or peak < 0
+                or (not calls and peak != 0)
+                or not isinstance(cause, str) or bool(cause) != dq
+                or (not dq and (timeouts or illegal or peak > DECISION_TIMEOUT_MS))
+                or (cause.startswith("illegal_action(") and not illegal)
+                or (cause.startswith("act_hang_timeout(") and not timeouts)):
+            raise ValueError(f"Inconsistent recorded decision evidence for {side}")
     expected_stats = dict(rebuilt["stats"], winner=winner, finish_reason=reason)
     if stats != expected_stats:
         raise ValueError("Archived stats differ from adjudicated simulation")

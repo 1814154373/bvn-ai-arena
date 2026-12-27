@@ -104,7 +104,9 @@ class OnnxPolicyBot(FighterBot):
         sess_opts.intra_op_num_threads = 1
         sess_opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(
-            str(self.onnx_path),
+            # Only the bytes bound by the submission digest may supply weights.
+            # Loading a path would let ORT resolve unrecorded sidecar tensors.
+            self.onnx_path.read_bytes(),
             sess_options=sess_opts,
             providers=["CPUExecutionProvider"],
         )
@@ -214,7 +216,7 @@ class OnnxPolicyBot(FighterBot):
         if self.mask_invalid_actions and action_mask is not None:
             mask_bool = np.asarray(action_mask, dtype=bool).reshape(NUM_ACTIONS)
             if np.any(mask_bool):
-                logits = np.where(mask_bool, logits, -1e9)
+                logits = np.where(mask_bool, logits, -np.inf)
 
         if self.deterministic:
             return int(np.argmax(logits))
@@ -457,7 +459,9 @@ class SubprocessBotRunner:
             [sys.executable, "-u", "-m", "bvn_arena._bot_worker", self.bot_spec, self.required_track],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
+            # Bot prints are redirected to stderr. An unread pipe can fill and
+            # spuriously stall act(). Protocol errors still arrive on stdout.
+            stderr=subprocess.DEVNULL,
         )
         assert self._proc.stdout is not None
         self._reader_thread = threading.Thread(
@@ -496,21 +500,11 @@ class SubprocessBotRunner:
             self.disqualified = True
             self.disqualify_reason = f"load_error: {self.load_error}"
         else:
-            stderr_tail = self._drain_stderr()
+            exit_code = self._proc.poll()
             self._kill_proc()
-            self.load_error = f"worker_exited_during_load: {stderr_tail}"
+            self.load_error = f"worker_exited_during_load: {exit_code}"
             self.disqualified = True
             self.disqualify_reason = self.load_error
-
-    def _drain_stderr(self) -> str:
-        if self._proc is None or self._proc.stderr is None:
-            return ""
-        try:
-            if self._proc.poll() is not None:
-                return self._proc.stderr.read().decode("utf-8", errors="replace")[-400:].strip()
-        except Exception:
-            pass
-        return ""
 
     def _kill_proc(self) -> None:
         if self._proc is not None:
@@ -581,7 +575,7 @@ class SubprocessBotRunner:
             return
 
         if status != b"K":
-            msg = resp.decode("utf-8", errors="replace") if status == b"E" else self._drain_stderr()
+            msg = resp.decode("utf-8", errors="replace") if status == b"E" else "worker disconnected or malformed response"
             self._kill_proc()
             self.disqualified = True
             self.disqualify_reason = f"reset_failed: {msg}"
@@ -632,7 +626,7 @@ class SubprocessBotRunner:
                 self.disqualify_reason = f"illegal_action({msg})"
             return 0
 
-        msg = resp.decode("utf-8", errors="replace") if status == b"E" else self._drain_stderr()
+        msg = resp.decode("utf-8", errors="replace") if status == b"E" else "worker disconnected or malformed response"
         self._kill_proc()
         self.disqualified = True
         self.disqualify_reason = f"act_crash_or_error: {msg}"
