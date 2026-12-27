@@ -6,8 +6,14 @@ fn main() -> io::Result<()> {
     }
     // Only these redistributable resources belong in the wheel. Never copy optional media,
     // user submissions, checkpoints or tournament outputs. The checkout remains authoritative.
-    // CARGO_TARGET_DIR may be shared by multiple worktrees. Cargo is allowed to
-    // reuse a precompiled build script. Never bake the old manifest path into it.
+    // Cargo can reuse the executable of a newer build.rs from a different
+    // checkout. A runtime rerun alone would still execute that other resource
+    // allow-list. Track this value in rustc dep-info as well as at runtime.
+    // The actual copy source below always comes from CARGO_MANIFEST_DIR.
+    let compiled_for = option_env!("BVN_PACKAGING_WORKTREE");
+    if compiled_for != env::var("BVN_PACKAGING_WORKTREE").ok().as_deref() {
+        return Err(io::Error::other("stale resource build script for another checkout"));
+    }
     // The per-checkout value in .cargo/config.toml invalidates even a move to a
     // different worktree whose inputs have *older* modification times.
     println!("cargo:rerun-if-env-changed=BVN_PACKAGING_WORKTREE");
