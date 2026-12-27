@@ -859,6 +859,10 @@
 
       <!-- Subview C: Full Filterable Match List -->
       <div id="tsub-matches" class="t-subview">
+        <details class="card" id="seriesScores" hidden>
+          <summary>BO3 系列比分（按首局双方顺序，换边不变）</summary>
+          <div class="table-scroll" id="seriesScoresHost"></div>
+        </details>
         <div class="card" style="flex:1;">
           <div class="card-head">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -875,7 +879,9 @@
                 <option value="ko">仅看 KO 击杀</option>
                 <option value="close">残血险胜（剩血 ≤ 25%）</option>
                 <option value="combo">高连段（≥ 5 Hits）</option>
-                <option value="timeout">超时判定</option>
+                <option value="dq">裁判判罚（含单步超时、双 DQ）</option>
+                <option value="technical_abort">技术中止</option>
+                <option value="timeout">历史局内超时</option>
               </select>
             </div>
             <span class="pill accent" id="matchCountBadge">0 局</span>
@@ -1007,7 +1013,7 @@
         <div class="card">
           <div class="card-head">
             <div class="card-title">点播 1v1 表演赛</div>
-            <span class="card-sub">点击后 0.05s 直接进入观战</span>
+            <span class="card-sub">独立裁判 · 单局录像</span>
           </div>
           <div class="form-2col">
             <div class="field"><label>P1 选手（左）</label><select id="exP1Bot"></select></div>
@@ -1028,8 +1034,8 @@
                 <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
               </select>
             </div>
-            <div class="field"><label>开局随机种子</label><input type="number" id="exSeed" value="42" min="0" max="999999" /></div>
-            <div class="field"><label>对手观测延迟（帧）</label><input type="number" id="exDelay" value="15" min="0" max="30" /></div>
+            <div class="field"><label>开局随机种子</label><input type="number" id="exSeed" value="42" min="0" max="9007199254740991" required /></div>
+            <div class="field"><label>对手观测延迟（帧）</label><input type="number" id="exDelay" value="15" min="0" max="60" required /></div>
           </div>
           <div style="display:flex;gap:8px;">
             <button class="btn primary" id="btnLaunchExhibition">立刻开打并观战</button>
@@ -1047,15 +1053,15 @@
             <div class="field"><label>赛道规则</label>
               <select id="newTournTrack">
                 <option value="open">混合/开放赛道（可混入 L2/L3）</option>
-                <option value="pure_rl">纯 RL 赛道（强凭证 + SHA-256）</option>
+                <option value="pure_rl">纯 RL 赛道（ONNX + 收据核验）</option>
               </select>
             </div>
             <div class="field" style="grid-column:1/-1;"><label>每对组合种子数</label>
               <select id="newTournSeeds">
-                <option value="1" selected>1 种子（32 局/对 · 快速）</option>
-                <option value="2">2 种子（64 局/对）</option>
-                <option value="3">3 种子（96 局/对）</option>
-                <option value="5">5 种子（160 局/对 · 正式决赛）</option>
+                <option value="1" selected>1 种子（32 场 BO3/对 · 快速）</option>
+                <option value="2">2 种子（64 场 BO3/对）</option>
+                <option value="3">3 种子（96 场 BO3/对）</option>
+                <option value="5">5 种子（160 场 BO3/对 · 正式决赛）</option>
               </select>
             </div>
           </div>
@@ -1065,6 +1071,7 @@
           </div>
           <div style="display:flex;gap:10px;align-items:center;">
             <button class="btn primary" id="btnStartTourn">启动锦标赛</button>
+            <button class="btn" id="btnStopTourn" disabled>技术中止</button>
             <span id="tournJobStatus" class="card-sub"></span>
           </div>
         </div>
@@ -1146,6 +1153,9 @@ function hideToast() {
 function escHtml(s) {
   return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
+function jsAttr(s) {
+  return escHtml(JSON.stringify(String(s ?? "")));
+}
 function renderMarkdown(md) {
   if (!md || !md.trim()) return `<p class="muted">该选手暂未提供 NOTES.md 说明。</p>`;
   const fmtInline = (txt) => escHtml(txt)
@@ -1206,6 +1216,9 @@ function fmtNum(v, d = 0) {
   if (v === null || v === undefined || Number.isNaN(v)) return "—";
   return Number(v).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+function fighterRate(value, digits = 0) {
+  return value == null ? "—" : Number(value).toFixed(digits) + "%";
+}
 function cssVar(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
@@ -1238,22 +1251,23 @@ function renderTournSelectorAndArchive() {
   sel.innerHTML = tournamentsMeta.length
     ? tournamentsMeta.map(t => `<option value="${escHtml(t.id)}">${escHtml(t.id)} (${t.total_matches}局 · ${t.updated_at})</option>`).join("")
     : `<option value="">暂无赛事</option>`;
+  if (activeTourn && tournamentsMeta.some(t => t.id === activeTourn.id)) sel.value = activeTourn.id;
   sel.onchange = () => { if (sel.value) selectTournament(sel.value); };
 
   const grid = document.getElementById("archiveGrid");
   const cards = tournamentsMeta.map(t => `
-    <div class="archive-card ${activeTourn && activeTourn.id === t.id ? "active" : ""}" onclick="pickTournFromArchive('${t.id.replace(/'/g, "\\'")}')">
+    <div class="archive-card ${activeTourn && activeTourn.id === t.id ? "active" : ""}" onclick="pickTournFromArchive(${jsAttr(t.id)})">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
         <strong style="font-size:13px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escHtml(t.id)}">${escHtml(t.id)}</strong>
         <span class="pill ${t.track === "pure_rl" ? "ok" : "accent"}">${escHtml(t.track)}</span>
       </div>
-      <div style="font-size:12px;color:var(--text-2);">冠军 <strong style="color:var(--gold);">${escHtml(t.champion)}</strong> (${t.champion_score_rate}%)</div>
+      <div style="font-size:12px;color:var(--text-2);">冠军 <strong style="color:var(--gold);">${escHtml(t.champion)}</strong>${t.champion_score_rate == null ? "" : ` (${t.champion_score_rate}%)`}</div>
       <div style="font-size:11px;color:var(--text-3);margin-top:5px;">${t.total_matches} 局 · KO ${t.total_ko_kills} 次 · ${t.updated_at}</div>
     </div>
   `);
   for (const rp of standaloneReplays) {
     cards.push(`
-      <div class="archive-card" onclick="watchReplay({ replay_path: '${rp.replay_path.replace(/'/g, "\\'")}' })">
+      <div class="archive-card" onclick="watchReplay({ replay_path: ${jsAttr(rp.replay_path)} })">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;">
           <strong style="font-size:12.5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;" title="${escHtml(rp.name)}">
             <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" style="flex-shrink:0;color:var(--accent);"><polygon points="6 4 20 12 6 20 6 4"/></svg>
@@ -1274,16 +1288,20 @@ async function pickTournFromArchive(tId) {
   switchTournSub("overview");
 }
 
+let tournamentRequest = 0;
 async function selectTournament(tId) {
+  const request = ++tournamentRequest;
   try {
-    activeTourn = await apiGet("/api/tournaments/" + encodeURIComponent(tId));
+    const tournament = await apiGet("/api/tournaments/" + encodeURIComponent(tId));
+    if (request !== tournamentRequest) return;
+    activeTourn = tournament;
     document.getElementById("tournMetaBadge").innerHTML =
       `<span class="pill ${activeTourn.track === "pure_rl" ? "ok" : "accent"}">${escHtml(activeTourn.track || "open")}</span>` +
-      `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames || 15}f (0.25s)</span>`;
+      `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames ?? 15}f</span>`;
     renderTournOverview();
     renderTournSelectorAndArchive();
   } catch (err) {
-    showToast("加载赛事失败: " + err.message);
+    if (request === tournamentRequest) showToast("加载赛事失败: " + err.message);
   }
 }
 
@@ -1302,17 +1320,20 @@ function jumpToBotMatches(botName) {
 function renderTournOverview() {
   const t = activeTourn;
   if (!t) return;
-  const champ = t.leaderboard[0];
+  const champ = t.leaderboard.find(row => t.champion_names?.includes(row.bot));
 
   document.getElementById("tournKpis").innerHTML = `
-    <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span><span class="pill warn">Elo ${champ?.bt_elo || 1500}</span></div><div class="kpi-v" style="color:var(--gold);">${escHtml(champ?.bot || "—")}</div><div class="kpi-s">总积分率 ${champ?.score_rate || 0}%</div></div>
-    <div class="kpi"><div class="kpi-top"><span class="kpi-l">赛事规模</span><span class="pill neutral">${t.leaderboard.length} 位选手</span></div><div class="kpi-v">${t.total_matches} 局</div><div class="kpi-s">4×4 全角色公平换边</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span>${champ ? `<span class="pill warn">Elo ${fmtNum(champ.bt_elo, 1)}</span>` : ""}</div><div class="kpi-v" style="color:var(--gold);">${escHtml(t.champion)}</div><div class="kpi-s">${champ ? `总积分率 ${fmtNum(champ.score_rate, 1)}%` : "无冠军成绩"}</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">赛事规模</span><span class="pill neutral">${t.leaderboard.length} 位选手</span></div><div class="kpi-v">${t.total_matches} 局</div><div class="kpi-s">${t.total_series != null ? t.total_series + " 场 BO3 · 系列积分" : "历史单局积分"}</div></div>
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">全场 KO 击杀</span><span class="pill ok">${t.ko_rate}% 终结</span></div><div class="kpi-v" style="color:var(--ok);">${t.total_ko_kills}</div><div class="kpi-s">含双边有效击杀统计</div></div>
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">场均最高输出</span><span class="pill accent">连段 ${Math.max(...t.leaderboard.map(r => r.best_combo || 0), 0)} Hits</span></div><div class="kpi-v">${Math.max(...t.leaderboard.map(r => r.avg_damage || 0), 0).toFixed(0)}</div><div class="kpi-s">单局平均伤害峰值</div></div>
   `;
 
   const lb = [...t.leaderboard].sort((a, b) => {
-    const va = a[lbSort.key] ?? 0, vb = b[lbSort.key] ?? 0;
+    const va = a[lbSort.key], vb = b[lbSort.key];
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
     return lbSort.asc ? (va - vb) : (vb - va);
   });
   const cols = [
@@ -1332,16 +1353,19 @@ function renderTournOverview() {
         <tr>
           <th style="width:36px;">名次</th>
           <th>选手</th>
-          <th>战绩</th>
+          <th>${t.total_series != null ? "BO3 胜 / 负 / 未决" : "小局胜 / 负 / 平"}</th>
           ${cols.map(([k, lbl]) => `<th class="num sortable ${lbSort.key === k ? "sorted" : ""}" onclick="sortLeaderboard('${k}')">${lbl}</th>`).join("")}
         </tr>
       </thead>
       <tbody>
-        ${lb.map((r, i) => `
-          <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches('${r.bot.replace(/'/g, "\\'")}')">
-            <td><span class="rank-badge ${i < 3 ? "r" + (i + 1) : ""}">${i + 1}</span></td>
+        ${lb.map((r, i) => {
+          const rank = r.rank ?? (i + 1);
+          return `
+          <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches(${jsAttr(r.bot)})">
+            <td><span class="rank-badge ${rank <= 3 ? "r" + rank : ""}">${rank}</span></td>
             <td><strong>${escHtml(r.bot)}</strong></td>
-            <td class="muted">${r.wins}-${r.losses}-${r.draws}</td>
+            <td class="muted">${r.wins}-${r.losses}-${t.total_series != null ? (r.unresolved_series ?? "未记录") : r.draws}
+              ${r.round_wins == null ? "" : `<div class="card-sub">小局 ${r.round_wins}胜 / ${r.round_losses}负 / ${r.round_draws}平 · 未决 ${r.unresolved_rounds ?? "未记录"}</div>`}</td>
             <td class="num">
               <div class="inline-bar">
                 <div class="inline-bar-track"><div class="inline-bar-fill" style="width:${Math.min(100, Number(r.score_rate))}%;"></div></div>
@@ -1352,15 +1376,23 @@ function renderTournOverview() {
             <td class="num"><span class="pos">${r.ko_kills}</span> <span class="muted">/</span> <span class="neg">${r.ko_deaths}</span></td>
             <td class="num">${Number(r.avg_damage).toFixed(0)} <span class="muted">/</span> <span class="neg">-${Number(r.avg_hp_lost).toFixed(0)}</span></td>
             <td class="num ${r.net_hp_diff >= 0 ? "pos" : "neg"}">${r.net_hp_diff >= 0 ? "+" : ""}${Number(r.net_hp_diff).toFixed(0)}</td>
-            <td class="num">${Number(r.weakest_fighter_wr).toFixed(1)}%</td>
+            <td class="num">${fighterRate(r.weakest_fighter_wr, 1)}</td>
             <td class="num">${r.best_combo}</td>
             <td class="num muted">${Number(r.p99_latency_ms).toFixed(2)}</td>
           </tr>
-        `).join("")}
+        `;
+        }).join("")}
       </tbody>
     </table>
   `;
 
+  const hasSeries = Array.isArray(t.series) && t.series.length > 0;
+  document.getElementById("seriesScores").hidden = !hasSeries;
+  document.getElementById("seriesScoresHost").innerHTML = !hasSeries ? "" : `<table>
+    <thead><tr><th>系列</th><th>首发左方</th><th>比分</th><th>首发右方</th><th>结果</th></tr></thead>
+    <tbody>${t.series.map(s => `<tr><td>#${escHtml(s.series_id)}</td><td>${escHtml(s.p1_bot)}</td>
+      <td>${escHtml(s.score[0])} : ${escHtml(s.score[1])}</td><td>${escHtml(s.p2_bot)}</td>
+      <td>${s.winner === 1 || s.winner === 2 ? escHtml(s.winner === 1 ? s.p1_bot : s.p2_bot) + " 胜" : "未决 · " + escHtml(s.finish_reason)}</td></tr>`).join("")}</tbody></table>`;
   renderOverviewCharts(t.leaderboard);
 
   // H2H matrix (full width on Matchups tab — no cramped names!)
@@ -1393,10 +1425,10 @@ function renderTournOverview() {
         ${t.leaderboard.map(r => `
           <tr>
             <td><strong>${escHtml(r.bot)}</strong></td>
-            <td class="num">${(r.per_fighter_wr?.ichigo ?? 0).toFixed(0)}%</td>
-            <td class="num">${(r.per_fighter_wr?.naruto ?? 0).toFixed(0)}%</td>
-            <td class="num">${(r.per_fighter_wr?.sasuke ?? 0).toFixed(0)}%</td>
-            <td class="num">${(r.per_fighter_wr?.uryuu ?? 0).toFixed(0)}%</td>
+            <td class="num">${fighterRate(r.per_fighter_wr?.ichigo)}</td>
+            <td class="num">${fighterRate(r.per_fighter_wr?.naruto)}</td>
+            <td class="num">${fighterRate(r.per_fighter_wr?.sasuke)}</td>
+            <td class="num">${fighterRate(r.per_fighter_wr?.uryuu)}</td>
             <td class="num muted">${r.total_ghost_steps} / ${r.total_escapes} / ${r.total_counters}</td>
           </tr>
         `).join("")}
@@ -1480,6 +1512,8 @@ function renderMatchTable() {
     if (fBot && m.p1_bot !== fBot && m.p2_bot !== fBot) return false;
     if (fFighter && m.p1_fighter !== fFighter && m.p2_fighter !== fFighter) return false;
     if (fFinish === "ko" && m.finish_reason !== "ko" && m.finish_reason !== "double_ko") return false;
+    if (fFinish === "dq" && !/^(p1_dq|p2_dq|double_dq)(?:\(|$)/.test(m.finish_reason)) return false;
+    if (fFinish === "technical_abort" && !String(m.finish_reason).startsWith("technical_abort")) return false;
     if (fFinish === "timeout" && m.finish_reason !== "timeout") return false;
     if (fFinish === "combo" && Math.max(m.p1_max_combo || 0, m.p2_max_combo || 0) < 5) return false;
     if (fFinish === "close") {
@@ -1491,15 +1525,15 @@ function renderMatchTable() {
 
   document.getElementById("matchCountBadge").textContent = `${list.length} / ${activeTourn.matches.length} 局`;
   document.getElementById("matchTableBody").innerHTML = list.map(m => {
-    const winTag = m.winner === 0
-      ? `<span class="pill warn">平</span>`
+    const winTag = ![1, 2].includes(m.winner)
+      ? `<span class="pill warn">${m.finish_reason === "double_ko" || m.finish_reason === "timeout" ? "平" : "未决"}</span>`
       : (m.winner === 1 ? `<span class="pill ok">P1胜</span>` : `<span class="pill accent">P2胜</span>`);
     const koTag = m.finish_reason === "ko" ? `<span class="pill danger">KO</span>` : `<span class="pill neutral">${escHtml(m.finish_reason)}</span>`;
-    const canReplay = Boolean(m.replay_path || (m.p1_bot_spec && m.p2_bot_spec));
+    const canReplay = Boolean(m.replay_path);
     const tech = `${(m.p1_ghost_steps||0)+(m.p2_ghost_steps||0)}/${(m.p1_escapes||0)+(m.p2_escapes||0)}/${(m.p1_counters||0)+(m.p2_counters||0)}`;
     return `
       <tr>
-        <td class="muted">${m.match_index + 1}</td>
+        <td class="muted">${m.series_id != null ? escHtml(m.series_id) + " / R" + escHtml(m.round_number) : m.match_index + 1}</td>
         <td><strong>${escHtml(m.p1_bot)}</strong> <span style="color:${FIGHTER_COLORS[m.p1_fighter]};font-weight:600;">[${FIGHTER_LABELS[m.p1_fighter]}]</span></td>
         <td><strong>${escHtml(m.p2_bot)}</strong> <span style="color:${FIGHTER_COLORS[m.p2_fighter]};font-weight:600;">[${FIGHTER_LABELS[m.p2_fighter]}]</span></td>
         <td>${winTag} ${koTag}</td>
@@ -1525,13 +1559,15 @@ function renderBotsMasterDetail() {
   const rowHtml = (b) => {
     const c = b.career;
     const act = selectedBotSpec === b.spec ? "active" : "";
+    const pillCls = !c.games ? "neutral" : (c.score_rate >= 55 ? "ok" : (c.score_rate > 0 ? "neutral" : "warn"));
+    const pillTxt = c.games ? `${c.score_rate.toFixed(0)}%` : "—";
     return `
-      <div class="bot-row-item ${act}" onclick="selectBot('${b.spec.replace(/'/g, "\\'")}')">
+      <div class="bot-row-item ${act}" onclick="selectBot(${jsAttr(b.spec)})">
         <div style="min-width:0;">
           <div class="bot-row-name">${escHtml(b.name)}</div>
           <div class="bot-row-meta">${b.arch.toUpperCase()} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
         </div>
-        <span class="pill ${c.score_rate >= 55 ? "ok" : (c.score_rate > 0 ? "neutral" : "warn")}">${c.score_rate.toFixed(0)}%</span>
+        <span class="pill ${pillCls}">${pillTxt}</span>
       </div>
     `;
   };
@@ -1547,33 +1583,36 @@ function renderBotsMasterDetail() {
   if (!b) return;
   const c = b.career;
   const fbars = ["ichigo", "naruto", "sasuke", "uryuu"].map(fid => {
-    const wr = c.per_fighter_wr[fid] || 0;
+    const wr = c.per_fighter_wr[fid];
     return `
       <div class="fbar-row">
         <img class="fbar-ico" src="/assets/portraits/${fid}_icon.png" alt="${fid}" onerror="this.style.display='none'" />
         <div class="fbar-name">${FIGHTER_FULL[fid]}</div>
-        <div class="fbar-track"><div class="fbar-fill" style="width:${wr}%;background:${FIGHTER_COLORS[fid]};"></div></div>
-        <div class="fbar-val">${wr.toFixed(1)}%</div>
+        <div class="fbar-track"><div class="fbar-fill" style="width:${wr ?? 0}%;background:${FIGHTER_COLORS[fid]};"></div></div>
+        <div class="fbar-val">${fighterRate(wr, 1)}</div>
       </div>
     `;
   }).join("");
 
+  const badgeCls = b.receipt_valid ? "ok" : (b.kind === "builtin" ? "neutral" : (b.arch === "python" ? "accent" : "warn"));
+  const badgeTxt = b.receipt_valid ? "纯RL凭证 · SHA-256已验" : (b.kind === "builtin" ? "官方内置" : (b.arch === "python" ? "开放赛道" : "纯RL未通过"));
   document.getElementById("botDetailPane").innerHTML = `
     <div class="subbar">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
         <span style="font-size:17px;font-weight:750;letter-spacing:-0.2px;">${escHtml(b.name)}</span>
         <span class="pill accent">${escHtml(b.arch.toUpperCase())}</span>
-        <span class="pill ${b.receipt_valid ? "ok" : (b.kind === "builtin" ? "neutral" : "warn")}">
-          ${b.receipt_valid ? "纯RL凭证 · SHA-256已验" : (b.kind === "builtin" ? "官方内置" : "待核验")}
+        <span class="pill ${badgeCls}" title="${escHtml(b.receipt_message || "")}">
+          ${badgeTxt}
         </span>
         ${b.training_env_steps ? `<span class="card-sub">${fmtNum(b.training_env_steps)} 步 · ${b.training_wall_sec}s</span>` : ""}
       </div>
-      <button class="btn primary xs" onclick="quickExhibitionWith('${b.spec.replace(/'/g, "\\'")}')">用它打一场表演赛 →</button>
+      <button class="btn primary xs" onclick="quickExhibitionWith(${jsAttr(b.spec)})">用它打一场表演赛 →</button>
     </div>
+    ${b.kind === "submission" && !b.receipt_valid && b.receipt_message ? `<div class="card-sub" style="padding:0 2px;color:var(--warn);">核验状态：${escHtml(b.receipt_message)}</div>` : ""}
 
     <div class="kpi-strip">
-      <div class="kpi"><div class="kpi-top"><span class="kpi-l">生涯胜率</span></div><div class="kpi-v">${c.score_rate.toFixed(1)}%</div><div class="kpi-s">${c.wins}胜 · ${c.losses}负 · ${c.draws}平</div></div>
-      <div class="kpi"><div class="kpi-top"><span class="kpi-l">KO 击杀 / 被杀</span></div><div class="kpi-v"><span class="pos">${c.ko_kills}</span> / <span class="neg">${c.ko_deaths}</span></div><div class="kpi-s">K/D ${c.kd_ratio} · 超时胜 ${c.timeout_wins}</div></div>
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">生涯小局积分率</span></div><div class="kpi-v">${c.games ? c.score_rate.toFixed(1) + "%" : "—"}</div><div class="kpi-s">${c.wins}胜 · ${c.losses}负 · ${c.draws}平</div></div>
+      <div class="kpi"><div class="kpi-top"><span class="kpi-l">KO 击杀 / 被杀</span></div><div class="kpi-v"><span class="pos">${c.ko_kills}</span> / <span class="neg">${c.ko_deaths}</span></div><div class="kpi-s">K/D ${c.kd_ratio}${c.timeout_wins ? ` · 超时胜 ${c.timeout_wins}` : ""}</div></div>
       <div class="kpi"><div class="kpi-top"><span class="kpi-l">累计输出</span></div><div class="kpi-v">${fmtNum(c.total_damage_dealt)}</div><div class="kpi-s" title="累计自身掉血 -${fmtNum(c.total_hp_lost)} · 场均净血 ${c.net_hp_diff>=0?"+":""}${c.net_hp_diff}">掉血 -${fmtNum(c.total_hp_lost)} · 净 ${c.net_hp_diff>=0?"+":""}${Math.round(c.net_hp_diff)}</div></div>
       <div class="kpi"><div class="kpi-top"><span class="kpi-l">技巧与爆发</span></div><div class="kpi-v">${c.best_combo} Hits</div><div class="kpi-s">幽步 ${c.total_ghost_steps} · 灵替 ${c.total_escapes} · 反 ${c.total_counters} · 破 ${c.total_guard_breaks}</div></div>
     </div>
@@ -1657,6 +1696,8 @@ document.getElementById("btnRandomSeed").onclick = () => {
 
 document.getElementById("btnLaunchExhibition").onclick = async () => {
   bvnAudio.ensureCtx();
+  const seed = document.getElementById("exSeed"), delay = document.getElementById("exDelay");
+  if (!seed.reportValidity() || !delay.reportValidity()) return;
   showToast("正在生成 60 FPS 对局...");
   try {
     const data = await apiPost("/api/exhibition", {
@@ -1664,8 +1705,8 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
       p2_spec: document.getElementById("exP2Bot").value,
       p1_fighter: document.getElementById("exP1Fighter").value,
       p2_fighter: document.getElementById("exP2Fighter").value,
-      seed: parseInt(document.getElementById("exSeed").value || "42", 10),
-      obs_delay_frames: parseInt(document.getElementById("exDelay").value || "15", 10),
+      seed: seed.valueAsNumber,
+      obs_delay_frames: delay.valueAsNumber,
     });
     loadReplayObj(data);
     switchTab("theater");
@@ -1688,23 +1729,36 @@ document.getElementById("btnStartTourn").onclick = async () => {
       track: document.getElementById("newTournTrack").value,
       seeds: parseInt(document.getElementById("newTournSeeds").value, 10),
     });
+    const stopBtn = document.getElementById("btnStopTourn");
+    stopBtn.disabled = false;
+    stopBtn.onclick = async () => {
+      stopBtn.disabled = true;
+      try { await apiPost("/api/tournament/stop", {job_id: job.job_id}); }
+      catch (error) { showToast(error.message); }
+    };
     const poll = setInterval(async () => {
       try {
         const st = await apiGet("/api/tournament/status/" + job.job_id);
-        if (st.status === "done") {
+        if (st.live && st.status === "running") {
+          const r = st.live;
+          statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
+        }
+        if (st.status === "done" || st.status === "aborted") {
+          stopBtn.disabled = true;
           clearInterval(poll); btn.disabled = false;
-          statusEl.textContent = `已完成: ${st.tournament_id}`;
-          showToast(`锦标赛 ${st.tournament_id} 完成`);
+          statusEl.textContent = `${st.status === "aborted" ? "技术中止" : "已完成"} · ${st.tournament_id}`;
+          showToast(statusEl.textContent);
           activeTourn = { id: st.tournament_id };
           await loadAllData();
           switchTab("tournaments");
           switchTournSub("overview");
         } else if (st.status === "error") {
+          stopBtn.disabled = true;
           clearInterval(poll); btn.disabled = false;
           statusEl.textContent = "失败: " + st.error;
           showToast("锦标赛失败: " + st.error);
         }
-      } catch (e) { clearInterval(poll); btn.disabled = false; statusEl.textContent = e.message; }
+      } catch (e) { stopBtn.disabled = true; clearInterval(poll); btn.disabled = false; statusEl.textContent = e.message; }
     }, 1000);
   } catch (err) { btn.disabled = false; statusEl.textContent = err.message; }
 };
@@ -1950,11 +2004,7 @@ async function watchTournamentMatch(matchIndex) {
   bvnAudio.ensureCtx();
   showToast("正在加载 60 FPS 录像...");
   await watchReplay({
-    replay_path: m.replay_path,
-    p1_spec: m.p1_bot_spec, p2_spec: m.p2_bot_spec,
-    p1_fighter: m.p1_fighter, p2_fighter: m.p2_fighter,
-    seed: m.seed, obs_delay_frames: activeTourn.obs_delay_frames || 15,
-    p1_label: m.p1_bot, p2_label: m.p2_bot,
+    tournament_id: activeTourn.id, match_index: matchIndex, archived: true,
   });
 }
 
@@ -2022,11 +2072,14 @@ function loadReplayObj(data) {
 
 function renderTheaterStats() {
   const s = replay.stats;
+  const reason = String(s.finish_reason ?? "");
+  const winTxt = ![1, 2].includes(s.winner) ? (reason === "double_ko" || reason === "timeout" ? `平局 (${reason})` : `未决 (${reason})`) : (s.winner === 1 ? `P1 胜 (${reason})` : `P2 胜 (${reason})`);
   const p1Lost = Math.max(0, replay.p1.max_hp - s.p1_hp);
   const p2Lost = Math.max(0, replay.p2.max_hp - s.p2_hp);
   document.getElementById("p1CardTitle").textContent = `P1 · ${replay.p1.bot_name} (${replay.p1.name})`;
   document.getElementById("p2CardTitle").textContent = `P2 · ${replay.p2.bot_name} (${replay.p2.name})`;
   document.getElementById("p1Stats").innerHTML = [
+    ["对局结果", escHtml(winTxt)],
     ["输出 / 掉血", `<span class="pos">${s.p1_damage_dealt.toFixed(0)}</span> / <span class="neg">-${p1Lost.toFixed(0)}</span>`],
     ["剩余血量", `${Math.ceil(s.p1_hp)} / ${replay.p1.max_hp}`],
     ["命中 / 最高连段", `${s.p1_hits_landed} / ${s.p1_max_combo} Hits`],
@@ -2454,7 +2507,7 @@ function drawBvnHUD(fr) {
   ctx.fillRect(0, 0, 1200, 126);
 
   // Center arcade timer medallion
-  const rem = Math.max(0, (replay.round_time_frames || 3600) - fr.frame);
+  const rem = Math.max(0, (replay.round_time_frames ?? 3600) - fr.frame);
   ctx.save();
   ctx.fillStyle = "rgba(12, 16, 28, 0.86)";
   ctx.strokeStyle = "rgba(240, 182, 73, 0.65)";
@@ -2463,7 +2516,7 @@ function drawBvnHUD(fr) {
   ctx.roundRect(556, 12, 88, 56, 10);
   ctx.fill(); ctx.stroke();
   ctx.fillStyle = "#fef3c7"; ctx.font = "900 26px Consolas, monospace"; ctx.textAlign = "center";
-  ctx.fillText((rem / replay.fps).toFixed(1), 600, 44);
+  ctx.fillText(replay.round_time_frames === 0 ? "∞" : (rem / replay.fps).toFixed(1), 600, 44);
   ctx.fillStyle = "#94a3b8"; ctx.font = "bold 10px Consolas";
   ctx.fillText(`DELAY ${replay.obs_delay_frames}f`, 600, 61);
   ctx.restore();
@@ -2848,13 +2901,14 @@ function draw() {
     ctx.textAlign = "center";
     ctx.font = "900 54px 'Segoe UI', Impact, sans-serif";
     ctx.lineWidth = 6; ctx.strokeStyle = "rgba(0,0,0,0.9)";
-    const kTxt = replay.stats.finish_reason === "ko" ? "K.O." : (replay.stats.finish_reason === "double_ko" ? "DOUBLE K.O." : "TIME UP");
+    const reason = String(replay.stats.finish_reason ?? "");
+    const kTxt = reason === "ko" ? "K.O." : (reason === "double_ko" ? "DOUBLE K.O." : (reason === "timeout" ? "TIME UP" : (reason.includes("dq") ? "DQ" : "技术中止")));
     ctx.strokeText(kTxt, tx, 304);
-    ctx.fillStyle = replay.stats.finish_reason === "ko" ? "#fbbf24" : "#60a5fa";
+    ctx.fillStyle = reason === "ko" ? "#fbbf24" : "#60a5fa";
     ctx.fillText(kTxt, tx, 304);
     ctx.font = "700 20px 'Segoe UI', 'Microsoft YaHei UI', sans-serif";
     ctx.fillStyle = "#f8fafc";
-    const wl = replay.stats.winner === 0 ? "平局 DRAW" : (replay.stats.winner === 1 ? `胜者：P1 ${replay.p1.bot_name} · ${replay.p1.name}` : `胜者：P2 ${replay.p2.bot_name} · ${replay.p2.name}`);
+    const wl = ![1, 2].includes(replay.stats.winner) ? (reason === "double_ko" ? "双 KO" : (reason === "timeout" ? "平局" : "未决")) : (replay.stats.winner === 1 ? `胜者：P1 ${replay.p1.bot_name} · ${replay.p1.name}` : `胜者：P2 ${replay.p2.bot_name} · ${replay.p2.name}`);
     ctx.fillText(wl, tx, 348);
     if (activeStage) {
       ctx.font = "600 12px 'Segoe UI', sans-serif"; ctx.fillStyle = "#94a3b8";

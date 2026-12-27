@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from pathlib import Path
 
@@ -9,8 +10,9 @@ import numpy as np
 from .arena import TournamentRunner, play_match
 from .bot_api import SubprocessBotRunner
 from .budget import verify_training_receipt
-from .constants import DEFAULT_OBS_DELAY_FRAMES, NUM_ACTIONS, ROSTER
+from .constants import DECISION_TIMEOUT_MS, DEFAULT_OBS_DELAY_FRAMES, NUM_ACTIONS, ROSTER
 from .env import BvnDualEnv, BvnVecEnv
+from .replay import verify_replay
 
 
 def cmd_bench(args: argparse.Namespace) -> None:
@@ -35,20 +37,23 @@ def cmd_bench(args: argparse.Namespace) -> None:
 
 
 def cmd_match(args: argparse.Namespace) -> None:
-    rec = play_match(
-        args.p1,
-        args.p2,
-        p1_fighter=args.f1,
-        p2_fighter=args.f2,
-        seed=args.seed,
-        obs_delay_frames=args.delay,
-        timeout_ms=args.timeout_ms,
-        isolated=not args.in_process,
-        required_track=args.track,
-        replay_output_path=args.replay,
-    )
+    try:
+        rec = play_match(
+            args.p1,
+            args.p2,
+            p1_fighter=args.f1,
+            p2_fighter=args.f2,
+            seed=args.seed,
+            obs_delay_frames=args.delay,
+            timeout_ms=args.timeout_ms,
+            isolated=not args.in_process,
+            required_track=args.track,
+            replay_output_path=args.replay,
+        )
+    except ValueError as exc:
+        raise SystemExit(f"MATCH ABORTED: {exc}")
     winner_str = (
-        "DRAW"
+        ("DRAW" if rec.finish_reason == "double_ko" else "UNRESOLVED")
         if rec.winner == 0
         else (f"P1 ({rec.p1_bot})" if rec.winner == 1 else f"P2 ({rec.p2_bot})")
     )
@@ -69,20 +74,17 @@ def cmd_match(args: argparse.Namespace) -> None:
 
 
 def cmd_tournament(args: argparse.Namespace) -> None:
-    runner = TournamentRunner(
-        bots=args.bots,
-        fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
-        seeds_per_pair=args.seeds,
-        obs_delay_frames=args.delay,
-        timeout_ms=args.timeout_ms,
-        track=args.track,
-        max_env_steps=args.max_env_steps,
-        max_wall_sec=args.max_wall_sec,
-        isolated=not args.in_process,
-        output_dir=args.out,
-        save_replays=args.save_replays,
-    )
     try:
+        runner = TournamentRunner(
+            bots=args.bots,
+            fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
+            seeds_per_pair=args.seeds,
+            obs_delay_frames=args.delay,
+            timeout_ms=args.timeout_ms,
+            track=args.track,
+            isolated=True,
+            output_dir=args.out,
+        )
         res = runner.run()
     except ValueError as exc:
         raise SystemExit(f"TOURNAMENT ABORTED: {exc}")
@@ -94,12 +96,10 @@ def cmd_tournament(args: argparse.Namespace) -> None:
 def cmd_validate(args: argparse.Namespace) -> None:
     """Strictly validate a submitted bot inside an isolated subprocess referee."""
     receipt_info = ""
-    if args.track == "pure_rl" and not args.skip_receipt:
+    if args.track == "pure_rl":
         try:
             rec = verify_training_receipt(
                 args.bot,
-                max_env_steps=args.max_env_steps,
-                max_wall_sec=args.max_wall_sec,
                 expected_obs_delay=DEFAULT_OBS_DELAY_FRAMES,
             )
             receipt_info = (
@@ -113,7 +113,7 @@ def cmd_validate(args: argparse.Namespace) -> None:
         args.bot,
         required_track=args.track,
         timeout_ms=args.timeout_ms,
-        max_timeouts=15,
+        max_timeouts=1,
         max_illegal_actions=1,
     ) as runner:
         if runner.load_error is not None:
@@ -155,6 +155,13 @@ def cmd_validate(args: argparse.Namespace) -> None:
         )
 
 
+def cmd_verify_replay(args: argparse.Namespace) -> None:
+    try:
+        print(json.dumps(verify_replay(args.path)))
+    except (ValueError, OSError) as exc:
+        raise SystemExit(f"REPLAY VERIFICATION FAILED: {exc}")
+
+
 def cmd_dashboard(args: argparse.Namespace) -> None:
     from .dashboard_server import run_server
 
@@ -178,7 +185,7 @@ def main() -> None:
     p_match.add_argument("--f2", default="naruto", choices=ROSTER)
     p_match.add_argument("--seed", type=int, default=1)
     p_match.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
-    p_match.add_argument("--timeout-ms", type=float, default=5.0)
+    p_match.add_argument("--timeout-ms", type=float, choices=[DECISION_TIMEOUT_MS], default=DECISION_TIMEOUT_MS)
     p_match.add_argument("--track", choices=("open", "pure_rl"), default="open")
     p_match.add_argument("--in-process", action="store_true", help="Disable subprocess isolation (dev only)")
     p_match.add_argument("--replay", type=str, default=None)
@@ -187,25 +194,22 @@ def main() -> None:
     p_tourn = sub.add_parser("tournament", help="Run a fair full-matrix round-robin tournament")
     p_tourn.add_argument("--bots", nargs="+", required=True, help="List of bot specs")
     p_tourn.add_argument("--fighters", type=str, default="ichigo,naruto,sasuke,uryuu")
-    p_tourn.add_argument("--seeds", type=int, default=1, help="Seeds per matchup pair (16x2=32 games/seed; 5=160 games/pair)")
-    p_tourn.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
-    p_tourn.add_argument("--timeout-ms", type=float, default=5.0)
+    p_tourn.add_argument("--seeds", type=int, default=1, help="Seeds per matchup pair (16x2=32 BO3 series/seed)")
+    p_tourn.add_argument("--delay", type=int, choices=[DEFAULT_OBS_DELAY_FRAMES], default=DEFAULT_OBS_DELAY_FRAMES)
+    p_tourn.add_argument("--timeout-ms", type=float, choices=[DECISION_TIMEOUT_MS], default=DECISION_TIMEOUT_MS)
     p_tourn.add_argument("--track", choices=("open", "pure_rl"), default="open")
-    p_tourn.add_argument("--max-env-steps", type=int, default=10_000_000)
-    p_tourn.add_argument("--max-wall-sec", type=float, default=1800.0)
-    p_tourn.add_argument("--in-process", action="store_true", help="Disable subprocess isolation (dev only)")
     p_tourn.add_argument("--out", type=str, default="results/tournament")
-    p_tourn.add_argument("--save-replays", type=int, default=6)
     p_tourn.set_defaults(func=cmd_tournament)
 
     p_val = sub.add_parser("validate", help="Strictly validate a submitted bot in an isolated process")
     p_val.add_argument("bot", help="Bot spec or submission path")
     p_val.add_argument("--track", choices=("open", "pure_rl"), default="open")
-    p_val.add_argument("--max-env-steps", type=int, default=10_000_000)
-    p_val.add_argument("--max-wall-sec", type=float, default=1800.0)
-    p_val.add_argument("--skip-receipt", action="store_true", help="Skip receipt check (dev debug only)")
-    p_val.add_argument("--timeout-ms", type=float, default=5.0)
+    p_val.add_argument("--timeout-ms", type=float, choices=[DECISION_TIMEOUT_MS], default=DECISION_TIMEOUT_MS)
     p_val.set_defaults(func=cmd_validate)
+
+    p_replay = sub.add_parser("verify-replay", help="Replay the original input stream with the pinned native kernel")
+    p_replay.add_argument("path")
+    p_replay.set_defaults(func=cmd_verify_replay)
 
     p_dash = sub.add_parser("dashboard", help="Start the local Esports Hub & Replay Center")
     p_dash.add_argument("--host", default="127.0.0.1")

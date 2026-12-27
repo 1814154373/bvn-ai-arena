@@ -193,6 +193,15 @@ mod py_bindings {
 
     #[pymodule]
     pub fn _bvn_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
+        // Bind receipts to the compiled simulation sources across operating systems.
+        let sources = concat!(include_str!("config.rs"), include_str!("engine.rs"),
+            include_str!("engine/characters.rs"), include_str!("engine/boundaries.rs"),
+            include_str!("state.rs"), include_str!("vec_env.rs"), include_str!("lib.rs"),
+            include_str!("../Cargo.toml"), include_str!("../Cargo.lock"));
+        let normalized = sources.replace("\r\n", "\n");
+        let digest = m.py().import("hashlib")?.call_method1("sha256",
+            (pyo3::types::PyBytes::new(m.py(), normalized.as_bytes()),))?.call_method0("hexdigest")?;
+        m.add("KERNEL_SHA256", digest)?;
         m.add("OBS_DIM", OBS_DIM)?;
         m.add("NUM_ACTIONS", NUM_ACTIONS)?;
         m.add_class::<PyMatchEngine>()?;

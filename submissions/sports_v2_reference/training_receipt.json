@@ -1,0 +1,259 @@
+{
+  "receipt_version": "bvn_training_receipt_v2",
+  "bot_name": "sports_v2_reference",
+  "ruleset_id": "sports_v2",
+  "kernel_sha256": "cd6db55a018a43cf1a219d7436639bebc91c928a411e1e61e442e424d1f1e12d",
+  "ruleset_fingerprint": "6c0b4a7faaa0bfcaabad1e78910798f7b83ce363bd252995662402fe882c2b9d",
+  "obs_delay_frames": 15,
+  "seed": 407,
+  "num_envs": 16,
+  "max_env_steps": 65536,
+  "max_wall_sec": null,
+  "total_env_steps": 65536,
+  "wall_seconds": 39.2,
+  "total_episodes": 18,
+  "p1_wins": 0,
+  "p2_wins": 18,
+  "draws": 0,
+  "curve": [
+    {
+      "env_steps": 6560,
+      "wall_sec": 4.7,
+      "episodes": 0,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 13120,
+      "wall_sec": 8.55,
+      "episodes": 0,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 19664,
+      "wall_sec": 12.22,
+      "episodes": 4,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 26224,
+      "wall_sec": 16.3,
+      "episodes": 3,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 32768,
+      "wall_sec": 19.72,
+      "episodes": 1,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 39328,
+      "wall_sec": 25.11,
+      "episodes": 2,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 45872,
+      "wall_sec": 30.25,
+      "episodes": 3,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 52432,
+      "wall_sec": 33.39,
+      "episodes": 2,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 58992,
+      "wall_sec": 35.99,
+      "episodes": 2,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 65536,
+      "wall_sec": 38.9,
+      "episodes": 1,
+      "p1_win_rate": 0.0
+    }
+  ],
+  "model_file": "policy.onnx",
+  "model_sha256": "d5b5226a88ca5e03db656eff98d48a216ca0d4b5f864804005e8c93e75edffcc",
+  "meta": {
+    "algorithm": "Masked-PPO (gru, seq_len=8) + Dynamic Pool & Historical Self-Play",
+    "hidden": 16,
+    "seq_len": 8,
+    "lr": 0.0003,
+    "completed_updates": 64,
+    "policy_changed": true,
+    "training_args": {
+      "name": "sports_v2_reference",
+      "arch": "gru",
+      "seq_len": 8,
+      "out_dir": "submissions",
+      "num_envs": 16,
+      "rollout_len": 64,
+      "total_steps": 65536,
+      "until_interrupt": false,
+      "max_wall_sec": null,
+      "opponent": [
+        "builtin:L2",
+        "builtin:L3",
+        "selfplay"
+      ],
+      "opponent_checkpoint": null,
+      "checkpoint_interval": 10,
+      "delay": 15,
+      "hidden": 16,
+      "lr": 0.0003,
+      "gamma": 0.99,
+      "gae_lambda": 0.95,
+      "clip_coef": 0.2,
+      "vf_coef": 0.5,
+      "ent_coef": 0.015,
+      "ppo_epochs": 2,
+      "num_minibatches": 8,
+      "seed": 407,
+      "deterministic_eval": true,
+      "cpu": true
+    },
+    "opponent_pool": [
+      "builtin:L2",
+      "builtin:L3",
+      "selfplay"
+    ],
+    "opponent_artifacts": {
+      "builtin:L3": {
+        "baselines.py": "82f9ffbc7169b466bc99e76087e82218124e4be802a3bea859d69d9ca72e5dc0"
+      },
+      "builtin:L2": {
+        "baselines.py": "82f9ffbc7169b466bc99e76087e82218124e4be802a3bea859d69d9ca72e5dc0"
+      }
+    },
+    "opponent_draws": {
+      "builtin:L2": 10,
+      "builtin:L3": 13,
+      "selfplay": 11
+    },
+    "opponent_checkpoint_sha256": null,
+    "selfplay_history_choices": [
+      {
+        "update": 6,
+        "pool_index": 1
+      },
+      {
+        "update": 12,
+        "pool_index": 2
+      },
+      {
+        "update": 18,
+        "pool_index": 2
+      },
+      {
+        "update": 24,
+        "pool_index": 1
+      },
+      {
+        "update": 30,
+        "pool_index": 3
+      },
+      {
+        "update": 36,
+        "pool_index": 5
+      },
+      {
+        "update": 42,
+        "pool_index": 3
+      },
+      {
+        "update": 48,
+        "pool_index": 0
+      },
+      {
+        "update": 54,
+        "pool_index": 4
+      },
+      {
+        "update": 60,
+        "pool_index": 1
+      }
+    ],
+    "trainer_sha256": "ee05424b5b142179aafc30ab1580af28cbca5c5f8e98eb42814456a6ae602977",
+    "software": {
+      "numpy": "2.5.5",
+      "torch": "2.11.0+cpu",
+      "onnx": "1.24.0",
+      "onnxruntime": "1.32.0"
+    },
+    "device": "cpu",
+    "hardware": "x86_64",
+    "matchups": [
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ]
+    ],
+    "through_export_seconds": 42.57391438700142,
+    "stop_reason": "completed"
+  }
+}

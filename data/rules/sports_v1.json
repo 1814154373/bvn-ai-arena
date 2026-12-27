@@ -1,8 +1,8 @@
 {
-  "ruleset_id": "sports_v1",
-  "name": "BVN AI Arena Standard Competitive Rules (v1)",
+  "ruleset_id": "sports_v2",
+  "name": "Arena Competitive Rules v2",
   "fps": 60,
-  "round_time_frames": 3600,
+  "round_time_frames": 0,
   "obs_delay_frames": 15,
   "obs_delay_ms": 250,
   "auto_direct": false,
@@ -11,7 +11,11 @@
   "allow_assist": false,
   "allow_ghost_step": true,
   "training_mode": false,
-  "ghost_chain_damage_scales": [0.7, 0.4, 0.0],
+  "ghost_chain_damage_scales": [
+    0.7,
+    0.4,
+    0.0
+  ],
   "guard_startup_frames": 1,
   "guard_release_frames": 1,
   "allow_special_escape": true,
@@ -53,5 +57,9 @@
   "gravity": 1.15,
   "max_fall_speed": -22.0,
   "body_push_min_dist": 46.0,
-  "spawn_jitter_x": 120.0
+  "spawn_jitter_x": 120.0,
+  "hp_multiplier": 2.0,
+  "decision_timeout_ms": 250,
+  "series_wins": 2,
+  "stall_watchdog_frames": 3600
 }

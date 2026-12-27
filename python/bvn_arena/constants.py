@@ -1,9 +1,9 @@
+import json
 from enum import IntEnum
 from pathlib import Path
 
 OBS_DIM = 84
 NUM_ACTIONS = 19
-DEFAULT_OBS_DELAY_FRAMES = 15  # 250 ms at 60 FPS
 ROSTER = ("ichigo", "naruto", "sasuke", "uryuu")
 
 FIGHTER_NAMES = {
@@ -104,15 +104,28 @@ OBS_INDEX = {
 
 
 def default_data_dir() -> Path:
-    """Locate the repository data/ directory containing rules, maps, and fighter JSON specs."""
-    here = Path(__file__).resolve()
-    candidates = [
-        here.parents[2] / "data",
-        Path.cwd() / "data",
-    ]
-    for c in candidates:
-        if (c / "rules" / "sports_v1.json").exists():
-            return c
-    raise FileNotFoundError(
-        "Could not locate bvn-ai-arena data/ directory. Pass data_dir explicitly."
-    )
+    """Resolve canonical data from this installation, never from the caller's working directory."""
+    module_dir = Path(__file__).resolve().parent
+    # Maturin editable/source layout: <checkout>/python/bvn_arena/constants.py.
+    # Prefer the checkout over any stale _resources mirror dropped by maturin develop.
+    checkout = module_dir.parent.parent
+    if (
+        module_dir.parent.name == "python"
+        and (checkout / "pyproject.toml").is_file()
+        and (checkout / "data" / "rules" / "sports_v1.json").is_file()
+    ):
+        return checkout / "data"
+    packaged = module_dir / "_resources" / "data"
+    if (packaged / "rules" / "sports_v1.json").is_file():
+        return packaged
+    raise FileNotFoundError("bvn-ai-arena installation is missing its packaged rules; reinstall it.")
+
+
+def competition_rules(data_dir=None):
+    root = Path(data_dir) if data_dir else default_data_dir()
+    return json.loads((root / "rules" / "sports_v1.json").read_text(encoding="utf-8"))
+
+
+RULES = competition_rules()
+DEFAULT_OBS_DELAY_FRAMES = RULES["obs_delay_frames"]
+DECISION_TIMEOUT_MS = RULES["decision_timeout_ms"]

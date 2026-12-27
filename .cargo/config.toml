@@ -1,9 +1,9 @@
-# Auto-configured for local Windows Visual Studio 18 (2026) MSVC toolchain so plain
-# `cargo test`, `uv sync`, and `uv run` succeed without manually invoking vcvars64.bat.
-[target.x86_64-pc-windows-msvc]
-linker = "C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/bin/Hostx64/x64/link.exe"
-rustflags = [
-  "-C", "link-arg=/LIBPATH:C:/Program Files/Microsoft Visual Studio/18/Community/VC/Tools/MSVC/14.51.36231/lib/x64",
-  "-C", "link-arg=/LIBPATH:C:/Program Files (x86)/Windows Kits/10/lib/10.0.26100.0/ucrt/x64",
-  "-C", "link-arg=/LIBPATH:C:/Program Files (x86)/Windows Kits/10/lib/10.0.26100.0/um/x64",
-]
+# Do not pin a machine-local MSVC linker, compiler version or Windows SDK
+# here. Use Cargo/rustc's target defaults and the active VS developer shell.
+# scripts/build_core.ps1 and build_desktop.ps1 discover the installed x64
+# toolchain when launched from an ordinary Windows PowerShell.
+
+# Identify the current source tree to the wheel resource copier when several
+# checkouts share CARGO_TARGET_DIR. Cargo resolves "." against this config.
+[env]
+BVN_PACKAGING_WORKTREE = { value = ".", relative = true, force = true }

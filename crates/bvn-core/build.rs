@@ -1,0 +1,38 @@
+use std::{env, fs, io, path::PathBuf};
+
+fn main() -> io::Result<()> {
+    if env::var_os("CARGO_FEATURE_PYTHON").is_none() {
+        return Ok(());
+    }
+    // Only these redistributable resources belong in the wheel. Never copy optional media,
+    // user submissions, checkpoints or tournament outputs. The checkout remains authoritative.
+    // CARGO_TARGET_DIR may be shared by multiple worktrees. Cargo is allowed to
+    // reuse a precompiled build script. Never bake the old manifest path into it.
+    // The per-checkout value in .cargo/config.toml invalidates even a move to a
+    // different worktree whose inputs have *older* modification times.
+    println!("cargo:rerun-if-env-changed=BVN_PACKAGING_WORKTREE");
+    if env::var_os("BVN_PACKAGING_WORKTREE").is_none() {
+        // Direct builds that do not load this repository's Cargo config (e.g.
+        // --manifest-path from elsewhere) must refresh instead of using stale data.
+        println!("cargo:rerun-if-changed=.bvn-uncached-resource-probe");
+    }
+    let repo = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").expect("Cargo sets CARGO_MANIFEST_DIR")).join("../..");
+    let dest = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo sets OUT_DIR")).join("_resources");
+    for path in [
+        "data/rules/sports_v1.json",
+        "data/maps/standard_arena.json",
+        "data/fighters/ichigo.json",
+        "data/fighters/naruto.json",
+        "data/fighters/sasuke.json",
+        "data/fighters/uryuu.json",
+        "viewer/dashboard.html",
+        "viewer/index.html",
+    ] {
+        let source = repo.join(path);
+        println!("cargo:rerun-if-changed=../../{path}");
+        let target = dest.join(path);
+        fs::create_dir_all(target.parent().expect("resource has a parent"))?;
+        fs::copy(source, target)?;
+    }
+    Ok(())
+}
