@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .arena import TournamentRunner, play_match
-from .bot_api import SubprocessBotRunner
+from .bot_api import SubprocessBotRunner, historical_submission_reason
 from .budget import verify_training_receipt
 from .constants import (
     DECISION_TIMEOUT_MS,
@@ -26,7 +26,8 @@ def _strong_benchmark_spec() -> str | None:
     """Resolve the trained Strong RL benchmark directory when available."""
     cand = Path("submissions") / "strong_rl_benchmark"
     if (cand / "manifest.json").is_file() and (cand / "policy.onnx").is_file():
-        return str(cand)
+        if historical_submission_reason(cand) is None:
+            return str(cand)
     return None
 
 

@@ -11,6 +11,7 @@ import numpy as np
 
 from . import _bvn_core
 from .constants import (
+    NUM_ACTIONS,
     DEFAULT_OBS_DELAY_FRAMES,
     PUBLIC_MAPS,
     ROSTER,
@@ -129,6 +130,8 @@ def verify_training_receipt(
     # choice and without imposing a competition-wide training budget.
     if receipt.get("ruleset_id") != competition_rules(data_dir)["ruleset_id"]:
         raise ValueError("Training ruleset_id mismatch")
+    if type(receipt.get("num_actions")) is not int or receipt["num_actions"] != NUM_ACTIONS:
+        raise ValueError(f"Training receipt action space mismatch: expected {NUM_ACTIONS}")
     seed, width = receipt.get("seed"), receipt.get("num_envs")
     if type(seed) is not int or seed < 0 or type(width) is not int or width <= 0 or steps % width:
         raise ValueError("Inconsistent seed, num_envs or total_env_steps in training receipt")
@@ -364,6 +367,7 @@ class BudgetedVecEnv:
             "receipt_version": "bvn_training_receipt_v2",
             "bot_name": bot_name,
             "ruleset_id": self.ruleset_id,
+            "num_actions": NUM_ACTIONS,
             "kernel_sha256": _bvn_core.KERNEL_SHA256,
             "ruleset_fingerprint": self.ruleset_fingerprint,
             "obs_delay_frames": self.obs_delay_frames,

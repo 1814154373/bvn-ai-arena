@@ -30,6 +30,7 @@ from torch.distributions import Categorical
 from bvn_arena import (
     DEFAULT_OBS_DELAY_FRAMES,
     NUM_ACTIONS,
+    RULES,
     OBS_DIM,
     OBS_INDEX,
     BudgetedVecEnv,
@@ -214,6 +215,8 @@ def export_onnx_submission(
             {
                 "name": bot_name,
                 "type": "onnx",
+                "num_actions": NUM_ACTIONS,
+                "ruleset_id": RULES["ruleset_id"],
                 "model_path": "policy.onnx",
                 "deterministic": deterministic,
                 "mask_invalid_actions": True,

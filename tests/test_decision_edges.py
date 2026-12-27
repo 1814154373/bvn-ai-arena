@@ -11,16 +11,16 @@ from bvn_arena.replay import verify_replay
 def test_mask_excludes_even_extreme_finite_logits(tmp_path, deterministic):
     import onnx
     from onnx import TensorProto, helper, numpy_helper
-    output = numpy_helper.from_array(np.full((1, 19), -2e9, dtype=np.float32))
+    output = numpy_helper.from_array(np.full((1, 20), -2e9, dtype=np.float32))
     graph = helper.make_graph(
         [helper.make_node("Constant", [], ["logits"], value=output)], "low",
         [helper.make_tensor_value_info("obs", TensorProto.FLOAT, [1, 84])],
-        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 19])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 20])],
     )
     path = tmp_path / "policy.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9), path)
     bot = OnnxPolicyBot(str(path), deterministic=deterministic, mask_invalid_actions=True)
-    mask = np.zeros(19, dtype=bool)
+    mask = np.zeros(20, dtype=bool)
     mask[7] = True
     assert bot.act(np.zeros(84), mask) == 7
 
@@ -107,3 +107,79 @@ def test_open_track_submission_identity_covers_helpers_and_normalizes_eol(tmp_pa
     # Modifying a helper or binary asset must change the recorded identity.
     (sub / "utils" / "helper.py").write_bytes(b"ACT = 8\n")
     assert submission_identity(str(sub)) != id_lf
+
+
+def test_legacy_19_logit_policy_fails_before_first_decision(tmp_path):
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+    output = numpy_helper.from_array(np.zeros((1, 19), dtype=np.float32))
+    graph = helper.make_graph(
+        [helper.make_node("Constant", [], ["logits"], value=output)], "historical",
+        [helper.make_tensor_value_info("obs", TensorProto.FLOAT, [1, 84])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 19])],
+    )
+    path = tmp_path / "historical.onnx"
+    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], ir_version=9), path)
+    with pytest.raises(ValueError, match="action space 19.*20 actions"):
+        OnnxPolicyBot(path)
+
+
+def test_old_models_are_archived_not_loaded():
+    from pathlib import Path
+    from bvn_arena.bot_api import historical_submission_reason, load_bot_from_spec
+    from bvn_arena.budget import verify_training_receipt
+
+    root = Path(__file__).resolve().parents[1] / "submissions"
+    for name in ("ppo_gru_baseline", "sports_v2_reference"):
+        path = root / name
+        assert historical_submission_reason(path)
+        for spec in (path, path / "policy.onnx"):
+            with pytest.raises(ValueError):
+                load_bot_from_spec(str(spec))
+        with pytest.raises(ValueError):
+            verify_training_receipt(str(path))
+
+
+def test_action_19_replay_and_historical_compact_refusal(tmp_path):
+    from bvn_arena.replay import expand_replay, strip_replay_frames
+
+    sub = tmp_path / "down"
+    sub.mkdir()
+    (sub / "bot.py").write_text(
+        "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
+        "    def act(self, obs): return 19\n"
+        "def create_bot(): return Entry()\n",
+        encoding="utf-8",
+    )
+    # Fixed four-frame fixture: check the action protocol, not a slow
+    # watchdog-length fight. At frame 5, P2 deliberately returns an illegal
+    # value, which must be penalized by the actual referee.
+    invalid = tmp_path / "invalid"
+    invalid.mkdir()
+    (invalid / "bot.py").write_text(
+        "from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
+        "    def reset(self,*args,**kw): self.calls = 0\n"
+        "    def act(self, obs):\n"
+        "        self.calls += 1\n"
+        "        return 0 if self.calls <= 4 else 20\n"
+        "def create_bot(): return Entry()\n",
+        encoding="utf-8",
+    )
+    replay_path = tmp_path / "current.replay.json"
+    result = play_match(str(sub), str(invalid), replay_output_path=replay_path)
+    full = json.loads(replay_path.read_text(encoding="utf-8"))
+    assert len(full["actions"]) == 4 and all(pair[0] == 19 for pair in full["actions"])
+    assert not result.p1_dq and result.p2_dq and result.winner == 1
+    assert verify_replay(replay_path)["winner"] == result.winner
+    compact = strip_replay_frames(full)
+    assert compact["num_actions"] == 20
+    assert expand_replay(compact)["frames"] == full["frames"]
+    for key, value in (("kernel_sha256", "a" * 64),
+                       ("ruleset_fingerprint", "b" * 64),
+                       ("ruleset_id", "sports_v2"), ("num_actions", 19)):
+        altered = dict(compact, **{key: value})
+        with pytest.raises(ValueError, match="Historical compact replay"):
+            expand_replay(altered)
+    # Previously saved full frame streams remain viewable as historical evidence.
+    old_full = dict(full, ruleset_id="sports_v2", kernel_sha256="a"*64)
+    assert expand_replay(old_full)["frames"] == full["frames"]

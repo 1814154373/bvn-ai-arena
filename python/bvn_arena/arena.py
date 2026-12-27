@@ -28,6 +28,7 @@ from .constants import (
     DECISION_TIMEOUT_MS,
     DEFAULT_MAP_ID,
     DEFAULT_OBS_DELAY_FRAMES,
+    NUM_ACTIONS,
     ROSTER,
     RULES,
     competition_rules,
@@ -246,6 +247,7 @@ def _run_match_with_runners(
         replay["stats"].update(winner=winner, finish_reason=reason)
         replay["kernel_sha256"] = _bvn_core.KERNEL_SHA256
         replay["ruleset_fingerprint"] = compute_ruleset_fingerprint(data_dir)
+        replay["num_actions"] = NUM_ACTIONS
         replay["adjudication"] = {"winner": winner, "reason": reason,
                                   "p1_dq": w1.disqualified, "p2_dq": w2.disqualified}
         for key, spec, runner in (("p1", p1_spec, w1), ("p2", p2_spec, w2)):

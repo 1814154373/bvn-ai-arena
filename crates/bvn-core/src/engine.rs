@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod boundaries;
+#[cfg(test)]
+mod source_parity;
 mod characters;
 
 use crate::config::{CompiledFighter, Faction, GameDataBundle, MapConfig, RulesConfig};
@@ -298,11 +300,6 @@ impl MatchEngine {
                 }
             }
             FighterStateKind::Attack => {
-                if f.can_ghost_step(&self.rules) {
-                    mask[Action::GhostStep as usize] = true;
-                    mask[Action::Jump as usize] = true;
-                    mask[Action::JumpDown as usize] = true;
-                }
                 if let Some(m_idx) = f.current_move_idx {
                     let [cancel_s, cancel_e] = self.fighter_cfgs[i].moves[m_idx].spec.cancel_window;
                     if cancel_e > 0
@@ -335,6 +332,9 @@ impl MatchEngine {
         }
 
         self.character_input_mask(i, &mut mask);
+        let directional = f.can_ghost_step(&self.rules, &self.fighter_cfgs[i]);
+        mask[Action::GhostRise as usize] = directional;
+        mask[Action::GhostDown as usize] = directional;
         if self.mirror_p2 && i == 1 {
             mask.swap(Action::MoveLeft as usize, Action::MoveRight as usize);
         }
@@ -488,10 +488,26 @@ impl MatchEngine {
             }
         }
 
-        // 3. Ghost Step (幽步: cancel attack hit/block recovery into invuln blink)
+        // 3. Atomic directional movement: 17 rises, 19 lunges or dives according
+        // to the actual grounded state. Neither a prior action nor a hit is required.
+        // Snapshot both eligibility decisions before either can release opposing blockstun.
+        let directional = [0, 1].map(|i| matches!(actions[i], Action::GhostRise | Action::GhostDown)
+            && self.fighters[i].can_ghost_step(&self.rules, &self.fighter_cfgs[i]));
+        let origin = [self.fighters[0].x, self.fighters[1].x];
+        let mut fallback_facing = [self.fighters[0].facing, self.fighters[1].facing];
         for i in 0..2 {
-            if actions[i] == Action::GhostStep && self.fighters[i].can_ghost_step(&self.rules) {
-                self.trigger_ghost_step(i, prev[i], &mut events);
+            if directional[i] {
+                fallback_facing[i] = self.trigger_ghost_step(i, actions[i], origin[1-i], &mut events);
+            }
+        }
+        // Movement commits for both seats before either looks up the other's
+        // destination to turn. In particular, a simultaneous lunge may cross
+        // a rising opponent. Seat 0 must not look at an obsolete position.
+        let end = [self.fighters[0].x, self.fighters[1].x];
+        for i in 0..2 {
+            if directional[i] {
+                let dx = end[1-i] - end[i];
+                self.fighters[i].facing = if dx.abs() < 1e-4 { fallback_facing[i] } else { dx.signum() };
             }
         }
 
@@ -509,6 +525,13 @@ impl MatchEngine {
         let before_physics = [self.fighters[0].x, self.fighters[1].x];
         for i in 0..2 {
             self.integrate_physics(i);
+            // Competition rule: substituting into the air restores the air-action
+            // budget. Check after platform/floor contact at the destination, not
+            // the old location (or merely the opponent's pre-teleport height).
+            let f = &mut self.fighters[i];
+            if !f.on_ground && f.state == FighterStateKind::Substitution && f.state_frame == 1 {
+                f.jumps_left = FighterRuntime::FULL_JUMPS;
+            }
         }
 
         // 7. Grounded body pushbox separation (allows airborne cross-up!)
@@ -678,9 +701,8 @@ impl MatchEngine {
         f.ghost_landing_lag = false;
     }
 
-    fn trigger_ghost_step(&mut self, i: usize, direction: Action, events: &mut Vec<String>) {
+    fn trigger_ghost_step(&mut self, i: usize, direction: Action, opp_x: f32, events: &mut Vec<String>) -> f32 {
         let opp = 1 - i;
-        let opp_x = self.fighters[opp].x;
         let self_x = self.fighters[i].x;
         let margin = self.fighter_cfgs[i].config.body_width * 0.5 + 8.0;
 
@@ -699,11 +721,10 @@ impl MatchEngine {
 
         self.spend_stamina(i, self.rules.ghost_step_stamina_cost);
         self.fighters[i].qi = (self.fighters[i].qi - self.rules.ghost_step_qi_cost).max(0.0);
-        // Direction+L is a two-frame input chord on the fixed discrete ABI.
-        // Legacy Action 17 remains a horizontal ghost step; ↓+L after landing is a lunge.
-        let rising = direction == Action::Jump;
-        let falling = direction == Action::JumpDown && !self.fighters[i].on_ground;
-        let dir = if direction == Action::JumpDown && !falling
+        debug_assert!(matches!(direction, Action::GhostRise | Action::GhostDown));
+        let rising = direction == Action::GhostRise;
+        let falling = direction == Action::GhostDown && !self.fighters[i].on_ground;
+        let dir = if direction == Action::GhostDown && !falling
             && self_x > 95.0 && self_x < self.map.width - 95.0 {
             self.fighters[i].facing
         } else { dir };
@@ -711,13 +732,6 @@ impl MatchEngine {
             (self_x + dir * self.rules.ghost_step_distance).clamp(margin, self.map.width - margin)
         };
         self.fighters[i].x = new_x;
-        self.fighters[i].facing = if (opp_x - new_x).abs() < 1e-4 {
-            dir
-        } else if opp_x > new_x {
-            1.0
-        } else {
-            -1.0
-        };
         // The configured blink distance is the entire horizontal activation-frame delta.
         self.fighters[i].vx = 0.0;
         if rising {
@@ -729,17 +743,18 @@ impl MatchEngine {
             self.fighters[i].vy = self.rules.max_fall_speed;
             self.fighters[i].ghost_landing_lag = true;
             events.push(format!("p{}_ghost_dive", i + 1));
-        } else if direction == Action::JumpDown {
+        } else {
             events.push(format!("p{}_ghost_ground_lunge", i + 1));
-        } else if !self.fighters[i].on_ground {
-            self.fighters[i].vy = self.fighters[i].vy.max(0.0);
         }
-        if self.fighters[i].move_has_hit
+        // Cancel rewards belong to an active, connected cast; a free move from
+        // neutral must not consume a stale hit/guard flag from a finished attack.
+        let cancelling = self.fighters[i].state == FighterStateKind::Attack;
+        if cancelling && self.fighters[i].move_has_hit
             && self.fighters[opp].state == FighterStateKind::Hitstun
             && self.fighters[opp].combo_hits_taken > 0 {
             self.fighters[opp].ghost_chain_count += 1;
         }
-        if self.fighters[i].move_was_blocked && self.fighters[opp].state == FighterStateKind::Blockstun
+        if cancelling && self.fighters[i].move_was_blocked && self.fighters[opp].state == FighterStateKind::Blockstun
             && self.fighters[opp].blocked_by_cast == Some(self.fighters[i].cast_id) {
             // Release before simultaneous action dispatch: a buffered defensive dash keeps its i-frames.
             let f = &mut self.fighters[opp];
@@ -759,6 +774,7 @@ impl MatchEngine {
         self.fighters[i].invuln_frames = self.rules.ghost_step_invuln_frames;
         self.fighters[i].ghost_steps_used += 1;
         events.push(format!("p{}_ghost_step", i + 1));
+        dir // if both finish at the same x, keep a stable, mirrored direction
     }
 
     fn update_fighter_state_and_input(&mut self, i: usize, act: Action, prev: Action, events: &mut Vec<String>) {
@@ -1332,7 +1348,7 @@ impl MatchEngine {
             self.fighters[i].vy = 0.0;
             if !self.fighters[i].on_ground {
                 self.fighters[i].on_ground = true;
-                self.fighters[i].jumps_left = 2;
+                self.fighters[i].jumps_left = FighterRuntime::FULL_JUMPS;
                 let ghost_landing = self.fighters[i].ghost_landing_lag;
                 self.fighters[i].ghost_landing_lag = false;
                 // Cancel air-only moves upon landing
@@ -1462,6 +1478,11 @@ impl MatchEngine {
                 continue;
             }
             for b in (a + 1)..n {
+                // A spent projectile cannot clash again in this frame. Supers
+                // which survived a clash can still clear further normal shots.
+                if !self.projectiles[a].alive {
+                    break;
+                }
                 if !self.projectiles[b].alive
                     || self.projectiles[a].owner == self.projectiles[b].owner
                 {

@@ -187,7 +187,8 @@ class L3TacticalBot(FighterBot):
 
         # 3. Ghost step extend / cross-up on confirmed attack
         if can_ghost and self._rng.random() < 0.35:
-            return int(Action.GHOST_STEP)
+            return int(Action.GHOST_RISE if rel_dy > 0 or (self_state == 5 and dist < 45 and self._rng.random() < 0.3)
+                       else Action.GHOST_DOWN)
 
         # 4. Combo cancel continuation
         if self_state == 5 and move_connected:
@@ -336,7 +337,6 @@ class _OriginalComBot(FighterBot):
         self._opp_fighter_id = "naruto"
         self._step = 0
         self._prev_action = int(Action.NOOP)
-        self._pending_ghost = False
         self._combo_used_skills: set[str] = set()
         self._ghost_used_in_combo = 0
         self._guard_hold_frames = 0
@@ -349,7 +349,6 @@ class _OriginalComBot(FighterBot):
         self._opp_fighter_id = opp_fighter_id
         self._step = 0
         self._prev_action = int(Action.NOOP)
-        self._pending_ghost = False
         self._combo_used_skills = set()
         self._ghost_used_in_combo = 0
         self._guard_hold_frames = 0
@@ -479,13 +478,6 @@ class _OriginalComBot(FighterBot):
             self._just_woke_up -= 1
 
         move_name = self._move_name(move_id) if self_state == 5 else ""
-
-        # Complete two-frame directional ghost-step (B1) queued on the previous frame
-        if self._pending_ghost:
-            self._pending_ghost = False
-            if can_ghost and stamina >= 38.0 and self._allowed(action_mask, Action.GHOST_STEP):
-                self._ghost_used_in_combo += 1
-                return self._pick(Action.GHOST_STEP, action_mask)
 
         # 0. Faction escape under combo pressure (FighterAILogic.updateSpecialSkill)
         if can_escape and self._allowed(action_mask, Action.ESCAPE):
@@ -707,17 +699,16 @@ class _OriginalComBot(FighterBot):
             if (is_heavy_step or not on_ground) and self._prob(5.5, 9.5):
                 return self._pick(Action.BISHA, action_mask)
 
-        # Ghost-step cancel within damage-scaling budget (max 1-2 per combo; never waste 3rd 0%-damage step)
-        if can_ghost and not overload and stamina >= 38.0 and self._allowed(action_mask, Action.GHOST_STEP):
+        # Directional cancels are now atomic actions. Prefer the direction that
+        # matches the target's height; never consume a jump as a modifier.
+        ghost = Action.GHOST_RISE if rel_dy > 0.0 else Action.GHOST_DOWN
+        if can_ghost and not overload and stamina >= 38.0 and self._allowed(action_mask, ghost):
             if hell and self._ghost_used_in_combo < (2 if qi >= 160.0 else 1):
                 if is_heavy_step and qi >= 75.0 and self._prob(0.0, 5.2):
-                    if on_ground and self._allowed(action_mask, Action.JUMP_DOWN) and self._prob(0.0, 5.5):
-                        self._pending_ghost = True
-                        return self._pick(Action.JUMP_DOWN, action_mask)
                     self._ghost_used_in_combo += 1
-                    return self._pick(Action.GHOST_STEP, action_mask)
+                    return self._pick(ghost, action_mask)
             elif not hell and is_heavy_step and self._prob(0.8, 0.0):
-                return self._pick(Action.GHOST_STEP, action_mask)
+                return self._pick(ghost, action_mask)
 
         # Air combo cancel
         if not on_ground:

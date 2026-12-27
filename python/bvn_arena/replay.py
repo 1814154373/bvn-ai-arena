@@ -7,7 +7,7 @@ from typing import Any
 
 from . import _bvn_core
 from .budget import compute_ruleset_fingerprint
-from .constants import DECISION_TIMEOUT_MS, competition_rules
+from .constants import DECISION_TIMEOUT_MS, NUM_ACTIONS, competition_rules
 from .env import BvnDualEnv
 
 
@@ -22,6 +22,16 @@ def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
     """Deterministically reconstruct full per-frame snapshots from a compact replay."""
     if "frames" in replay and isinstance(replay["frames"], list) and replay["frames"]:
         return replay
+    # Historic full frames remain viewable without re-simulation. Compact
+    # streams are only meaningful under their exact original kernel/rules.
+    if replay.get("kernel_sha256") != _bvn_core.KERNEL_SHA256:
+        raise ValueError("Historical compact replay requires its original kernel")
+    if replay.get("ruleset_fingerprint") != compute_ruleset_fingerprint(data_dir):
+        raise ValueError("Historical compact replay requires its original ruleset")
+    if replay.get("ruleset_id") != competition_rules(data_dir)["ruleset_id"]:
+        raise ValueError("Historical compact replay requires its original ruleset_id")
+    if type(replay.get("num_actions")) is not int or replay["num_actions"] != NUM_ACTIONS:
+        raise ValueError("Historical compact replay requires its original action space")
     map_info = replay.get("map") or {}
     map_id = map_info.get("map_id") if isinstance(map_info, dict) else None
     env = BvnDualEnv(
@@ -35,10 +45,13 @@ def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
         map_id=map_id,
     )
     env.reset(replay["seed"])
-    for pair in replay.get("actions", []):
-        _, _, _, _, done, _ = env.step(int(pair[0]), int(pair[1]))
-        if done:
-            break
+    done = False
+    for pair in replay["actions"]:
+        if done or not isinstance(pair, list) or len(pair) != 2 or any(
+            type(a) is not int or not 0 <= a < NUM_ACTIONS for a in pair
+        ):
+            raise ValueError("Invalid input sequence or input after terminal frame")
+        _, _, _, _, done, _ = env.step(*pair)
     rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
     expanded = dict(replay)
     expanded["format_version"] = "bvn_replay_v1"
@@ -55,6 +68,10 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
         raise ValueError("Kernel mismatch or historical replay without kernel identity")
     if replay.get("ruleset_fingerprint") != compute_ruleset_fingerprint(data_dir):
         raise ValueError("Replay ruleset fingerprint mismatch")
+    if replay.get("ruleset_id") != competition_rules(data_dir)["ruleset_id"]:
+        raise ValueError("Replay ruleset_id mismatch")
+    if type(replay.get("num_actions")) is not int or replay["num_actions"] != NUM_ACTIONS:
+        raise ValueError("Replay action space mismatch")
     actions = replay["actions"]
     is_compact = replay.get("format_version") == "bvn_replay_compact_v1" and "frames" not in replay
     frames = None if is_compact else replay["frames"]
@@ -79,7 +96,7 @@ def verify_replay(path: str | Path, data_dir=None) -> dict:
     for index, pair in enumerate(actions):
         if index - last_damage_frame >= watchdog:
             raise ValueError("Input after no-damage watchdog")
-        if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < 19 for a in pair):
+        if done or len(pair) != 2 or any(type(a) is not int or not 0 <= a < NUM_ACTIONS for a in pair):
             raise ValueError("Invalid input sequence or input after terminal frame")
         _, _, _, _, done, info = env.step(*pair)
         if info["damage_dealt_p1"] or info["damage_dealt_p2"]:

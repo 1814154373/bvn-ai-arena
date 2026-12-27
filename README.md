@@ -4,7 +4,7 @@
 
 - **确定性 Rust 内核（`crates/bvn-core`）**：60Hz 固定步长、Rayon 多核并行 `VecEnv`（单机 10 万+ FPS）、通过 PyO3 暴露给 Python。
 - **0.25s 拟真竞技延迟**：内核原生维护 15 帧环形缓冲区，对手状态与敌方飞行道具强制延迟 **250ms（15 帧）**，己方状态 0 帧无延迟，杜绝超人 0 帧龟缩最优解。
-- **竞技规则内置（`sports_v2`）**：保留血/耐/气三资源、耐力 `<30` 过载、气量达到 60 点且耐力达到 25 点时可在命中或被防确认后幽步取消后摇、死神灵压爆发 vs 火影替身术、无限连红倒地保护、关闭自动回正与背击破防；已关闭变身与辅助系统。
+- **竞技规则（`sports_v3`）**：血、耐、气三种资源。单按 L 始终只请求瞬步；按住 W 或 S 再点 L 才是方向幽步。不要求上一招命中、被防，也不要求先出招。比赛不开自动回正，保留背击破防、灵压爆发／替身术和无限连倒地保护；不开放变身和辅助。
 - **初始四位对称角色**：黑崎·一护（全能）、漩涡·鸣人（机动压制）、宇智波·佐助（技巧防反 + 剑技弹波）、石田·雨龙（纯远程阵地），全部由 `data/fighters/*.json` 数据驱动。
 - **8 张原版 BVN 竞技地图（2 公开 + 6 隐藏盲测）**：直接从原版 BVN `.swf` 提取真实地形与高台几何。**2 张固定公开训练/常驻地图**（`shumatsu_no_tani` 终结之谷、`seireitei` 瀞灵廷）位于 `data/maps/`；**6 张正式竞赛盲测隐藏地图**（`las_noches`、`konoha_mura`、`konoha_roof`、`karakura`、`uchiha_mura`、`snowfield` 1800px 超宽图）位于 `data/maps/hidden/`，且隐藏图不参与 `compute_ruleset_fingerprint()`，正式赛揭晓时不破坏纯 RL 训练收据校验。
 - **三档官方基准 + 一键闯关 + 实时筛选榜单**：UI 与 `challenge` 阶梯统一精简为**低级基准 `COM_VeryHard`（`builtin:VERY_HARD`）、中级基准 `COM_Hell`（`builtin:HELL`）、高级基准 `Strong_RL`（放置于 `submissions/strong_rl_benchmark` 自动激活）**；支持固定锚点 BT-Elo、分层块 Bootstrap 95% 置信区间、统计并列分组（`T1/T2`）、实时/离线剔除或筛选任意 Bot 重算成绩（`rescore --exclude/--only` 与看板筛选标签）、4×4 角色克制热力图与 AI 战术五维画像。
@@ -16,14 +16,18 @@
 
 ## 源码、规则与历史结果
 
-- 原始私有基线提交：`8f7073f98f8092622a77c2e749b9c42ab873d3e0`。核对报告在 [docs/机制核对.md](docs/机制核对.md)（审计原件，不等同于已实现列表）；修复实现及其证据边界见 [docs/mechanics-repair.md](docs/mechanics-repair.md)。
-- 现有 `submissions/ppo_gru_baseline/policy.onnx` 与训练收据属于原始竞技机制的历史基准；规则修订不会自动使其成为重新训练好的新版本策略。旧模型保留，用新规则正式比较需统一重新训练、验证并组织新比赛。纯 RL 赛道校验会核对训练收据中的规则指纹，新规则下旧收据不能作为合规参赛依据；保留旧收据原样，不手工改写或绕过校验。
-- 已有比赛和录像原样保留在本机 `results/`，固定动作录像可供回顾；规则修订后同种子/同模型重新生成的比赛不能与旧成绩混记，也不能声称等价复现旧比赛。新比赛请使用新输出目录，记录引擎提交、规则和角色配置版本，正式榜单使用同版本及同一套赛内判罚，赛外训练无统一资源上限。历史结果与模型对照使用原始基线源码。
+[**本机竞技版与 Arena 的完整差异报告**](docs/竞技版对照总览.md)：方向幽步、四位角色 62 招、三个额外内核错误（普通弹座位差、空中替身跳数、同时幽步朝向），以及哪些数值仍缺同版实测。 冻结版本的[真人键盘矩阵 107/107](docs/sports_v3_acceptance_evidence.json)，0 失败、0 跳过；这证明 Arena 输入链，不等于 62 招逐帧还原原作。
+
+- 原始私有基线提交：`8f7073f98f8092622a77c2e749b9c42ab873d3e0`。[初次审计](docs/机制核对.md)和[历次战斗修复](docs/mechanics-repair.md)记录当时的行为。现役键位、AI 动作编码、资源口径和竞技版来源见[方向幽步与版本依据](docs/幽步规则与版本依据.md)。
+- `submissions/ppo_gru_baseline` 与 `submissions/sports_v2_reference` 都是旧协议制品。新版仍读 84 维观测，但输出从 19 变为 **20**；17 改义、19 是新动作。不能把旧 ONNX 补一个输出、修改收据或改版本标签冒充新模型。纯 RL 的新模型须在新版实际训练、导出并独立校验。开放赛道允许无需训练的 Python 策略；无 manifest 的脚本可能仍能返回合法整数 17，裁判无从知道作者把它理解成什么。作者必须按新动作表迁移、测试，并准确申报版本。旧模型和收据原样留作对照。
+- 原始比赛目录和录像不改。已有完整帧的历史录像可按存储帧观看；旧的紧凑动作流若要还原画面，须用原版本内核、规则和动作映射，不能用新版对旧动作 17 重新解释。不要跨规则恢复任务、合榜或比较同名 Bot 的重跑结果。新比赛新建输出目录，登记提交、内核和规则指纹。
 - [源码基线和本机媒体边界](docs/源码基线.md)：Git 仓库不分发原作图集、音频、原游戏、历史录像、训练检查点、桌面 EXE 或环境缓存；本机合法持有素材可以继续用于观战。这不影响无头竞技机制和安全测试。
 
-最新验收记录见 [云端综合验收](docs/云端验收-20261227.md)、[云端上午复验](docs/云端复验-20261227-上午.md) 与 [本机 Windows + CUDA 实机验收](docs/本机Windows验收-20261227.md)（已覆盖原生 Windows 编译/WebView2、RTX 5060 CUDA 训练、本机可选媒体及两项全矩阵独立 CLI 复演）。
+旧协议的验证记录：[云端综合验收](docs/云端验收-20261227.md)、[云端上午复验](docs/云端复验-20261227-上午.md)、[Windows 与 CUDA](docs/本机Windows验收-20261227.md)。这些是真实的旧版结果，不能证明新版键位、模型或安装包已经通过。
 
-新版 [轻量 GRU 参考模型](submissions/sports_v2_reference/NOTES.md) 附实际训练收据、复现命令和纯 RL 验收结果。
+正式 v3 有一份[轻量 GRU 流程基线与复现命令](submissions/sports_v3_reference/NOTES.md)：[官方训练脚本](starter_kit/train_ppo_baseline.py)、[本次训练收据](submissions/sports_v3_reference/training_receipt.json)。真实训练 16,384 步、16 次更新，0 个完整 episode；不是强度基准。首次并发验收出现单步超时；不放宽 250 ms，独立复验 720 决策通过（P99 48.470 ms，最大 238.518 ms）。模型及规则的完整指纹见[总览](docs/竞技版对照总览.md)。
+
+旧版[轻量 GRU 参考模型](submissions/sports_v2_reference/NOTES.md)可以参考训练方法，但其 19 动作权重和旧收据不能参加新版比赛。
 
 ## 快速开始
 
@@ -60,12 +64,13 @@ uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2
 
 启动本地看板 `uv run bvn-arena dashboard` 后访问 `http://127.0.0.1:8765/`：
 - 可浏览历届锦标赛总榜（含 95% CI、统计并列、实时点击剔除/筛选 Bot 重算）、4×4 角色热力图、AI 五维战术画像，并点击任意对局观看 60 FPS 逐帧回放（紧凑录像自动透明展开）；
-- 在「表演赛 & 开赛」页可键盘挑战 AI。A/D 移动，S 防御，K 跳跃，S+K 下台阶，L 瞬步，P 灵爆或替身。J/U/I 可配 W 或 S。正面贴身时，左或右配合 J/U 触发投技。招式命中或被防、气 ≥60 且耐 ≥25 时，单按 L 水平幽步，W+L 幽腾，S+L 地面幽突、空中幽坠。没接触时不能幽步。雨龙空 J/U/I 起手后可按住 W/S 抬高/压低箭路；佐助按住 J 接普通剑连，松开再点触发对应窗口的派生。单挑不提供辅助或变身。
-- 真人单挑使用独立的 `arena_live_v1`，双方开局 100 气，幽步耗气 60，替身回满耐力。真人输入参考 [5DPLAY 按键逻辑](https://github.com/5DPLAY-Game-Studio/BleachVsNaruto/blob/8289c07faf1941536b2a0f857823087fee854f66/CORE_KernelLogic/src/net/play5d/game/bvn/fighter/ctrler/FighterKeyCtrl.as) 和竞技版 3.8.8.6 的设置。J 投、U 投共用 Arena 的投技动作。正式 AI 赛事仍使用 `sports_v2`。
+- 在「表演赛 & 开赛」页挑战 AI：A/D 移动，S 防御，K 跳，S+K 下台阶，P 灵爆／替身；J/U/I 可配 W 或 S。**单按 L 是瞬步；按住 W 点 L 是幽腾（地／空上冲），按住 S 点 L 在地面是幽突、在空中是幽坠。** 不用先打到人或让对方挡住，空挥后也不用等命中提示；仍须自身可行动、气 ≥60、耐 ≥25。正面贴身时左／右配 J/U 可投；雨龙空 J/U/I 起手按 W/S 调箭路；佐助持续按 J 与松开再点的派生不同。
+- 真人单挑采用 `arena_live_v2`：开局 100 气，方向幽步耗 60 气、25 耐，替身回满耐。正式 AI 比赛采用 `sports_v3`：开局 0 气，方向幽步至少要有 60 气、25 耐，但实际扣 20 气、25 耐。两种预设的键位和动作号相同，不能用真人数字代表正式赛。
 - **真人开局**：进入剧场后，先确认看得到本局场景和双方，再点「我准备好了」或按 Enter。倒数 3、2、1 后才开战；准备期不消耗任何战斗帧，也不缓存按键。缺少本地美术时会单独提示简化画面，不会自动开打。切走浏览器标签再返回须重新确认，离开剧场则结束该场；这些限制不作用于 AI 锦标赛、训练或回放。
 - 更新已有 Windows 安装时，退出旧桌面窗口，同时更新项目的 `viewer/dashboard.html` 和对应的 Python 后端；如果 `.venv` 装的是旧 wheel，请在当前项目重新运行 `uv run --no-sync maturin develop --release` 后再打开。只替换桌面壳 EXE 或旧页面不会更新整个真人对战入口。
-- 真人输入回归可在无私有美术的环境运行：已有项目开发环境中安装 Playwright 与 Chromium 后，执行 `python scripts/check_human_controls.py` 一次跑完全部三组，也可分别执行 `python tests/dashboard_live_ready_browser.py`（慢图及准备门）、`python tests/dashboard_keyboard_duel.py`（幽步变体与角色专属输入）、`python tests/dashboard_human_controls_e2e.py`（和桌面相同的后端进程，四人正常开局、移动、命中再幽步）。可用 `BVN_BROWSER` 指定 Chromium 路径。
-- 四角色逐招验收和键位边界详见 [真人按键出招复验](docs/真人按键出招复验.md)，含 62 条角色招式、进阶派生、气耐限制和可复跑的完整矩阵。
+- 真人输入可不带原作美术复测：[方向幽步端到端用例](tests/dashboard_directional_ghost_e2e.py)从键盘检查三个地空分支及裸 L。慢加载开场检查见 `tests/dashboard_live_ready_browser.py`，其余角色进阶输入分别见 `tests/dashboard_keyboard_duel.py`、`tests/dashboard_human_controls_e2e.py`。已有 Chromium 和 Playwright 时，`python scripts/check_human_controls.py` 可依次跑完四组；可用 `BVN_BROWSER` 指定浏览器路径。
+- [竞技版四角色的 62 条招式对照](docs/竞技版四角色源码对照.md)列出哪些来自本机竞技版图鉴、哪些经 Arena 实跑、哪些仍缺同版本证据。
+- [四角色逐招复验（旧协议）](docs/真人按键出招复验.md)保留当时 62 条角色招式、派生与气耐记录；其中命中后由单 L 发幽步是旧错误规则的通过结果，不能当现行说明。
 - 也可以直接打开离线单文件回放器 [viewer/index.html](viewer/index.html) 加载完整帧 `.replay.json` / `.replay.json.gz`。
 
 ### 4. 让不同 AI Agent 自主搭建 RL Bot 并打擂台

@@ -1059,8 +1059,8 @@
               <span><span class="kbd-tag">S</span> 防御</span>
               <span><span class="kbd-tag">K</span> 跳 / 二段跳</span>
               <span><span class="kbd-tag">S+K</span> 下台阶</span>
-              <span><span class="kbd-tag">L</span> 瞬步 / 命中或被防后水平幽步 · S+L 幽突 / 幽坠 · W+L 幽腾</span>
-              <span class="pill neutral" id="liveGhostStatus">幽步：等招式命中或被防</span>
+              <span><span class="kbd-tag">L</span> 瞬步 · W+L 幽腾 · S+L 地面幽突 / 空中幽坠</span>
+              <span class="pill neutral" id="liveGhostStatus">方向技：W+L 幽腾；S+L 幽突／幽坠</span>
               <span><span class="kbd-tag">J/U/I</span> 普攻 / 技能 / 必杀（可配 W/S）</span>
               <span><span class="kbd-tag">P</span> 灵爆 / 替身</span>
               <span><span class="kbd-tag">←或→ + J/U</span> 贴身投</span>
@@ -1152,7 +1152,7 @@
           <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
             A / D 移动 · 按住 S 防御 · K 跳跃，再按二段跳 · S+K 下台阶<br>
             J 普攻 · U 技能 · I 必杀 · W / S 配合 J、U、I 出上下招<br>
-            L 平时瞬步；自己的招式命中或被防后，气 ≥60、耐 ≥25 时，单按 L 水平幽步；W+L 幽腾，S+L 地面幽突 / 空中幽坠。P 灵爆 / 替身<br>
+            单按 L 是瞬步。气 ≥60、耐 ≥25 且可行动时，W+L 在地面或空中使出幽腾，S+L 地面幽突 / 空中幽坠。都不要求先命中或被防。P 灵爆 / 替身<br>
             雨龙空 J/U/I 起手后，按住 W/S 调整出箭角度。佐助按住 J 可接普通剑连，松开再点可选特定派生。<br>
             面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。双方开局 100 气。
           </div>
@@ -1258,7 +1258,7 @@ const FIGHTER_LABELS = { ichigo: "一护", naruto: "鸣人", sasuke: "佐助", u
 const FIGHTER_FULL = { ichigo: "黑崎·一护", naruto: "漩涡·鸣人", sasuke: "宇智波·佐助", uryuu: "石田·雨龙" };
 const FIGHTER_COLORS = { ichigo: "#d96b27", naruto: "#c79118", sasuke: "#5b6ee1", uryuu: "#1b9aaa" };
 const STATE_NAMES = ["IDLE","WALK","JUMP","DASH","GUARD","ATTACK","HITSTUN","BLOCKSTUN","GUARD_BREAK","KNOCKDOWN","WAKEUP","SUBSTITUTION","REIATSU_BURST","GHOST_STEP"];
-const ACTION_NAMES = ["NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ","U","SU","WU","THROW","I","WI","SI","GHOST","ESCAPE"];
+const ACTION_NAMES = ["NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ","U","SU","WU","THROW","I","WI","SI","GHOST_RISE","ESCAPE","GHOST_DOWN"];
 
 const CANVAS_THEMES = {
   paper: {
@@ -2048,7 +2048,6 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
 const liveKeys = new Set();
 const liveTaps = [];
 let pendingDirection = 0;
-let bufferedGhost = null;
 const liveBindings = {
   KeyA:"left", KeyD:"right", KeyW:"up", KeyS:"down",
   KeyJ:"attack", KeyK:"jump", KeyL:"dash", KeyU:"skill", KeyI:"super", KeyO:"assist", KeyP:"escape",
@@ -2060,7 +2059,6 @@ function clearLiveKeys() {
   liveKeys.clear();
   liveTaps.length = 0;
   pendingDirection = 0;
-  bufferedGhost = null;
 }
 function heldDirections() {
   const held = new Set([...liveKeys].map(code => liveBindings[code]));
@@ -2089,14 +2087,6 @@ function canThrowHere(fighter, target) {
   const a = fighter.hurtbox, b = target.hurtbox;
   return Math.max(a.x1 - b.x2, b.x1 - a.x2) < 2;
 }
-// A short, cast-local buffer tolerates L just before contact in the 2-frame transport.
-// All eligibility/cost/contact decisions still come from the native simulation.
-const GHOST_BUFFER_FRAMES = 4;
-function ghostPair(f, tap, sustain) {
-  if (tap.up !== tap.down) return [tap.up ? 3 : 4, 17];
-  // A previous aim/jump frame is not an up/down chord if L was pressed alone.
-  return f.last_action === 3 || f.last_action === 4 ? [0,17] : [17,sustain];
-}
 function readHumanActions(fighter, target) {
   const held = heldDirections();
   const move = held.left === held.right ? 0 : held.left ? 1 : 2;
@@ -2108,14 +2098,7 @@ function readHumanActions(fighter, target) {
   const holdJ = fighter?.roster_index === 2 && !held.up && !held.down &&
     (liveKeys.has("KeyJ") || liveKeys.has("Numpad1"));
   const sword = ["attack_1","attack_2","attack_3","z_attack_4"].includes(name);
-  if (bufferedGhost && (tap || state !== 5 || fighter.cast_id !== bufferedGhost.cast ||
-                        fighter.state_frame > bufferedGhost.until)) bufferedGhost = null;
   if (!tap) {
-    if (bufferedGhost && fighter.can_ghost_step) {
-      const chord = bufferedGhost.tap;
-      bufferedGhost = null;
-      return ghostPair(fighter, chord, sustain);
-    }
     // Only while a native air shot is active: ↑/↓ means aim, never auto-jump in neutral.
     // The engine applies steering during pre-launch only; don't leak an extra input into recovery.
     if (fighter?.roster_index === 3 && state === 5 &&
@@ -2135,14 +2118,11 @@ function readHumanActions(fighter, target) {
   if (key === "escape") act = 18;
   if (key === "jump") act = down && !freeAir ? 4 : 3;
   if (key === "dash") {
-    if (fighter?.can_ghost_step) return ghostPair(fighter, tap, sustain);
-    if (state === 5) {
-      bufferedGhost = {tap, cast:fighter.cast_id, until:fighter.state_frame + GHOST_BUFFER_FRAMES};
-      return [sustain, sustain];
-    }
-    // In blockstun S is usually still held. L must reach the native defensive dash
-    // window, including a simultaneous opponent ghost that ends blockstun.
-    if ((down || up) && ![4,7,9,11].includes(state)) return [sustain, sustain];
+    // Send exactly one atomic input. The native engine checks state and meter.
+    // W/S here never inject an ordinary jump or drop-through; bare L stays Dash.
+    if (state === 7 && (up || down)) return [6, 6]; // original defender dash on release: never a stun-escaping ghost
+    if (up || down) return [up ? 17 : 19, sustain];
+    if (tap.up && tap.down) return [sustain,sustain]; // opposite modifiers: no guessed move
     act = 6;
   }
   if (key === "super") act = freeAir ? 14 : down ? 16 : up ? 15 : 14;
@@ -2335,6 +2315,7 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
   showLiveOpening("loading", "连接实战房间，比赛尚未开始…");
   try {
     const res = await apiPost("/api/play/start", {
+      input_protocol: 2, // 20 atomic actions; never play this UI against the legacy 19-action loop.
       p1_fighter: document.getElementById("liveP1Fighter").value,
       p2_fighter: document.getElementById("liveP2Fighter").value,
       p2_spec: document.getElementById("liveP2Bot").value,
@@ -2344,6 +2325,7 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
     });
     if (liveSession !== session) { discardLiveRoom(res.session_id); return; }
     session.session_id = res.session_id;
+    if (res.replay?.ruleset_id !== "arena_live_v2") throw new Error("对战服务仍使用旧版输入规则。请关闭旧服务，启动更新后的竞技场。");
     loadReplayObj(res.replay, false);
     showLiveOpening("loading", "正在准备场景和角色；双方停在第 0 帧…");
     const complete = await prepareLiveOpening(session, res.replay);
@@ -2779,8 +2761,8 @@ function renderTheaterStats() {
     const f = replay.frames.at(-1)?.fighters[0];
     const tag = document.getElementById("liveGhostStatus");
     if (f && tag) {
-      tag.textContent = f.can_ghost_step ? "可幽步：L / W+L / S+L"
-        : f.qi < 60 ? "幽步：气不足 60" : f.stamina < 25 ? "幽步：耐力不足 25" : "幽步：等招式命中或被防";
+      tag.textContent = f.can_ghost_step ? "方向技就绪：W+L 幽腾；S+L 幽突／幽坠"
+        : f.qi < 60 ? "幽步：气不足 60" : f.stamina < 25 ? "幽步：耐力不足 25" : "方向技：当前动作不可发动";
       tag.className = "pill " + (f.can_ghost_step ? "ok" : "neutral");
     }
   }
@@ -3307,7 +3289,7 @@ function drawBvnHUD(fr) {
     // Compact action + cooldown telemetry
     ctx.font = "600 10.5px Consolas";
     const esc = f.escape_cd > 0 ? `灵替CD:${(f.escape_cd/60).toFixed(1)}s` : "灵替就绪";
-    const subTxt = `输入:${ACTION_NAMES[f.last_action] || f.last_action} · 气:${Math.floor(f.qi)} · ${esc}${f.stamina_overload ? " [过载]" : ""}`;
+    const subTxt = `输入:${(f.last_action === 17 && !["sports_v3","arena_live_v2"].includes(replay.ruleset_id) ? "GHOST (legacy)" : ACTION_NAMES[f.last_action]) || f.last_action} · 气:${Math.floor(f.qi)} · ${esc}${f.stamina_overload ? " [过载]" : ""}`;
     ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(0,0,0,0.75)";
     ctx.strokeText(subTxt, isLeft ? x0 : x0 + barW, 92);
     ctx.fillStyle = "#cbd5e1";

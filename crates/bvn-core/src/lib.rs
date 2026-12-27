@@ -391,14 +391,14 @@ mod tests {
             eng.step(Action::Noop as u8, Action::Noop as u8);
         }
         assert!(eng.fighters[0].move_has_hit);
-        assert!(!eng.fighters[0].can_ghost_step(&eng.rules));
+        assert!(!eng.fighters[0].can_ghost_step(&eng.rules, &eng.fighter_cfgs[0]));
 
         // Raise qi >= 60: now ghost step triggers cleanly!
         eng.fighters[0].qi = 80.0;
-        assert!(eng.fighters[0].can_ghost_step(&eng.rules));
+        assert!(eng.fighters[0].can_ghost_step(&eng.rules, &eng.fighter_cfgs[0]));
         let (m1, _) = eng.current_action_masks();
-        assert!(m1[Action::GhostStep as usize], "action_mask must allow GhostStep when ready");
-        eng.step(Action::GhostStep as u8, Action::Noop as u8);
+        assert!(m1[Action::GhostRise as usize], "action_mask must allow GhostStep when ready");
+        eng.step(Action::GhostRise as u8, Action::Noop as u8);
         assert_eq!(eng.fighters[0].ghost_steps_used, 1);
         assert!((eng.fighters[0].qi - 60.0).abs() < 1e-3);
     }
@@ -419,7 +419,7 @@ mod tests {
         // At frame 0 (ground, 0 qi, neutral): cannot Bisha, GhostStep, Escape, or JumpDown
         assert!(!m1[Action::Bisha as usize]);
         assert!(!m1[Action::BishaSuper as usize]);
-        assert!(!m1[Action::GhostStep as usize]);
+        assert!(!m1[Action::GhostRise as usize]);
         assert!(!m1[Action::Escape as usize]);
         assert!(!m1[Action::JumpDown as usize]);
         assert!(m1[Action::Attack as usize]);

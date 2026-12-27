@@ -126,7 +126,7 @@ def test_seed_symmetric_spawn_and_zero_leak_action_mask() -> None:
     assert m1[Action.NOOP] and m1[Action.ATTACK] and m1[Action.GUARD]
     assert not m1[Action.BISHA]
     assert not m1[Action.BISHA_SUPER]
-    assert not m1[Action.GHOST_STEP]
+    assert not m1[Action.GHOST_RISE] and not m1[Action.GHOST_DOWN]
     assert not m1[Action.ESCAPE]
     assert not m1[Action.JUMP_DOWN]
     assert np.array_equal(m1, m2)
@@ -385,7 +385,7 @@ def test_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
     torch = pytest.importorskip("torch")
     pytest.importorskip("onnxruntime")
 
-    # A. Recurrent GRU ONNX policy: (obs [1, 84], h_in [1, 1, 32]) -> (logits [1, 19], h_out [1, 1, 32])
+    # A. Recurrent GRU ONNX policy: (obs [1, 84], h_in [1, 1, 32]) -> (logits [1, 20], h_out [1, 1, 32])
     class GruActor(torch.nn.Module):
         def __init__(self) -> None:
             super().__init__()
@@ -438,7 +438,7 @@ def test_stateful_gru_framestack_onnx_bots(tmp_path: Path) -> None:
         runner.reset("ichigo", "naruto", 0, 1)
         assert runner.act(np.zeros(OBS_DIM, dtype=np.float32), only_atk) == 7
 
-    # B. Frame-stacking ONNX policy: obs_seq [1, 4, 84] -> logits [1, 19]
+    # B. Frame-stacking ONNX policy: obs_seq [1, 4, 84] -> logits [1, 20]
     class StackActor(torch.nn.Module):
         def __init__(self) -> None:
             super().__init__()

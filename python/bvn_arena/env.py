@@ -12,6 +12,10 @@ from . import _bvn_core
 from .bot_api import FighterBot
 from .constants import DEFAULT_OBS_DELAY_FRAMES, NUM_ACTIONS, OBS_DIM, ROSTER, competition_rules, default_data_dir
 
+# Catch stale in-place extensions before the first simulation/official receipt.
+if _bvn_core.NUM_ACTIONS != NUM_ACTIONS or _bvn_core.OBS_DIM != OBS_DIM:
+    raise ImportError("Native BVN extension has a different action/observation ABI; rebuild or reinstall")
+
 
 class BvnDualEnv:
     """Two-player symmetric environment directly wrapping the Rust deterministic engine."""
@@ -50,7 +54,7 @@ class BvnDualEnv:
         return np.asarray(o1, dtype=np.float32), np.asarray(o2, dtype=np.float32)
 
     def action_masks(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return (mask_p1, mask_p2) bool arrays of shape (19,) derived strictly from self state."""
+        """Return (mask_p1, mask_p2) bool arrays of shape (20,) derived strictly from self state."""
         m1, m2 = self._core.current_action_masks()
         return np.asarray(m1, dtype=bool), np.asarray(m2, dtype=bool)
 
@@ -98,7 +102,7 @@ class BvnDualEnv:
 class BvnSingleAgentEnv(gym.Env):
     """Standard Gymnasium Env for training a single RL agent against a FighterBot opponent.
 
-    `info["action_mask"]` provides a zero-leak 19-dim bool mask of currently legal actions.
+    `info["action_mask"]` provides a zero-leak 20-dim bool mask of currently legal actions.
     """
 
     metadata = {"render_modes": []}

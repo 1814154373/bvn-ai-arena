@@ -1,0 +1,10 @@
+{
+  "name": "sports_v3_reference",
+  "type": "onnx",
+  "num_actions": 20,
+  "ruleset_id": "sports_v3",
+  "model_path": "policy.onnx",
+  "deterministic": true,
+  "mask_invalid_actions": true,
+  "arch": "gru"
+}
