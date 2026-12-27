@@ -451,13 +451,15 @@ def test_low_stamina_defender_recovers_before_next_throw():
     env = BvnDualEnv("ichigo", "ichigo", seed=42, map_id="standard_arena",
                      record_replay=True, mirror_p2=True)
     env.reset(42)
-    for n in range(1, 341):
+    # Longer measured dash moves the first wall grab to 313 and wakeup to 436.
+    for n in range(1, 461):
         defense = A.DASH if n == 1 or n > 95 else A.MOVE_LEFT if n == 95 else A.MOVE_RIGHT
         env.step(A.MOVE_RIGHT if n <= 203 else A.THROW, defense)
     frames = json.loads(env.export_replay_json("rush", "dash"))["frames"]
     target = [p(frame, 1) for frame in frames]
     down = [f for f in target if f["state"] == 9 and f["on_ground"]]
     assert min(f["stamina"] for f in target[200:260]) < 5
+    assert target[313]["state"] == 6 and target[436]["state"] == 10
     assert down and max(f["stamina"] for f in down) >= 25
     assert any(f["state"] == 10 for f in target)
     assert all(b["hp"] == a["hp"] for a, b in zip(target, target[1:]) if a["state"] in (9, 10))
@@ -846,3 +848,30 @@ def test_v5_escape_resource_and_refund(make, fighter, restores):
     assert post["stamina"] == (100 if restores else 0)
     assert post["hp"] == (at(frames,0,1)["hp"] if restores else pre["hp"])
     assert post["escape_cd"] == 0
+
+
+@pytest.mark.parametrize("case,action,axis", [
+    ("std_dash0", A.DASH, "x"), ("std_rise", A.GHOST_RISE, "y"),
+    ("std_g100", A.GHOST_DOWN, "x"),
+])
+def test_ichigo_measured_motion_at_each_sample(make, case, action, axis):
+    import gzip
+    from pathlib import Path
+    from zipfile import ZipFile
+
+    root = Path(__file__).resolve().parents[1]
+    with ZipFile(root / "audit/native3886-20261227/observations.zip") as archive:
+        trace = json.loads(gzip.decompress(archive.read(f"cases/{case}.json.gz")))
+    assert trace["ready"]["p1"] == "ichigo"
+    samples = trace["samples"]
+    start = next(i for i, sample in enumerate(samples) if not sample["p1"]["allowHit"])
+    assert start == 2
+    # Match the cast frame, not the original keyboard callback latency.
+    # Wide spacing excludes the arena's separate body pushout rules.
+    window = samples[start:55]
+    frames = replay(make(center=800, gap=500), {1: action}, end=len(window))
+    sign = 1 if axis == "x" else -1
+    for offset, sample in enumerate(window, 1):
+        expected = sign * (sample["p1"][axis] - samples[start]["p1"][axis])
+        assert at(frames, offset)[axis] - at(frames, 0)[axis] == pytest.approx(expected, abs=0.11)
+        assert (at(frames, offset)["invuln_frames"] > 0) == (not sample["p1"]["allowHit"])
