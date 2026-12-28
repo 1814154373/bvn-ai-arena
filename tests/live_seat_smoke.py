@@ -6,8 +6,23 @@ import subprocess
 import sys
 import time
 
-root = Path(__file__).resolve().parents[1]
+import shutil
+import uuid
+import _winapi
+
+# Exercise production launcher paths under a separate project. Only the installed
+# runtime is shared. No production clock, session, registry or kit can be edited.
+project = Path(__file__).resolve().parents[1]
+root = project/"results"/"qa_checks"/uuid.uuid4().hex[:10]
 seats = root/"results/seats"
+seats.mkdir(parents=True)
+(root/"scripts").mkdir()
+shutil.copyfile(project/"scripts/seat.py", root/"scripts/seat.py")
+shutil.copytree(project/"data",root/"data")
+shutil.copytree(project/"submissions/strong_rl_benchmark",root/"submissions/strong_rl_benchmark")
+subprocess.run([sys.executable, str(project/"scripts/package_training_kit.py"), str(seats/"session-kit.zip")],check=True)
+_winapi.CreateJunction(str(project/"results/seats/runtime"),str(seats/"runtime"))
+print("Isolated rehearsal",root,flush=True)
 created = []
 server = None
 
@@ -17,7 +32,7 @@ def connect():
     if server:
         server.stdin.close()
         server.wait(timeout=10)
-    server = subprocess.Popen([sys.executable, "-I", str(root/"scripts/seat.py"), "qa", "--sessions"],
+    server = subprocess.Popen([sys.executable, "-I", str(root/"scripts/seat.py"), "rehearsal", "--sessions"],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
 
@@ -38,7 +53,7 @@ def call(code, token="", fail=False):
 def fresh():
     msg = call("BVN_NEW")
     name, key = msg.split()[0], re.search(r"BVN_USE (\w+)", msg)[1]
-    assert name == "qa_" + key[:8]
+    assert name == "rehearsal_" + key[:8]
     created.append(name)
     print(name, flush=True)
     return key
@@ -61,6 +76,8 @@ def wait_for(token, expected, failed=False):
 
 
 try:
+    subprocess.run([sys.executable,"-I",str(root/"scripts/seat.py"),"--events","init"],
+                   stdout=subprocess.DEVNULL,check=True)
     connect()
     call("BVN_CLOCK", fail=True)
     a, b = fresh(), fresh()
@@ -129,3 +146,6 @@ finally:
             tmp = path.with_suffix(".qa.tmp")
             tmp.write_text(json.dumps(record))
             tmp.replace(path)
+
+    if (seats/"runtime").is_junction():
+        (seats/"runtime").rmdir()

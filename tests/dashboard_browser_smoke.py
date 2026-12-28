@@ -9,7 +9,7 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-from bvn_arena import TournamentRunner, default_data_dir
+from bvn_arena import TournamentRunner, default_data_dir, event_registry as events
 from bvn_arena.dashboard_server import ArenaHubService, make_handler
 
 
@@ -21,13 +21,26 @@ def run(root):
         shutil.copyfile(source / "viewer" / page, root / "viewer" / page)
     shutil.copytree(source / "tests/legacy_models" / "ppo_gru_baseline", root / "submissions" / "ppo_gru_baseline")
     svc = ArenaHubService(root)
+    # A new offline fixture registry keeps these cups scoped; no host registry is opened.
+    strong = "submissions/strong_rl_benchmark"
+    shutil.copytree(source/strong,root/strong)
+    from unittest.mock import patch
+    from zipfile import ZipFile
+    seats=root/"results/seats"
+    seats.mkdir(parents=True,exist_ok=True)
+    with ZipFile(seats/"kit.zip","w") as pack:
+        for file in ("SPEC.md","AGENT_PROMPT_TEMPLATE.md"):
+            pack.write(source/"starter_kit"/file,"starter_kit/"+file)
+    runtime=patch.object(events,"_runtime_signature",return_value={"test":"browser"})
+    runtime.start()
+    events.initialize(root)
     cup = svc.results_dir / "browser-fixture"
     res = TournamentRunner(
         ["builtin:VERY_HARD", "builtin:HELL", "builtin:L1_SPAM_ATTACK"],
         fighters=("ichigo",),
         maps=("shumatsu_no_tani",),
         replay_mode="compact",
-        output_dir=cup,
+        output_dir=cup, event_id="S1",
     ).run()
     replay = cup / res["matches"][0]["replay_path"]
     # An actual intentionally nonconforming entrant produces official DQ rounds after side swaps.
@@ -36,7 +49,7 @@ def run(root):
     (invalid / "bot.py").write_text("from bvn_arena import FighterBot\nclass Entry(FighterBot):\n"
         "    def act(self, obs): return -1\ndef create_bot(): return Entry()\n", encoding="utf-8")
     dq_cup = svc.results_dir / "dq-fixture"
-    dq = TournamentRunner([str(invalid), "builtin:L2"], fighters=("ichigo",), output_dir=dq_cup).run()
+    dq = TournamentRunner([str(invalid), "builtin:L2"], fighters=("ichigo",), output_dir=dq_cup,event_id="S1").run()
     full_replay = dq_cup / dq["matches"][0]["replay_path"]
     shutil.copyfile(full_replay, svc.results_dir / "sample.replay.json.gz")
     http = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(svc))
@@ -102,7 +115,13 @@ def run(root):
             expect(page.locator("#fighterMatrixHost")).to_contain_text("一护")
             expect(page.locator("#tacticalProfileHost")).to_contain_text("COM_Hell")
             print("PASS interactive bot subset filter, fixed BT anchor, 4x4 matrix and tactical profiles")
+            expect(page.locator("#archiveGrid")).not_to_contain_text("sample.replay.json.gz")
+            page.locator("#seasonSelect").select_option("all")
             expect(page.locator("#archiveGrid")).to_contain_text("sample.replay.json.gz")
+            page.locator("#seasonSelect").select_option("S1")
+            expect(page.locator("#archiveGrid")).not_to_contain_text("sample.replay.json.gz")
+            page.locator("#tournSelect").select_option("browser-fixture")
+            expect(page.locator("#archiveGrid .active")).to_contain_text("browser-fixture")
             page.locator("[data-tsub=matches]").click()
             page.locator("#seriesScores summary").click()
             first_series = res["series"][0]
@@ -194,8 +213,7 @@ def run(root):
             page.locator("[data-tab=play]").click()
             page.locator("#newTournName").fill("browser-invalid-track")
             page.locator("#newTournTrack").select_option("pure_rl")
-            page.locator("#btnStartTourn").click()
-            expect(page.locator("#tournJobStatus")).to_contain_text("启动失败 · 当前赛道请至少勾选 2 个选手")
+            expect(page.locator("#btnStartTourn")).to_be_disabled()
             expect(page.locator("#scheduleHint")).to_contain_text("共 0 场 BO3")
             page.locator("#newTournName").fill("browser-stop")
             page.locator("#newTournTrack").select_option("open")
@@ -231,6 +249,7 @@ def run(root):
         http.shutdown()
         http.server_close()
         worker.join(5)
+        runtime.stop()
 
 
 if __name__ == "__main__":

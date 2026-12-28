@@ -18,7 +18,7 @@ from zipfile import ZipFile
 from bvn_arena import event_registry as events
 
 ROOT = Path(__file__).resolve().parents[1] / "results" / "seats"
-RUNTIME = ROOT / "runtime"
+RUNTIME = (ROOT / "runtime").resolve()
 P = c.c_void_p
 D = w.DWORD
 
@@ -111,7 +111,8 @@ def clock(seat, start=False):
             if active >= 2:
                 raise ValueError("已有两名选手在工作，请稍后重试。你的计时尚未开始。")
             now = time.time()
-            record = dict(start=now, deadline=now + DURATION, end_tick=time.monotonic() + DURATION)
+            duration = (event.get("config") or {}).get("training_seconds",DURATION) if reg else DURATION
+            record = dict(start=now, deadline=now + duration, end_tick=time.monotonic() + duration)
             tmp = path.with_suffix(".tmp")
             tmp.write_text(json.dumps(record), encoding="utf8")
             tmp.replace(path)

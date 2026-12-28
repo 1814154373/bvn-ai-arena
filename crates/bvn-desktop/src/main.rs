@@ -373,7 +373,7 @@ fn main() {
     let url = format!("http://127.0.0.1:{}/", port);
     let event_loop = EventLoop::new();
     let window = WindowBuilder::new()
-        .with_title("BVN AI Arena — 训练中心 · Elo 联赛 · 招式分析")
+        .with_title("BVN AI Arena — 赛季管理 · Elo 联赛 · 跨届友谊赛")
         .with_inner_size(LogicalSize::new(1420.0, 880.0))
         .with_min_inner_size(LogicalSize::new(1040.0, 660.0))
         .build(&event_loop)

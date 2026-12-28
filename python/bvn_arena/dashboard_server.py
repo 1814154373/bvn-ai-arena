@@ -298,18 +298,23 @@ class ArenaHubService:
                 if not child.is_dir():
                     continue
                 event_of_run = events.event_of_run(self.root,child.name)
-                if event_id and event_of_run != event_id:
+                if event_id and event_of_run and event_of_run != event_id:
                     continue
                 lb_file = self._board(child)
                 record=events.run_record(self.root,child.name)
                 if (record and record["kind"]=="league" and record["status"]!="finished") or (directory(child) and (child/"league.pending").is_file() and not (record and record["status"]=="finished")):
-                    unfinished.append(child.name)
+                    if not event_id or event_id == event_of_run:
+                        unfinished.append(child.name)
                     continue
                 if not lb_file.is_file():
                     continue
                 try:
                     events.validate_board(self.root,child.name)
                     raw = json.loads(lb_file.read_text(encoding="utf-8"))
+                    # Unranked cups carry their owner in the board, not the frozen Elo registry.
+                    event_of_run = event_of_run or raw.get("event_id")
+                    if event_id and event_of_run != event_id:
+                        continue
                     norm = self._normalize_tournament_payload(child.name, raw)
                     lb = norm.get("leaderboard", [])
                     champ = norm["champion"]
@@ -320,7 +325,7 @@ class ArenaHubService:
                     tournaments.append(
                         {
                             "id": child.name,
-                            "event_id": event_of_run,
+                            "event_id": event_of_run, "kind":record["kind"] if record else "practice",
                             "mtime": mtime,
                             "updated_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
                             "track": norm.get("track", "open"),
@@ -375,7 +380,7 @@ class ArenaHubService:
         events.validate_board(self.root,t_id)
         raw = json.loads(lb_file.read_text(encoding="utf-8"))
         norm = self._normalize_tournament_payload(t_id, raw)
-        norm["event_id"] = events.event_of_run(self.root,t_id)
+        norm["event_id"] = events.event_of_run(self.root,t_id) or raw.get("event_id")
         if exclude_bots or include_bots or anchor:
             rescored = rescore_tournament_payload(
                 norm,
@@ -699,6 +704,13 @@ class ArenaHubService:
         }
 
     def get_or_generate_replay(self, req: dict[str, Any]) -> str:
+        if "friendly_id" in req:
+            key=req["friendly_id"]
+            if not isinstance(key,str) or not re.fullmatch("[0-9a-f]{32}",key):
+                raise ValueError("无效友谊赛")
+            folder=self.results_dir/"friendlies"/key
+            meta=json.loads((folder/"result.json").read_text("utf8"))
+            return self._read_archive(folder/"match.replay.json.gz",meta["replay_sha256"])
         rp = req.get("replay_path")
         expected_digest = None
         if "tournament_id" in req:
@@ -733,14 +745,123 @@ class ArenaHubService:
             raise ValueError("Invalid exhibition fighter or observation delay")
         with tempfile.TemporaryDirectory() as tmp:
             replay = Path(tmp) / "match.replay.json"
-            p1_resolved, p1_public = self._resolve_spec_pair(str(req.get("p1_spec", "")))
-            p2_resolved, p2_public = self._resolve_spec_pair(str(req.get("p2_spec", "")))
+            event = events.resolve_event(self.root,req.get("event_id"))
+            p1_resolved, p1_public = self._practice_spec(str(req.get("p1_spec", "")),event)
+            p2_resolved, p2_public = self._practice_spec(str(req.get("p2_spec", "")),event)
             play_match(p1_resolved, p2_resolved, f1, f2,
                        seed, delay, isolated=True,
                        replay_output_path=replay, data_dir=self.data_dir,
                        spec_labels={p1_resolved: p1_public, p2_resolved: p2_public},
                        map_id=map_id)
             return replay.read_text(encoding="utf-8")
+
+    def _practice_spec(self, spec, event):
+        if event:
+            folder = events.assert_assets(self.root,event,self.data_dir)
+            if spec=="submissions/"+STRONG:
+                return str(folder/STRONG),spec
+            if spec not in _ALL_ALLOWED_BUILTIN_SPECS:
+                entry = event["entrants"].get(spec.removeprefix("seat:"))
+                if not spec.startswith("seat:") or not entry or entry["state"]!="created" or events.is_qa(spec[5:]):
+                    raise ValueError("请使用本届选手，跨届对战请使用友谊赛")
+        return self._resolve_spec_pair(spec)
+
+    def preflight(self, event_id):
+        event = events.resolve_event(self.root,event_id)
+        if not event:
+            raise ValueError("请选择赛季")
+        errors, notes, eligible = [], [], []
+        try:
+            events.assert_assets(self.root,event,self.data_dir)
+        except (ValueError,OSError) as exc:
+            errors.append(str(exc))
+        records = {x["name"]:x for x in catalog(self.root,self.data_dir,event["event_id"])}
+        hashes = {}
+        for sid,entry in event["entrants"].items():
+            if events.is_qa(sid) or entry["state"] in ("withdrawn","failed"):
+                notes.append(sid+" 已排除")
+                continue
+            row = records.get(sid)
+            if entry["state"]=="pending" or (row and row.get("left")):
+                errors.append(sid+" 准备或训练中")
+            elif not row:
+                errors.append(sid+" 身份、目录或时钟异常")
+            elif row["status"]=="尚未开始":
+                notes.append(sid+" 未开始，开赛时撤回")
+            elif not row["league_eligible"]:
+                notes.append(sid+" 未入选 · "+row["status"])
+            else:
+                digest = row.get("hash")
+                if digest and digest in hashes:
+                    errors.append(sid+" 与 "+hashes[digest]+" 模型权重重复")
+                if digest:
+                    hashes[digest]=sid
+                eligible.append(sid)
+        if not eligible:
+            errors.append("没有合格的截止提交")
+        for run in event["runs"].values():
+            if run.get("status")=="finished":
+                try:
+                    events.validate_board(self.root,run["tournament_id"])
+                except (ValueError,OSError) as exc:
+                    errors.append("历史归档异常 · "+str(exc))
+        if event.get("legacy_history"):
+            notes.append("历史公开对抗只读")
+        if any(r["kind"]=="league" for r in event["runs"].values()):
+            notes.append("总赛已登记，不能重复开赛")
+        return dict(event_id=event["event_id"],errors=errors,notes=notes,eligible=sorted(eligible))
+
+    def friendly(self, req):
+        # Two explicit owners, independent of the currently selected season and standings.
+        specs=[]
+        owners=[]
+        for i in (1,2):
+            eid = events._season_id(req.get(f"event{i}"))
+            owner = events.resolve_event(self.root,eid)
+            sid = events._seat_id(req.get(f"seat{i}"))
+            path, public = self._practice_spec("seat:"+sid,owner)
+            owners.append(dict(event_id=eid,seat_id=sid,sha256=events._digest(Path(path)/"policy.onnx")))
+            specs.append((path,public))
+        if owners[0]["event_id"]==owners[1]["event_id"]:
+            raise ValueError("友谊赛请选择不同届的两名选手")
+        fighters=[req.get(f"p{i}_fighter") for i in (1,2)]
+        if any(f not in ROSTER for f in fighters):
+            raise ValueError("无效角色")
+        seed=_integer_option(req,"seed",42,0,(1<<53)-1)
+        arena=str(req.get("map_id","seireitei"))
+        if arena not in resolve_map_pool("all",data_dir=self.data_dir):
+            raise ValueError("无效地图")
+        dest=self.results_dir/"friendlies"
+        dest.mkdir(exist_ok=True)
+        key=uuid.uuid4().hex
+        with tempfile.TemporaryDirectory(dir=dest) as tmp:
+            rp=Path(tmp)/"match.replay.json"
+            play_match(specs[0][0],specs[1][0],*fighters,seed,DEFAULT_OBS_DELAY_FRAMES,
+                       isolated=True,replay_output_path=rp,data_dir=self.data_dir,
+                       spec_labels=dict(specs),map_id=arena)
+            blob=rp.read_bytes()
+            replay=json.loads(blob)
+            data=gzip.compress(blob,compresslevel=3)
+            (Path(tmp)/"match.replay.json.gz").write_bytes(data)
+            rp.unlink()
+            meta=dict(id=key,players=owners,seed=seed,map_id=arena,fighters=fighters,
+                      winner=replay["stats"]["winner"],created=time.time(),
+                      replay_sha256=hashlib.sha256(data).hexdigest())
+            (Path(tmp)/"result.json").write_text(json.dumps(meta),encoding="utf8")
+            Path(tmp).rename(dest/key)
+        return replay
+
+    def friendlies(self):
+        records=[]
+        for path in (self.results_dir/"friendlies").glob("*/result.json"):
+            if re.fullmatch("[0-9a-f]{32}",path.parent.name):
+                try:
+                    entry=json.loads(path.read_text("utf8"))
+                    if entry["id"]==path.parent.name and isinstance(entry["created"],(int,float)):
+                        records.append(entry)
+                except (OSError,ValueError,KeyError,TypeError):
+                    continue
+        return sorted(records,key=lambda r:r["created"],reverse=True)
 
     def _resolve_spec_pair(self, spec: str) -> tuple[str, str]:
         if spec in _ALL_ALLOWED_BUILTIN_SPECS:
@@ -762,7 +883,10 @@ class ArenaHubService:
         return self._resolve_spec_pair(spec)[0]
 
     def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
-        resume = req.get("resume", False)
+        req = dict(req)
+        resume = req.pop("resume", False)
+        if type(resume) is not bool:
+            raise ValueError("resume 需要布尔值")
         if resume:
             name = str(req.get("name", ""))
             if not re.fullmatch(r"[a-zA-Z0-9_\-一-鿿]+", name) or name.startswith("_") or name.endswith("_"):
@@ -770,6 +894,10 @@ class ArenaHubService:
             saved = self.results_dir/name
             marker=saved/"league.pending"
             registered=events.run_record(self.root,name)
+            if events.read_registry(self.root) is not None:
+                selected = events.resolve_event(self.root,req.get("event_id"))
+                if not registered or registered["event_id"] != selected["event_id"] or registered["kind"]!="league":
+                    raise ValueError("不能恢复其他赛季或未登记的总赛")
             if registered and registered.get("status")=="finished":
                 raise ValueError("本届总赛已完成，不重复计分")
             if registered and registered.get("request"):
@@ -796,14 +924,15 @@ class ArenaHubService:
                              + ", ".join(sorted(unknown)))
         bots = [str(b) for b in req.get("bots", [])]
         league = req.get("track") == "league"
-        event = events.resolve_event(self.root,req.get("event_id")) if league or req.get("event_id") else None
+        event = events.resolve_event(self.root,req.get("event_id"))
         event_id=event["event_id"] if event else None
-        event_assets=None
+        event_assets=events.assert_assets(self.root,event,self.data_dir) if event else None
         if league:
             if event:
+                if not resume and event["registration"]=="open" and event_id!=events.read_registry(self.root)["active_event_id"]:
+                    raise ValueError("请先激活该届或封存报名")
                 if event.get("legacy_history"):
                     raise ValueError("历史公开对抗不可以用新版裁判重赛")
-                event_assets=events.assert_assets(self.root,event,self.data_dir)
                 supplied=[b for b in bots if b.startswith("seat:")]
                 refs_set={"builtin:VERY_HARD","builtin:HELL","submissions/"+STRONG}
                 if any(b not in refs_set and (not b.startswith("seat:") or b[5:] not in event["entrants"]) for b in bots):
@@ -813,10 +942,10 @@ class ArenaHubService:
                     if not prior or prior["kind"]!="league":raise ValueError("恢复的比赛不属于该赛事")
                     wanted=prior["roster"]
                 else:
-                    records={e["name"]:e for e in catalog(self.root,self.data_dir,event_id)}
-                    pending=[e["seat_id"] for e in event["entrants"].values() if e["state"]=="pending" or (e["state"]=="created" and records.get(e["seat_id"],{}).get("status")=="计时中")]
-                    if pending:raise ValueError("本届仍有未完成席位: "+", ".join(pending))
-                    wanted=sorted(name for name,x in records.items() if x["league_eligible"])
+                    report = self.preflight(event_id)
+                    if report["errors"]:
+                        raise ValueError("开赛检查未通过 · "+" / ".join(report["errors"]))
+                    wanted=report["eligible"]
                 if supplied and sorted(supplied)!=sorted("seat:"+n for n in wanted):
                     raise ValueError("总赛名单由本届有效提交自动生成，不支持手动遗漏")
                 bots=["seat:"+n for n in wanted]
@@ -861,9 +990,15 @@ class ArenaHubService:
         if not resume and out_dir.exists() and any(out_dir.iterdir()):
             raise ValueError("Tournament output directory must be empty")
         if event and not league:
+            if events.run_record(self.root,safe_name):
+                raise ValueError("名称已由正式赛事保留")
+            if anchor==STRONG:
+                raise ValueError("普通比赛不能冒用总赛 Elo")
             for b in bots:
-                if b.startswith("seat:") and b[5:] not in event["entrants"]:
-                    raise ValueError("异届席位不能计入本届")
+                if b not in _ALL_ALLOWED_BUILTIN_SPECS and b!="submissions/"+STRONG and not b.startswith("seat:"):
+                    raise ValueError("请选择本届已登记的模型")
+                if b.startswith("seat:") and (events.is_qa(b[5:]) or event["entrants"].get(b[5:],{}).get("state")!="created"):
+                    raise ValueError("席位不属于本届有效名单")
         resolved_pairs = [(str(event_assets/STRONG), b) if event_assets and b=="submissions/"+STRONG else self._resolve_spec_pair(b) for b in bots]
         if event and league:
             hashes={b[5:]:events._model_hashes(Path(r)) for r,b in resolved_pairs if b.startswith("seat:")}
@@ -940,7 +1075,7 @@ class ArenaHubService:
                         workers=workers,
                         replay_mode=replay_mode,
                         anchor=anchor,
-                        event_id=event_id if league and event else None,
+                        event_id=event_id,
                     )
                     result = runner.run(progress=progress, abort=stop.is_set)
                     if league and result["status"] == "finished":
@@ -981,7 +1116,8 @@ class ArenaHubService:
         delay = _integer_option(req, "obs_delay_frames", DEFAULT_OBS_DELAY_FRAMES, 0, 60)
         map_id = str(req.get("map_id") or "seireitei").strip()
         resolve_map_pool(map_id, data_dir=self.data_dir)
-        p2_resolved, _ = self._resolve_spec_pair(str(req.get("p2_spec", "builtin:VERY_HARD")))
+        event = events.resolve_event(self.root,req.get("event_id"))
+        p2_resolved, _ = self._practice_spec(str(req.get("p2_spec", "builtin:VERY_HARD")),event)
         ai_bot = load_bot_from_spec(p2_resolved)
         sig = inspect.signature(ai_bot.act)
         params = [
@@ -1319,6 +1455,13 @@ def make_handler(service: ArenaHubService):
                 if path == "/api/events":
                     self._send_json(HTTPStatus.OK, events.summary(service.root))
                     return
+                if path == "/api/preflight":
+                    eid=urllib.parse.parse_qs(parsed.query).get("event_id",[None])[0]
+                    self._send_json(HTTPStatus.OK,service.preflight(eid))
+                    return
+                if path == "/api/friendlies":
+                    self._send_json(HTTPStatus.OK,service.friendlies())
+                    return
                 if path == "/api/training":
                     event=events.resolve_event(service.root,urllib.parse.parse_qs(parsed.query).get("event_id",[None])[0])
                     eid=event["event_id"] if event else None
@@ -1387,6 +1530,9 @@ def make_handler(service: ArenaHubService):
                     events.mutate(service.root,body.get("action"),body.get("event_id"),data_dir=service.data_dir,
                         seat_id=body.get("seat_id"),model_label=body.get("model_label"),model_version=body.get("model_version"),conversation_id=body.get("conversation_id"))
                     self._send_json(HTTPStatus.OK,events.summary(service.root))
+                    return
+                if path == "/api/friendly":
+                    self._send_json(HTTPStatus.OK,service.friendly(body))
                     return
                 if path == "/api/tournament/stop":
                     self._send_json(HTTPStatus.OK, service.stop_job(str(body.get("job_id", ""))))

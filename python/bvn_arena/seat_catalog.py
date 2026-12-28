@@ -34,7 +34,7 @@ def seats(root, event_id=None, *, all_events=False):
     event = None if all_events else events.resolve_event(root,event_id)
     if event is not None:
         for name, entry in event["entrants"].items():
-            if entry["state"] != "created" or not regular(base/(name+".id")) or not directory(base/name):
+            if events.is_qa(name) or entry["state"] != "created" or not regular(base/(name+".id")) or not directory(base/name):
                 continue
             clock = base/(name+".clock.json")
             if not clock.exists():

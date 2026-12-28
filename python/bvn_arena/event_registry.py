@@ -5,6 +5,9 @@ from contextlib import contextmanager
 import hashlib
 import json
 import os
+import platform
+import subprocess
+import sys
 from pathlib import Path
 import re
 import tempfile
@@ -177,6 +180,24 @@ def _board(root, run_id):
 
 
 
+def season_config(kit):
+    with ZipFile(kit) as archive:
+        tools = {name:hashlib.sha256(archive.read(name)).hexdigest()
+                 for name in archive.namelist() if name.startswith("starter_kit/") and name.endswith(".py")}
+    gpu = None
+    try:
+        info = subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total,driver_version",
+                               "--format=csv,noheader"], capture_output=True, timeout=4, text=True,
+                              creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+        if info.returncode == 0:
+            gpu = info.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired, UnicodeError):
+        pass
+    return dict(training_seconds=2700, cpu=platform.processor() or platform.machine(),
+                logical_cpus=os.cpu_count(), gpu=gpu, python=sys.version.split()[0],
+                trainer_sha256=_stable_digest(tools), tools=tools, maps="all", seeds=1, elo_k=16)
+
+
 def _prepare_event(root, event_id, data_dir=None, *, history=None):
     """Snapshot public kit and exact Strong baseline; never modify prior season assets."""
     from .budget import verify_training_receipt
@@ -209,7 +230,7 @@ def _prepare_event(root, event_id, data_dir=None, *, history=None):
             old = seats / seat_id / "submissions" / STRONG
             if _model_hashes(old) != bench:
                 raise ValueError("S1 强基准不匹配历史冻结证据")
-    event = dict(event_id=event_id, created_at=_now(), registration="sealed" if history else "open", legacy_history=bool(history),
+    event = dict(event_id=event_id, created_at=_now(), config=None if history else season_config(kit), registration="sealed" if history else "open", legacy_history=bool(history),
                  kit_sha256=kit_hash, strong_benchmark=bench, runtime_signature=_runtime_signature(root), entrants={}, runs={},
                  baseline_note="三档基准按赛事冻结；旧公开头对头未使用这些基准。" if history else "",
                  **sig)
@@ -276,17 +297,26 @@ def mutate(root, action, event_id=None, *, data_dir=None, seat_id=None, model_la
                 raise ValueError(f"下一届应为 {expected}")
             events[event_id] = _prepare_event(root,event_id,data_dir)
             reg["active_event_id"] = event_id
-        elif action in ("activate","close","label","link-history"):
+        elif action in ("activate","close","label","link-history","archive"):
             event_id = _season_id(event_id)
             if event_id not in events:
                 raise ValueError("赛事不存在")
             e = events[event_id]
-            if action == "activate":
+            if action == "archive":
+                if e.get("legacy_history") or e.get("archived_at"):
+                    raise ValueError("该届已经归档")
+                finals = [r for r in e["runs"].values() if r["kind"]=="league"]
+                if not finals or any(r["status"]!="finished" for r in finals):
+                    raise ValueError("须在总赛完成后归档")
+                for run in finals:
+                    validate_board(root, run["tournament_id"])
+                e["archived_at"] = _now()
+            elif action == "activate":
                 if e["registration"] != "open":
                     raise ValueError("赛事已封存，不能重新报名")
                 reg["active_event_id"] = event_id
             elif action == "close":
-                if any(x["state"]=="pending" for x in e["entrants"].values()):
+                if any(x["state"]=="pending" and not is_qa(x["seat_id"]) for x in e["entrants"].values()):
                     raise ValueError("仍有席位准备中，请稍后封存")
                 _withdraw_unstarted(root,e,"organizer_sealed_before_start")
                 e["registration"] = "sealed"
@@ -344,7 +374,13 @@ def find_entrant(root, seat_id):
     return None, None
 
 
+def is_qa(name):
+    return name == "qa" or name.startswith("qa_")
+
+
 def reserve_entrant(root, seat_id, harness):
+    if is_qa(seat_id) or is_qa(harness):
+        raise ValueError("QA 席位只允许在独立测试环境中使用专用测试代号")
     _seat_id(seat_id)
     _seat_id(harness)
     with _locked(root):
@@ -423,11 +459,11 @@ def bind_run(root,event_id,run_id,seat_ids,hashes,request=None):
             raise ValueError("赛事记录ID已存在")
         if event.get("legacy_history"):
             raise ValueError("S1 为历史公开对抗，只读保留；不能用新裁判冒充旧届重赛")
-        if any(e["state"]=="pending" for e in event["entrants"].values()):
+        if any(e["state"]=="pending" and not is_qa(e["seat_id"]) for e in event["entrants"].values()):
             raise ValueError("仍有新席位正在准备，请稍后再开赛")
         _withdraw_unstarted(root,event,"tournament_sealed_before_start")
         for sid,e in event["entrants"].items():
-            if e["state"]=="created":
+            if e["state"]=="created" and not is_qa(sid):
                 clock=Path(root)/"results"/"seats"/(sid+".clock.json")
                 if not clock.is_file():
                     continue  # prepared but never started; excluded, not counted
@@ -440,7 +476,7 @@ def bind_run(root,event_id,run_id,seat_ids,hashes,request=None):
             raise ValueError("无有效的唯一参赛名单")
         for sid in seat_ids:
             e=event["entrants"].get(sid)
-            if not e or e["state"] != "created":
+            if not e or is_qa(sid) or e["state"] != "created":
                 raise ValueError("名单包含异届或无效席位")
             if e.get("frozen_submission") and e["frozen_submission"]!=hashes[sid]:
                 raise ValueError("已冻结提交不可替换")
@@ -518,6 +554,8 @@ def _comparison_record(root,event, run, board):
                   adjudicator=event.get("adjudicator_sha256"),anchor=board.get("anchor_bot") or (board.get("bt_stats") or {}).get("anchor"),
                   kind=run["kind"],benchmark=(event["strong_benchmark"] if run["kind"]=="league" else None),
                   scripted_baseline=(event["scripted_baseline_sha256"] if run["kind"]=="league" else None))
+    from .scoring import compute_tactical_profiles
+    profiles = compute_tactical_profiles(board.get("matches", []), list(event["entrants"]))
     rows=[]
     for row in board.get("leaderboard",[]):
         entry=event["entrants"].get(row.get("bot"))
@@ -532,6 +570,7 @@ def _comparison_record(root,event, run, board):
             pass
         verified=entry.get("verified_cumulative",{})
         rows.append({"seat_id":entry["seat_id"],"harness":entry["harness"],"model_label":entry.get("model_label"),
+                     "model_version":entry.get("model_version"), "tactics":profiles[entry["seat_id"]],
                      **{k:row.get(k) for k in ("rank","elo","wins","losses","unresolved_series",
                          "per_fighter_wr","score_rate")},
                       "steps":row.get("training_env_steps"),"seconds":row.get("training_wall_sec"),
@@ -541,6 +580,28 @@ def _comparison_record(root,event, run, board):
     return dict(event_id=event["event_id"],tournament_id=run["tournament_id"],comparison_key=_stable_digest(semantic),
                 ruleset_fingerprint=semantic["ruleset_fingerprint"],kernel_sha256=semantic["kernel_sha256"],
                 elo_anchor=semantic["anchor"] or (STRONG if run["kind"]=="league" else None),rows=rows)
+
+
+def lifecycle(root, event, runs):
+    if any(r["status"]=="invalid_archive" for r in runs):
+        return "归档异常"
+    if event.get("legacy_history") or event.get("archived_at"):
+        return "已归档"
+    for run in runs:
+        if run["kind"]=="league":
+            if run["status"]=="finished":
+                return "已结束"
+            try:
+                with run_lease(root,run["tournament_id"]):
+                    return "待恢复"
+            except ValueError:
+                return "比赛中"
+    from .seat_catalog import seats
+    if any(left for _,left in seats(root,event["event_id"])):
+        return "训练中"
+    if event["registration"]=="sealed":
+        return "等待比赛"
+    return "报名中" if event["entrants"] else "筹备中"
 
 
 def summary(root):
@@ -553,24 +614,26 @@ def summary(root):
         for run in event["runs"].values():
             item={k:v for k,v in run.items() if k!="request"}
             path=_board(root,run["tournament_id"])
+            if run.get("status")=="finished" and not path.is_file():
+                item["status"]="invalid_archive"
             if path.is_file():
-                if run.get("leaderboard_sha256") and _digest(path)!=run["leaderboard_sha256"]:
-                    item["status"]="invalid_archive"
-                else:
+                try:
+                    if run.get("leaderboard_sha256") and _digest(path)!=run["leaderboard_sha256"]:
+                        raise ValueError("榜单摘要不匹配")
                     board=json.loads(path.read_text("utf8"))
                     if run["kind"]=="league" and (run.get("status")!="finished" or not run.get("leaderboard_sha256")):
                         item["status"]="awaiting_verification" if board.get("status")=="finished" else run.get("status")
                     else:
                         item["status"]=board.get("status","unknown")
                         if item["status"]=="finished":
-                            try:
-                                validate_board(root,run["tournament_id"])
-                                comparison.append(_comparison_record(root,event,run,board))
-                            except (OSError,ValueError):
-                                item["status"]="invalid_archive"
+                            validate_board(root,run["tournament_id"])
+                            comparison.append(_comparison_record(root,event,run,board))
+                except (OSError,ValueError,TypeError,KeyError,AttributeError):
+                    # A partial write or damaged board must not hide every other season.
+                    item["status"]="invalid_archive" if run.get("status")=="finished" else "awaiting_verification"
             runs.append(item)
         entries=[{k:v for k,v in e.items() if k!="conversation_id"} | {"status":e["state"]}
-                 for e in event["entrants"].values()]
+                 for e in event["entrants"].values() if not is_qa(e["seat_id"])]
         events.append({k:v for k,v in event.items() if k not in ("entrants","runs")} |
-                      {"status":event["registration"],"entrants":entries,"runs":runs})
+                      {"status":event["registration"],"phase":lifecycle(root,event,runs),"entrants":entries,"runs":runs})
     return dict(active_event_id=reg["active_event_id"],events=events,comparison={"events":comparison})

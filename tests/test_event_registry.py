@@ -203,6 +203,9 @@ def test_finalization_is_required_and_tamper_detected(home):
     assert events.run_record(home,run)["status"]=="finished"
     assert events.validate_board(home,run)
     assert len(events.summary(home)["comparison"]["events"])==1
+    assert events.summary(home)["events"][0]["phase"]=="已结束"
+    events.mutate(home,"archive","S1")
+    assert events.summary(home)["events"][0]["phase"]=="已归档"
     (folder/"matches.jsonl.gz").write_bytes(b"tampered matches")
     with pytest.raises(ValueError):events.validate_board(home,run)
     with pytest.raises(ValueError):events.finish_run(home,"S1",run)
@@ -237,3 +240,58 @@ def test_run_lease_exclusive(home):
                 pass
     with events.run_lease(home,"same_run"):
         pass
+
+def local_service(home):
+    svc = dashboard_server.ArenaHubService(Path(__file__).resolve().parents[1])
+    svc.root,svc.results_dir,svc.submissions_dir=home,home/"results",home/"submissions"
+    return svc
+
+
+def test_unranked_ownership_and_frozen_practice(home):
+    svc=local_service(home)
+    s1=events.resolve_event(home)
+    events.mutate(home,"create","S2")
+    old=home/"results/events/S1"/events.STRONG
+    (home/"submissions"/events.STRONG/"policy.onnx").write_bytes(b"new")
+    path,_=svc._practice_spec("submissions/"+events.STRONG,s1)
+    assert Path(path)==old
+    for kind in ("open","pure_rl"):
+        folder=svc.results_dir/kind
+        folder.mkdir()
+        (folder/"leaderboard.json").write_text(json.dumps(dict(event_id="S2",track=kind,matches=[],leaderboard=[])))
+        assert svc.get_tournament(kind)["event_id"]=="S2"
+    assert not svc.list_tournaments("S1")["tournaments"]
+    assert len(svc.list_tournaments("S2")["tournaments"])==2
+    assert not events.summary(home)["comparison"]["events"]
+    with pytest.raises(ValueError):svc.start_play_session(dict(event_id="S2",p2_spec="seat:foreign"))
+    with pytest.raises(ValueError):svc.get_or_generate_replay(dict(event_id="S2",p1_spec="seat:foreign"))
+
+
+def test_qa_foreign_resume_and_audit(home):
+    svc=local_service(home)
+    for sid,harness in [("qa_123","qa"),("new","qa"),("qa_test","codex")]:
+        with pytest.raises(ValueError):events.reserve_entrant(home,sid,harness)
+    assert events.summary(home)["events"][0]["phase"]=="筹备中"
+    own=submitted(home,"old","dsh","S1")
+    assert svc.preflight("S1")["errors"]
+    events.bind_run(home,"S1","old_run",["old"],{"old":events._model_hashes(own)},
+                    request=dict(event_id="S1",name="old_run",track="league"))
+    events.mutate(home,"create","S2")
+    with pytest.raises(ValueError,match="其他赛季"):
+        svc.start_tournament_job(dict(name="old_run",event_id="S2",resume=True))
+    with pytest.raises(ValueError):events.mutate(home,"archive","S2")
+    assert events.summary(home)["events"][0]["phase"]=="待恢复"
+    broken=home/"results"/"old_run"/"leaderboard.json"
+    broken.parent.mkdir()
+    broken.write_text("{")
+    assert len(events.summary(home)["events"])==2
+    assert not svc.list_tournaments("S2")["unfinished"]
+    assert svc.list_tournaments("S1")["unfinished"]==["old_run"]
+
+
+def test_duplicate_weight_preflight(home,monkeypatch):
+    for name in ["first","second"]:
+        submitted(home,name,"dsh","S1")
+    monkeypatch.setattr(dashboard_server,"catalog",lambda *args:[
+        dict(name=k,league_eligible=True,status="已交卷",hash="same") for k in ["first","second"]])
+    assert "重复" in local_service(home).preflight("S1")["errors"][0]
