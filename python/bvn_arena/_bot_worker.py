@@ -3,7 +3,7 @@
 Binary framing protocol on stdin/stdout (little-endian):
   Request header: 1-byte op + 4-byte uint32 payload_len + payload
     - b'R': reset(json {"fighter_id", "opp_fighter_id", "side", "seed"})
-    - b'A': act(336 bytes float32 obs + 20 bytes uint8 mask)
+    - b'A': act(336 bytes float32 obs + 21 bytes uint8 mask)
     - b'Q': quit
   Response header: 1-byte status + 4-byte uint32 payload_len + payload
     - b'M': meta ready (json {"name", "track", "class_name", "is_onnx"})

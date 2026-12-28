@@ -38,6 +38,7 @@ from .constants import (
 from .env import BvnDualEnv
 from .replay import strip_replay_frames
 from .scoring import (
+    rank_leaderboard,
     compute_4x4_fighter_matrix,
     compute_bt_with_ci,
     compute_tactical_profiles,
@@ -97,6 +98,10 @@ class MatchRecord:
     round_number: int | None = None
     replay_sha256: str | None = None
     map_id: str = DEFAULT_MAP_ID
+    p1_qi_start: float = 0.0
+    p2_qi_start: float = 0.0
+    p1_qi_end: float = 0.0
+    p2_qi_end: float = 0.0
 
 
 @dataclass
@@ -165,6 +170,8 @@ def _run_match_with_runners(
     abort: Callable[[], bool] | None = None,
     map_id: str | None = None,
     replay_mode: str = "full",
+    initial_qi_p1: float | None = None,
+    initial_qi_p2: float | None = None,
 ) -> MatchRecord:
     env = BvnDualEnv(
         p1_fighter=p1_fighter,
@@ -179,7 +186,10 @@ def _run_match_with_runners(
     w1.reset_match_stats()
     w2.reset_match_stats()
 
-    o1, o2 = env.reset(seed=seed)
+    o1, o2 = env.reset(seed=seed, initial_qi_p1=initial_qi_p1, initial_qi_p2=initial_qi_p2)
+    init_st = env.stats()
+    p1_qi_start = float(init_st["p1_qi"])
+    p2_qi_start = float(init_st["p2_qi"])
     w1.reset(p1_fighter, p2_fighter, side=0, seed=seed)
     w2.reset(p2_fighter, p1_fighter, side=1, seed=seed)
 
@@ -248,6 +258,7 @@ def _run_match_with_runners(
         replay["kernel_sha256"] = _bvn_core.KERNEL_SHA256
         replay["ruleset_fingerprint"] = compute_ruleset_fingerprint(data_dir)
         replay["num_actions"] = NUM_ACTIONS
+        replay["initial_qi"] = [p1_qi_start, p2_qi_start]
         replay["adjudication"] = {"winner": winner, "reason": reason,
                                   "p1_dq": w1.disqualified, "p2_dq": w2.disqualified}
         for key, spec, runner in (("p1", p1_spec, w1), ("p2", p2_spec, w2)):
@@ -325,6 +336,10 @@ def _run_match_with_runners(
         replay_path=saved_replay,
         replay_sha256=compute_file_sha256(saved_replay) if saved_replay else None,
         map_id=env.map_id,
+        p1_qi_start=p1_qi_start,
+        p2_qi_start=p2_qi_start,
+        p1_qi_end=float(st["p1_qi"]),
+        p2_qi_end=float(st["p2_qi"]),
     )
 
 
@@ -345,6 +360,8 @@ def play_match(
     spec_labels: dict[str, str] | None = None,
     map_id: str | None = None,
     replay_mode: str = "full",
+    initial_qi_p1: float | None = None,
+    initial_qi_p2: float | None = None,
 ) -> MatchRecord:
     """Run a single 1v1 match. When `isolated=True` and specs are strings, runs each bot in its own OS process."""
     max_hp_map = _fighter_max_hp_map(data_dir)
@@ -389,6 +406,8 @@ def play_match(
                 p2_spec=labels.get(p2_bot, p2_bot),
                 map_id=map_id,
                 replay_mode=replay_mode,
+                initial_qi_p1=initial_qi_p1,
+                initial_qi_p2=initial_qi_p2,
             )
 
     b1 = load_bot_from_spec(p1_bot) if isinstance(p1_bot, str) else p1_bot
@@ -421,6 +440,8 @@ def play_match(
         p2_spec=labels.get(p2_bot, p2_bot) if isinstance(p2_bot, str) else None,
         map_id=map_id,
         replay_mode=replay_mode,
+        initial_qi_p1=initial_qi_p1,
+        initial_qi_p2=initial_qi_p2,
     )
 
 
@@ -557,6 +578,7 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
     r_first = _worker_get_runner(first)
     r_second = _worker_get_runner(second)
     score = [0, 0]
+    carry_qi: list[float | None] = [None, None]
     reason = "unresolved"
     round_records: list[dict[str, Any]] = []
     lat_samples: dict[str, list[float]] = {
@@ -569,6 +591,7 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
         a, b = (second, first) if reverse else (first, second)
         ra, rb = (r_second, r_first) if reverse else (r_first, r_second)
         fighters = (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
+        qi_a, qi_b = (carry_qi[1], carry_qi[0]) if reverse else (carry_qi[0], carry_qi[1])
         rp = (
             output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
             if (output_dir is not None and replay_mode != "none")
@@ -588,7 +611,15 @@ def _worker_run_series(task: dict[str, Any]) -> dict[str, Any]:
             p2_spec=cfg["public_specs"][b],
             map_id=map_id,
             replay_mode=replay_mode,
+            initial_qi_p1=qi_a,
+            initial_qi_p2=qi_b,
         )
+        if reverse:
+            carry_qi[1] = rec.p1_qi_end
+            carry_qi[0] = rec.p2_qi_end
+        else:
+            carry_qi[0] = rec.p1_qi_end
+            carry_qi[1] = rec.p2_qi_end
         if rp is not None and output_dir is not None:
             rec.replay_path = str(rp.relative_to(output_dir)).replace("\\", "/")
         rec.series_id = sid
@@ -637,6 +668,68 @@ def _fixture_key(
     seed: int,
 ) -> str:
     return f"{p1_bot}|{p2_bot}|{p1_fighter}|{p2_fighter}|{map_id}|{seed}"
+
+
+def _check_archived_series(item: SeriesResult, rounds: list[MatchRecord], directory: Path,
+                           rules: dict, replay_mode: str) -> None:
+    """Reconstruct the BO3 from alternating sides before counting archived points."""
+    needed = rules["series_wins"]
+    limit = 2 * needed - 1
+    if (type(item.series_id) is not int or item.series_id < 1
+            or item.p1_bot == item.p2_bot or type(item.winner) is not int
+            or type(item.rounds) is not int or not 1 <= item.rounds <= limit
+            or len(rounds) != item.rounds or not isinstance(item.score, list)
+            or any(type(x) is not int for x in item.score)):
+        raise ValueError("Invalid archived series")
+    score = [0, 0]
+    qi = [rules["initial_qi"]] * 2
+    bots = (item.p1_bot, item.p2_bot)
+    fighters = (item.p1_fighter, item.p2_fighter)
+    reason = "unresolved"
+    for n, rec in enumerate(rounds):
+        i = n % 2
+        if (reason != "unresolved" or rec.series_id != item.series_id or rec.round_number != n + 1
+                or rec.map_id != item.map_id or rec.seed != item.seed + n
+                or (rec.p1_bot, rec.p2_bot) != (bots[i], bots[1-i])
+                or (rec.p1_fighter, rec.p2_fighter) != (fighters[i], fighters[1-i])
+                or (rec.p1_qi_start, rec.p2_qi_start) != (qi[i], qi[1-i])
+                or type(rec.winner) is not int or rec.winner not in (0, 1, 2)
+                or not isinstance(rec.finish_reason, str)):
+            raise ValueError("Inconsistent archived round")
+        qi[i], qi[1-i] = rec.p1_qi_end, rec.p2_qi_end
+        if rec.replay_path or rec.replay_sha256 or replay_mode != "none":
+            expected = f"replays/s{item.series_id}-r{n+1}.replay.json.gz"
+            path = directory / expected
+            if (rec.replay_path != expected or not path.resolve().is_relative_to(directory.resolve())
+                    or not path.is_file() or compute_file_sha256(path) != rec.replay_sha256):
+                raise ValueError("Missing replay or replay digest mismatch")
+            with gzip.open(path, "rt", encoding="utf-8") as stream:
+                replay = json.load(stream)
+            if (replay["seed"] != rec.seed or replay["map"]["map_id"] != rec.map_id
+                    or replay["obs_delay_frames"] != DEFAULT_OBS_DELAY_FRAMES
+                    or replay["mirror_p2"] is not True
+                    or replay["initial_qi"] != [rec.p1_qi_start, rec.p2_qi_start]
+                    or replay["adjudication"]["winner"] != rec.winner
+                    or replay["adjudication"]["reason"] != rec.finish_reason
+                    or len(replay["actions"]) != rec.total_frames
+                    or any(replay[side]["bot_name"] != getattr(rec, side + "_bot")
+                           or replay[side]["fighter_id"] != getattr(rec, side + "_fighter")
+                           or not math.isclose(replay["stats"][side + "_qi"],
+                                               getattr(rec, side + "_qi_end"), abs_tol=1e-4)
+                           for side in ("p1", "p2"))):
+                raise ValueError("Replay conflicts with archived round")
+        if rec.finish_reason.startswith(("technical_abort", "double_dq")):
+            if rec.winner or rec.finish_reason == "technical_abort_operator":
+                raise ValueError("Invalid abort in completed fixture")
+            reason = rec.finish_reason
+        elif rec.winner:
+            score[(rec.winner - 1) ^ i] += 1
+            if max(score) == needed:
+                reason = "series_won"
+    winner = score.index(needed) + 1 if needed in score else 0
+    if (item.score != score or item.winner != winner or item.finish_reason != reason
+            or (reason == "unresolved" and len(rounds) != limit)):
+        raise ValueError("Series verdict differs from archived rounds")
 
 
 class TournamentRunner:
@@ -721,6 +814,10 @@ class TournamentRunner:
         if not lb_file.is_file():
             raise ValueError(f"Merge source missing leaderboard.json: {self.merge_from}")
         raw = json.loads(lb_file.read_text(encoding="utf-8"))
+        if (raw.get("status") != "finished" or not raw.get("series")
+                or raw.get("total_series") != len(raw["series"])
+                or raw.get("total_matches") != len(raw.get("matches", []))):
+            raise ValueError("Incomplete merge archive")
         if raw.get("ruleset") != expected_ruleset:
             raise ValueError("Cannot merge tournaments with different ruleset_id")
         if raw.get("kernel_sha256") != _bvn_core.KERNEL_SHA256:
@@ -738,8 +835,17 @@ class TournamentRunner:
         if not prev_entrants or any(not e.get("spec") for e in prev_entrants):
             raise ValueError("Merge requires reproducible entrant specs")
         previous_meta = self.merge_from / "checkpoint.meta.json"
+        if self.isolated and not previous_meta.is_file():
+            raise ValueError("Missing official merge metadata")
         if previous_meta.is_file():
             baseline = json.loads(previous_meta.read_text(encoding="utf-8"))
+            if ([(e["name"], e["spec"]) for e in prev_entrants]
+                    != [(name, spec) for name, spec, _ in baseline["entrants"]]
+                    or baseline["rules"] != expected_fp or baseline["track"] != self.track
+                    or baseline["isolated"] != raw.get("official")
+                    or baseline["replay_mode"] != raw.get("replay_mode")
+                    or (baseline["replay_mode"] == "none") != (self.replay_mode == "none")):
+                raise ValueError("Merge metadata differs from leaderboard")
             for name, spec, identity in baseline["entrants"]:
                 if submission_identity(spec) != identity:
                     raise ValueError(f"Merge entrant artifacts changed: {name}")
@@ -773,6 +879,19 @@ class TournamentRunner:
         for s in prev_series:
             if (not s.p1_fighter or not s.p2_fighter) and s.series_id in r1_lookup:
                 s.p1_fighter, s.p2_fighter, s.map_id = r1_lookup[s.series_id]
+
+        groups: dict[int, list[MatchRecord]] = {}
+        for rec in prev_matches:
+            groups.setdefault(rec.series_id, []).append(rec)
+        rules = competition_rules(self.data_dir)
+        names = {e["name"] for e in prev_entrants}
+        for item in prev_series:
+            if item.p1_bot not in names or item.p2_bot not in names:
+                raise ValueError("Unexpected merge entrant")
+            rounds = sorted(groups.pop(item.series_id, []), key=lambda r: r.round_number)
+            _check_archived_series(item, rounds, self.merge_from, rules, raw.get("replay_mode"))
+        if groups:
+            raise ValueError("Orphaned merge rounds")
 
         # Copy archived replay files into the new output_dir so merged archive stays self-contained
         if self.output_dir and self.output_dir.resolve() != self.merge_from.resolve():
@@ -899,6 +1018,8 @@ class TournamentRunner:
                 _fixture_key(s.p1_bot, s.p2_bot, s.p1_fighter, s.p2_fighter, s.map_id, s.seed)
                 for s in series
             }
+            if len(completed_keys) != len(series):
+                raise ValueError("Duplicate merge fixture")
             latencies: dict[str, array] = {name: array("d") for name in unique_names}
             # Restore rough per-round latency samples for merged rounds when exact call stream wasn't stored
             for m in records:
@@ -930,6 +1051,7 @@ class TournamentRunner:
                 else:
                     meta.write_text(json.dumps(context, ensure_ascii=False), encoding="utf-8")
 
+            rules = competition_rules(self.data_dir)
             if self.resume and ckpt_path and ckpt_path.is_file():
                 seen_ids = {s.series_id for s in series}
                 # A crash may truncate the last write. Keep only fully committed lines
@@ -946,6 +1068,7 @@ class TournamentRunner:
                             fk = _fixture_key(item.p1_bot, item.p2_bot, item.p1_fighter,
                                               item.p2_fighter, item.map_id, item.seed)
                             rounds = [MatchRecord(**m) for m in entry["rounds"]]
+                            _check_archived_series(item, rounds, self.output_dir, rules, self.replay_mode)
                             samples = {name: array("d", vals) for name, vals in entry["latencies"].items()}
                             if (entry["fixture_key"] != fk or fk in completed_keys
                                     or item.series_id in seen_ids
@@ -968,7 +1091,7 @@ class TournamentRunner:
                 records.sort(key=lambda m: (m.series_id or 0, m.round_number or 0))
 
             # 4. Build fixture schedule across maps x pairs x 4x4 fighters x seeds x mirror
-            wins_needed = competition_rules(self.data_dir)["series_wins"]
+            wins_needed = rules["series_wins"]
             next_sid = max((s.series_id for s in series), default=0) + 1
             pending_tasks: list[dict[str, Any]] = []
             fixtures = product(
@@ -980,6 +1103,7 @@ class TournamentRunner:
                 (False, True),
             )
             stride_per_map = len(self.fighters) * len(self.fighters) * self.seeds_per_pair * (2 * wins_needed - 1) + 100
+            unmatched = completed_keys.copy()
             for (map_idx, map_id), (i, j), (ix, f1), (iy, f2), k, mirror in fixtures:
                 low, high = sorted((ix, iy))
                 pair_index = low * len(self.fighters) + high
@@ -999,6 +1123,7 @@ class TournamentRunner:
                     seed,
                 )
                 if fk in completed_keys:
+                    unmatched.discard(fk)
                     continue
                 pending_tasks.append(
                     {
@@ -1015,6 +1140,9 @@ class TournamentRunner:
                     }
                 )
                 next_sid += 1
+
+            if unmatched:
+                raise ValueError("Archived fixture outside requested schedule")
 
             def append_checkpoint(payload: dict[str, Any]) -> None:
                 if ckpt_path is not None:
@@ -1107,6 +1235,7 @@ class TournamentRunner:
                     seed = int(task["seed"])
                     map_id = str(task["map_id"])
                     score = [0, 0]
+                    carry_qi: list[float | None] = [None, None]
                     reason = "unresolved"
                     round_recs: list[MatchRecord] = []
                     round_lats: dict[str, list[float]] = {
@@ -1122,6 +1251,7 @@ class TournamentRunner:
                         fighters = (
                             (away_fighter, home_fighter) if reverse else (home_fighter, away_fighter)
                         )
+                        qi_a, qi_b = (carry_qi[1], carry_qi[0]) if reverse else (carry_qi[0], carry_qi[1])
                         rp = (
                             self.output_dir / "replays" / f"s{sid}-r{n+1}.replay.json.gz"
                             if (self.output_dir is not None and self.replay_mode != "none")
@@ -1155,7 +1285,15 @@ class TournamentRunner:
                             abort=abort,
                             map_id=map_id,
                             replay_mode=self.replay_mode,
+                            initial_qi_p1=qi_a,
+                            initial_qi_p2=qi_b,
                         )
+                        if reverse:
+                            carry_qi[1] = rec.p1_qi_end
+                            carry_qi[0] = rec.p2_qi_end
+                        else:
+                            carry_qi[0] = rec.p1_qi_end
+                            carry_qi[1] = rec.p2_qi_end
                         if rp is not None and self.output_dir is not None:
                             rec.replay_path = str(rp.relative_to(self.output_dir)).replace("\\", "/")
                         rec.series_id, rec.round_number = sid, n + 1
@@ -1264,7 +1402,7 @@ class TournamentRunner:
                     losses=losses,
                     draws=0,
                     unresolved_series=len(played) - victories - losses,
-                    score_rate=round(100 * victories / max(1, victories + losses), 2),
+                    score_rate=round(100 * victories / max(1, len(played)), 2),
                     bt_elo=bt_val,
                     elo=bt_val,
                     bt_ci_low=ci_info.get("low"),
@@ -1278,13 +1416,7 @@ class TournamentRunner:
                     tactical_profile=tactical_profiles.get(name, {}),
                 )
                 row["win_rate"] = row["score_rate"]
-            leaderboard.sort(key=lambda r: (-r["score_rate"], -r["bt_elo"], r["bot"]))
-            for index, row in enumerate(leaderboard):
-                tied = index and (row["score_rate"], row["bt_elo"]) == (
-                    leaderboard[index - 1]["score_rate"],
-                    leaderboard[index - 1]["bt_elo"],
-                )
-                row["rank"] = leaderboard[index - 1]["rank"] if tied else index + 1
+            rank_leaderboard(leaderboard)
             h2h_matrix = self._compute_h2h_matrix(unique_names, decided)
             all_maps_used = sorted({s.map_id for s in series} | set(self.maps))
             result = {

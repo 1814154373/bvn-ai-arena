@@ -1,0 +1,1522 @@
+{
+  "source_base_commit": "dbea274ad27d2e5d2388931e7ca0ad0245728fe9",
+  "local_snapshot_date": "2026-12-27 (Asia/Shanghai)",
+  "scope": "Sports v5 local checkpoint, not a release. Source entries are the 45 modified tracked files plus two untracked source/docs files relative to base. The archive holds observational data only; no original runtime or media.",
+  "source_files": [
+    {
+      "path": "README.md",
+      "bytes": 13641,
+      "sha256": "87c5fccad47ba071b94b72fd97a6694f0164df6619d4b195a203d76055eb75f8",
+      "git_blob": "bf3212446c75f907391c1085e62e28ab2a4f41e8"
+    },
+    {
+      "path": "crates/bvn-core/src/config.rs",
+      "bytes": 16423,
+      "sha256": "f6518bb435cc4d1c86408268beb5ed51e1fe0e2c125e7b520ebdc844f5682d3b",
+      "git_blob": "b788ffba6dfa9a5ec64373e19698460a49d748be"
+    },
+    {
+      "path": "crates/bvn-core/src/engine.rs",
+      "bytes": 116342,
+      "sha256": "4f313f1ddb74612b1967f68715ed83efc3ec086ffebbfaf74f360c7fbfe3c782",
+      "git_blob": "8e6d019cc2379fa71fb81a9ba6f8cf1a7005717c"
+    },
+    {
+      "path": "crates/bvn-core/src/engine/boundaries.rs",
+      "bytes": 26961,
+      "sha256": "49488c22daded9029398cdb48ef35dfee03a1d9494ed7e721259e44ba7201038",
+      "git_blob": "b12733e2011844e6613b999e275d68cc8729fde2"
+    },
+    {
+      "path": "crates/bvn-core/src/engine/characters.rs",
+      "bytes": 13902,
+      "sha256": "ced6ca9ef5ab9db5a2783a0293eee3eeca1ae47469251b2c85815ad9f9302873",
+      "git_blob": "d4bc5d1470198c8b415c0acb8bb75682c647f3b6"
+    },
+    {
+      "path": "crates/bvn-core/src/engine/source_parity.rs",
+      "bytes": 6025,
+      "sha256": "50a4be3a5bfcc33f1645a7eabf49f4b48872bdf8f2e419782c02c84b5f42e71e",
+      "git_blob": "df62b67b944a45a045d9377faa30475f99088772"
+    },
+    {
+      "path": "crates/bvn-core/src/lib.rs",
+      "bytes": 17309,
+      "sha256": "9a080dbe714df6e7813e2bbca8b029a57d9649aa7e938b5de5dab4093e20ee09",
+      "git_blob": "c3a1dcb7a5af37c40423a71bb8dd9d27ef6460b3"
+    },
+    {
+      "path": "crates/bvn-core/src/state.rs",
+      "bytes": 21372,
+      "sha256": "226e09fa03cb9fb3ace1f4b7ebb12125f5eafe00de0cc9cfbb2b3e0f148a95f0",
+      "git_blob": "88724ea9b26a7a6525deab5ff99f100c813d99e5"
+    },
+    {
+      "path": "crates/bvn-core/src/vec_env.rs",
+      "bytes": 5715,
+      "sha256": "8f694a170f10bfa8f16ab4c0c9739bd7355b1847183363e6b795452128116824",
+      "git_blob": "e4987b506bc4d02a8831dfb662b42aa3a0b06a33"
+    },
+    {
+      "path": "crates/bvn-core/tests/directional.rs",
+      "bytes": 4037,
+      "sha256": "65b0de6dba173ede0d70e8757a718a279d8a1cf2f576e061abbca531ef2afb10",
+      "git_blob": "d38737e0b55f684005f98925c727bdd0395ab4ff"
+    },
+    {
+      "path": "crates/bvn-core/tests/ghost_mirror.rs",
+      "bytes": 2928,
+      "sha256": "0f878a1030169f4acf70824233e22c32b46d2f280532e8420859b7c7fdd8dd89",
+      "git_blob": "5e1d89f11cdf49239e190cef030ebb8f952b5260"
+    },
+    {
+      "path": "data/fighters/ichigo.json",
+      "bytes": 21162,
+      "sha256": "f7b9c9242eb6d599189488b588c506041189bf23e124c88458546b9b8622e58c",
+      "git_blob": "9da703c138ae3eb7b5463029584f5eae06a77fc5"
+    },
+    {
+      "path": "data/fighters/naruto.json",
+      "bytes": 21108,
+      "sha256": "bec11cd5c7e64dbce2203abb095eb4adce594519260eb044ff5a261290db2e75",
+      "git_blob": "773473fd280047145ef48bc813f1dded9a70e561"
+    },
+    {
+      "path": "data/fighters/sasuke.json",
+      "bytes": 21642,
+      "sha256": "dea87f43d166f844df954578a08598159b7248f870e3d1be71b074679a5d3630",
+      "git_blob": "838bd1769e3acd0f31096cef6dae66ff5658afba"
+    },
+    {
+      "path": "data/fighters/uryuu.json",
+      "bytes": 27007,
+      "sha256": "ad64b045d0c6315f9312e060d3179e7cac7f545fb4f8d5aeb2992545c87fe7c1",
+      "git_blob": "e59737c28deb606e69e5e022bd0888e4dc5817e5"
+    },
+    {
+      "path": "data/rules/sports_v1.json",
+      "bytes": 2718,
+      "sha256": "749964ad90425f9e98685d9386c4927873b85eb23442604eb629b04106cef504",
+      "git_blob": "71bf32d740f7c8673a57cc3743f6bfb7e6769ca2"
+    },
+    {
+      "path": "python/bvn_arena/_bot_worker.py",
+      "bytes": 5677,
+      "sha256": "bd4d76e17f387529c24d66bfd447e690c6b4c2a253a9ad18bfe926a44da15691",
+      "git_blob": "f5d2b93552b779d9911a3fa33c0cb9c1fa2122b5"
+    },
+    {
+      "path": "python/bvn_arena/arena.py",
+      "bytes": 70741,
+      "sha256": "2944f495f516a6aa58f3214277ea193d872041f984df8fcfa0ff44f5fff3f50f",
+      "git_blob": "e1a00584801827c69c841c6c53af88db4155938d"
+    },
+    {
+      "path": "python/bvn_arena/baselines.py",
+      "bytes": 57654,
+      "sha256": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb",
+      "git_blob": "6d7683a2490f1298ed424f215166c45c5c2d8920"
+    },
+    {
+      "path": "python/bvn_arena/bot_api.py",
+      "bytes": 33324,
+      "sha256": "c88a44fcf281aea0b1962e9f336044e08973670be62cd793ea8f488edcad2b00",
+      "git_blob": "9be3869af995319cea706b15d5e37bff169a8b9e"
+    },
+    {
+      "path": "python/bvn_arena/budget.py",
+      "bytes": 17535,
+      "sha256": "21658e9297093903677618cec1dde17c74aa5bfe30c5bf9322954ac34524b9ed",
+      "git_blob": "810744a300e91e8af6687afe6b2573f8e57c1997"
+    },
+    {
+      "path": "python/bvn_arena/constants.py",
+      "bytes": 7785,
+      "sha256": "4783328699e7b141e3b7a1122f6e6c7928ede478e17a6407b4525bc6f1be1b64",
+      "git_blob": "1bfa3ce6688fb714f8bac2a5f4be402dc39b2edb"
+    },
+    {
+      "path": "python/bvn_arena/dashboard_server.py",
+      "bytes": 55555,
+      "sha256": "110f88276c174c9e22ba984c7d32aed423dc918b01b30bdb5ed9fca6a710476b",
+      "git_blob": "8b640251f50ff92d3e2b74ec8c014358c035cc22"
+    },
+    {
+      "path": "python/bvn_arena/env.py",
+      "bytes": 11045,
+      "sha256": "4dc0246277a49d3403d7def38734c3e53ce9f06595795e27ea314c14fbb06f7b",
+      "git_blob": "73c43870efe0d5887843da654f42a1b0f182653c"
+    },
+    {
+      "path": "python/bvn_arena/replay.py",
+      "bytes": 9023,
+      "sha256": "000d8fb4467bbdce8ef62666ad7f76a2a78c0602ccf5b716070e5dee333ad94e",
+      "git_blob": "d8df72f3145f7d84e1027738b1453ba71dd8011b"
+    },
+    {
+      "path": "starter_kit/AGENT_PROMPT_TEMPLATE.md",
+      "bytes": 3704,
+      "sha256": "e6871a508a641f143de062d30d0f79c58b1c462f0728932c0f965b5024a278fc",
+      "git_blob": "fae5934f6af8ef8b1d4bf98c078c9a04550bdc53"
+    },
+    {
+      "path": "starter_kit/CONDITIONS_TEMPLATE.md",
+      "bytes": 2654,
+      "sha256": "e26df3190ea965eb3284d091e68515dd096ad00c913482ec10bbc14e50b2ea22",
+      "git_blob": "867696de5fc7dc5906713bb0a68492501ee685ce"
+    },
+    {
+      "path": "starter_kit/NOTES_TEMPLATE.md",
+      "bytes": 1971,
+      "sha256": "867403d070fada9906ada3eaea593d8ea0ba470df02e7c9f03b9caef80d8ccbb",
+      "git_blob": "82e7b6bc5431138e77d89329e717b169173d887c"
+    },
+    {
+      "path": "starter_kit/SPEC.md",
+      "bytes": 18368,
+      "sha256": "8d31710d44fab4ab76d50ec2948c21364395264d01414c1901a1387e3a840fae",
+      "git_blob": "004c1cafd53a4411b01bd07b1e8bf472bac17a2e"
+    },
+    {
+      "path": "starter_kit/eval_candidate.py",
+      "bytes": 7786,
+      "sha256": "adea3c83010ee4f23df30dafbcabeeb78dc627ef47b3dccd1065bf6a0eb2a77e",
+      "git_blob": "486b181472e6ecd68b738913415cd55dfced5d8c"
+    },
+    {
+      "path": "starter_kit/train_ppo_baseline.py",
+      "bytes": 31498,
+      "sha256": "eb18d5ac140f01643ba11442b712575db3ad9b4fe340b81730d18559c66fa830",
+      "git_blob": "07b05f749acc28185205534171b2b72e5846af54"
+    },
+    {
+      "path": "starter_kit/train_strong_benchmark.py",
+      "bytes": 55457,
+      "sha256": "46fe373c01dcd2cf532edc2c8b2970b6f3e1569c2eca9a2e04e97b38d945cd65",
+      "git_blob": "c4d8a2589668ef6f9eaf89926be2d26a33c15434"
+    },
+    {
+      "path": "tests/human_keyboard_matrix.py",
+      "bytes": 29109,
+      "sha256": "ceb4cba55ecacb3d6d0d60279574687ec0921ff604603efdfb6d2cc76ec6fe66",
+      "git_blob": "3277dbb4225c960c2ca945db097011c041509cb8"
+    },
+    {
+      "path": "tests/test_arena.py",
+      "bytes": 37873,
+      "sha256": "4b452167459540e05cd373bebfb3c70dd1920833959329298dea1f273b3abb88",
+      "git_blob": "26dd8d4ce77ce348055616b23228257fdbe08162"
+    },
+    {
+      "path": "tests/test_arena_upgrades.py",
+      "bytes": 23499,
+      "sha256": "c9c4649303d579c42c9c52f13d10dd15cc73cbeed69262326611cc289612882f",
+      "git_blob": "76108a4e05f3f8a13583635d740b619a335878b1"
+    },
+    {
+      "path": "tests/test_competition_v2.py",
+      "bytes": 9308,
+      "sha256": "88313f78a9393863f1e503ab7ce262860fd73cdc7b37084c6b9655e2a54b428a",
+      "git_blob": "52e2d2cc9c5735f3dcc6d83502dc3272cc43efb5"
+    },
+    {
+      "path": "tests/test_dashboard_animation.js",
+      "bytes": 8424,
+      "sha256": "5b77827b1d679c40c41e98c1d664a7970a5403f4e9c2c09c0012cbdc7c0601dc",
+      "git_blob": "e568346062365bdfd2a43fdaa3b689025d0a1e81"
+    },
+    {
+      "path": "tests/test_decision_edges.py",
+      "bytes": 8368,
+      "sha256": "24b637dac24846a3e50d82a3c0545b893832abb9e857c7102b4bb8f7f90e0f45",
+      "git_blob": "021d828b749e47de857d8c21f438d8f2b1811d2e"
+    },
+    {
+      "path": "tests/test_lstm_contract.py",
+      "bytes": 2407,
+      "sha256": "69568276083dfb7de3e075a6da53bf015f7ef8106dfda999e100c20af3b01f07",
+      "git_blob": "b7f82bbb440e27c7ba2f1f2c0274ac3311c810cc"
+    },
+    {
+      "path": "tests/test_mechanics_audit.py",
+      "bytes": 42232,
+      "sha256": "49a0df1669f8886bac2d07bdde9292f01daad67f104b251cde7e8e708fed4009",
+      "git_blob": "7d08af0d7436f4ed4132cc13fb0186ae3df0fc24"
+    },
+    {
+      "path": "tests/test_offline_inference.py",
+      "bytes": 1358,
+      "sha256": "719ca257bdb7879b45bf71084d574780f79124a763bf013fa57626507ddd2a7b",
+      "git_blob": "6fcdb1b3d71ec5a115695fa93bdf06333c0225e7"
+    },
+    {
+      "path": "tests/test_receipt_fields.py",
+      "bytes": 1315,
+      "sha256": "85c5760895f0f7c571d9c5883a6917ef552ceca0fc6d82f3643ed5c0ed846ffd",
+      "git_blob": "dc826f47cf7677639e97eddf597245be3249e09d"
+    },
+    {
+      "path": "tests/test_weights.py",
+      "bytes": 1283,
+      "sha256": "49f5da156005e862e37d7c3c825c48ee4398382a06d4d4873adef1bcf7e24fd5",
+      "git_blob": "79c55462a2198b700e4b8494e12b8e92c94c18a2"
+    },
+    {
+      "path": "viewer/dashboard.html",
+      "bytes": 169340,
+      "sha256": "ba8cec43f5bd2a89f361d37603db4e3a996df1868a8525706a1fa69fb00746c1",
+      "git_blob": "a34044d15d60204df9cbd8f3586242596743389b"
+    },
+    {
+      "path": "viewer/index.html",
+      "bytes": 24473,
+      "sha256": "e1771e17ddf8641556d886e8ca830fe9893f0f9f1ce9b4f28163a2b8492328ef",
+      "git_blob": "225975a81b4306dc94203e2870766a204ae86875"
+    },
+    {
+      "path": "docs/v4启动审核.md",
+      "bytes": 5405,
+      "sha256": "1af87260642f7ab82e98fd148b5ca8af72ed8106c549a2188b171908825b84f6",
+      "git_blob": "9e64666a3c5fcc827b9f6d09630a6ba15f07a802"
+    },
+    {
+      "path": "scripts/package_training_kit.py",
+      "bytes": 2123,
+      "sha256": "c35686458568d0c5103cd6cb58a544d001f4b1d1be9115041a44d21504f410d7",
+      "git_blob": "b1e70c432ecb2267b1b67ff8ed3211933a9f38bf"
+    }
+  ],
+  "archive": {
+    "path": "audit/native3886-20261227/observations.zip",
+    "size": 1121450,
+    "sha256": "ed18ef059d70c911f7018a6b647780286ef4b5ebe3cb29da98170d5cb1f210e7",
+    "git_blob": "eff36ba1baec6ca6af613c90ffc564ee8ab54178",
+    "schema": 1,
+    "format": "zip-stored",
+    "evidence_kind": "runtime numeric observations, input sequences, sanitized historical test logs",
+    "native_reference": "3.8.8.6",
+    "per_case_count": 225,
+    "members": [
+      {
+        "path": "cases/again104.json.gz",
+        "size": 6221,
+        "sha256": "166aa40064d23a46b3a59104729cef9f1c624dd29d9617d035d46c959502faf9"
+      },
+      {
+        "path": "cases/again80.json.gz",
+        "size": 6140,
+        "sha256": "8bf259cefd30cf8689c6e1c0235172ad4b90829efa89b268fce9c60734cbc310"
+      },
+      {
+        "path": "cases/again92.json.gz",
+        "size": 6188,
+        "sha256": "f52555eaf14c8fd92aa1911a994ef77825083fca3ed94e6a58daba0236e593f5"
+      },
+      {
+        "path": "cases/blast_0.json.gz",
+        "size": 6932,
+        "sha256": "87bed3d70427af6ca7eb2a82cc54d0e06f30cbf2fabc9c3c552c4512700ccf91"
+      },
+      {
+        "path": "cases/blast_100.json.gz",
+        "size": 7329,
+        "sha256": "c482a6615df609b8669edc28212ecf81f7d1c92cf3751fef3f2672b6d0ea2afa"
+      },
+      {
+        "path": "cases/blast_14.json.gz",
+        "size": 6928,
+        "sha256": "9e4c7f084e47239a7d5c26694168942d3a4f7b1ae97dd8331ddb5d3253bd0780"
+      },
+      {
+        "path": "cases/blast_22.json.gz",
+        "size": 6896,
+        "sha256": "14c4e971b9a0f25d6a19c04be75c5ceec7d33415c36eeb4ac8a2f5badc47c843"
+      },
+      {
+        "path": "cases/blast_24.json.gz",
+        "size": 6919,
+        "sha256": "d269cef485dd8105979e84e0c8fb5be537fbfa2b470be0c6327fd8b709849803"
+      },
+      {
+        "path": "cases/blast_26.json.gz",
+        "size": 6910,
+        "sha256": "3cc5aaa6154b961ec59bc4c6452cb1d1e034521cb0f77136a17b05e7582dca3f"
+      },
+      {
+        "path": "cases/blast_32.json.gz",
+        "size": 7395,
+        "sha256": "95b1aded1be0b7d24d95175cdb3eeae4690426b498decdbed39ccc394073ddf1"
+      },
+      {
+        "path": "cases/blast_50.json.gz",
+        "size": 7396,
+        "sha256": "fae944fc2d2d762022d3b9edbed9524f6ad7048ed3582164e0d92f9db7bda80c"
+      },
+      {
+        "path": "cases/counter_auto.json.gz",
+        "size": 4956,
+        "sha256": "36d5e6ac1acd7cac4a6830b96f80f43512d23102e2132d729629d26f92302597"
+      },
+      {
+        "path": "cases/counter_force.json.gz",
+        "size": 3931,
+        "sha256": "f4e72a5e3057a9946b48e802a5630a53b741099f096baa697e976ee515bbdb15"
+      },
+      {
+        "path": "cases/counter_miss.json.gz",
+        "size": 3908,
+        "sha256": "e166976f4a4f1123f0966f571a3f8d8b78aba71a28859fef368f09b93f43cff6"
+      },
+      {
+        "path": "cases/double_sub.json.gz",
+        "size": 6452,
+        "sha256": "2bc80aa73dac8b65b9cc88f592d657e170336edba20e7321c3d7f5b73d2b914a"
+      },
+      {
+        "path": "cases/esc_ichigo.json.gz",
+        "size": 4121,
+        "sha256": "41e34ab59bdc643f808ddc09d5c5569ef9895e7f6a7d8ec137c6a0b58cbf98da"
+      },
+      {
+        "path": "cases/esc_naruto.json.gz",
+        "size": 4161,
+        "sha256": "aeee7fb7b2b9ecadb9ad5b77a6d833a59c1482f89154805c11fc05c730c23021"
+      },
+      {
+        "path": "cases/esc_sasuke.json.gz",
+        "size": 4061,
+        "sha256": "07287621d6fbcb333ea67b3a1bfba1c5b3d1b6f7faee7c175be99ce1048638b0"
+      },
+      {
+        "path": "cases/esc_uryuu.json.gz",
+        "size": 4099,
+        "sha256": "e927f91cf2a805d98fe5afd832bf53cd74e3fc6756cfb0b10a688b0d1520a5fb"
+      },
+      {
+        "path": "cases/full_bisha_super.json.gz",
+        "size": 8769,
+        "sha256": "980e13fb44a9d372d948e9f18fee3c3045cb94d63c205a155734a42a553f3ed4"
+      },
+      {
+        "path": "cases/full_bisha_super_guard.json.gz",
+        "size": 7304,
+        "sha256": "e96baeb4910a4b761906e5aa39ef12d8be825a073399dd43e53cfdd34ae11708"
+      },
+      {
+        "path": "cases/full_n_bisha_close.json.gz",
+        "size": 7482,
+        "sha256": "2f9683f4fda0148ce8c6e4f72618e1d546c0e91ba38749e12580bd5592c0a4b2"
+      },
+      {
+        "path": "cases/full_n_bisha_super.json.gz",
+        "size": 7685,
+        "sha256": "352661b0416c1cd096799f02739befae8e037149320227bda740355c5750401f"
+      },
+      {
+        "path": "cases/full_n_bisha_up.json.gz",
+        "size": 7070,
+        "sha256": "91d2cdbc628f7f4ab857792fae7f7fd81a67f9dc21dbd8ea7c306a250c5af1ea"
+      },
+      {
+        "path": "cases/full_n_throw_skill.json.gz",
+        "size": 7625,
+        "sha256": "782d1c7462b1213cec45d7fa8e6cf7dcdc37ef9f49762a9c2b0c94248b396a99"
+      },
+      {
+        "path": "cases/gh_100.json.gz",
+        "size": 4161,
+        "sha256": "482a47844819696ef08adfd542dc744b35fd80b4f096f4ad54d429d47bf42009"
+      },
+      {
+        "path": "cases/gh_300.json.gz",
+        "size": 4134,
+        "sha256": "eb44e8f6e2b251baf5fbb0b043089ee17c1be85836358c7fa437da06e1892a19"
+      },
+      {
+        "path": "cases/gh_59.json.gz",
+        "size": 3884,
+        "sha256": "4c9337a9c881cffa222becd3fb113a948fb45de3e05f03037608126cea834bc2"
+      },
+      {
+        "path": "cases/gh_60.json.gz",
+        "size": 4112,
+        "sha256": "bb15ef9ec6da4879b2ff27353abd5438fc35fee8a78dba3dcb4e3ef38f80897c"
+      },
+      {
+        "path": "cases/ghost59_ichigo.json.gz",
+        "size": 1870,
+        "sha256": "9f1936747e79caf6765d05c17de83bba6c3fc45f90edc1b40d3db6a805bca665"
+      },
+      {
+        "path": "cases/ghost59_naruto.json.gz",
+        "size": 1880,
+        "sha256": "2514ea4f60a28d6dc5c28f0b301b247c5d8448b082e5528a02ef396d954b78ed"
+      },
+      {
+        "path": "cases/ghost60_ichigo.json.gz",
+        "size": 1975,
+        "sha256": "6de579a52d548efcb0de685eb8f8a135e836e8e36c1a0809abe507ade3177ae6"
+      },
+      {
+        "path": "cases/ghost60_naruto.json.gz",
+        "size": 1976,
+        "sha256": "2f319c1ac5c2fe1895bbe19ad57142280f6f9162da2fc1842ff1992b77956191"
+      },
+      {
+        "path": "cases/high_ichigo.json.gz",
+        "size": 3859,
+        "sha256": "acb25cccde43bb4147871fe10134b8f5328b850bb3b2068a939462fb20d532ce"
+      },
+      {
+        "path": "cases/high_naruto.json.gz",
+        "size": 3632,
+        "sha256": "b4eadbaee5d511c1700d1675c503816b922da22cb8e63643a72671a8d904746c"
+      },
+      {
+        "path": "cases/ichigo_again.json.gz",
+        "size": 4026,
+        "sha256": "bf453a7ef6a70173368e63e1311a666e391e7ef6cd13824d506c42895f3338e9"
+      },
+      {
+        "path": "cases/ichigo_air_attack.json.gz",
+        "size": 3780,
+        "sha256": "e9527d2365d4966fdf1f1e16a44bb07a4eb16107468e3baf7084bd58458691a4"
+      },
+      {
+        "path": "cases/ichigo_air_bisha.json.gz",
+        "size": 3443,
+        "sha256": "54bb7b29654d772458523480ff3afb4e9aa4da08497edbfb10d1a51958e3768e"
+      },
+      {
+        "path": "cases/ichigo_air_bisha_t20.json.gz",
+        "size": 4636,
+        "sha256": "4f6b2ca359bd96c0ca24bb65bd80dda9421b0f19816745f5101bce5b23f26c41"
+      },
+      {
+        "path": "cases/ichigo_air_bisha_t5.json.gz",
+        "size": 4638,
+        "sha256": "65c6a3fdc55fd7307f0366db7d03491702c4d66aa715bbd352b99d7edf0f8299"
+      },
+      {
+        "path": "cases/ichigo_air_ranged.json.gz",
+        "size": 4086,
+        "sha256": "ae7b4d17f2a52905261254327ca9e88d328e51bb079447eea2680b0a5a9c81f5"
+      },
+      {
+        "path": "cases/ichigo_air_ranged_t20.json.gz",
+        "size": 5324,
+        "sha256": "19ef9785897d38cb5763ab3a8c95688772396a69d1cec18f70566de9fa4e5e60"
+      },
+      {
+        "path": "cases/ichigo_air_ranged_t5.json.gz",
+        "size": 5150,
+        "sha256": "662e07be565e6ef485277e51cc3935d713bc29f94794dcfe3b75c6a8a0e8f92a"
+      },
+      {
+        "path": "cases/ichigo_attack_1.json.gz",
+        "size": 3550,
+        "sha256": "2f43e3d8a1de518923082d47e0a966af84e00462b08bfe383e33ff4568100b41"
+      },
+      {
+        "path": "cases/ichigo_attack_1_guard.json.gz",
+        "size": 2763,
+        "sha256": "1411d26a278bf00659d11504cf08311cc20e108976a02a3607ae0c4d8f5c68c5"
+      },
+      {
+        "path": "cases/ichigo_attack_chain.json.gz",
+        "size": 4180,
+        "sha256": "4dbeafdef67f9c66e76f77a8f041fcfafaacabb608af6e34e1bf57d5772a6915"
+      },
+      {
+        "path": "cases/ichigo_bisha_close.json.gz",
+        "size": 3680,
+        "sha256": "b738cc44504b63dc2fe20a8ab919051414bcd6a934cde69bdf090833c84eaa41"
+      },
+      {
+        "path": "cases/ichigo_bisha_close_long.json.gz",
+        "size": 7693,
+        "sha256": "1bfb9d55239dfe097e1a7390f452492f56d24f1a47adfe17ba6619818c13d0b5"
+      },
+      {
+        "path": "cases/ichigo_bisha_guard.json.gz",
+        "size": 3062,
+        "sha256": "a4b07316c84aa0b5ad86a79ae6453ff3bd1928306ff29603041899a21f8945d5"
+      },
+      {
+        "path": "cases/ichigo_bisha_super.json.gz",
+        "size": 3493,
+        "sha256": "ebcbbcd772598c8d4e68b8f4f98eb7847758875f07b5f627382a0d22eb34abad"
+      },
+      {
+        "path": "cases/ichigo_bisha_super_guard.json.gz",
+        "size": 3009,
+        "sha256": "9e7f5a3f0bb98a19fc02b52e58d3ca606c08fb4da694bcefd1798fde39700b7d"
+      },
+      {
+        "path": "cases/ichigo_bisha_super_long.json.gz",
+        "size": 6769,
+        "sha256": "3079eb7dc1a85133a656f9a2adbcd2f57708bc4f8883bf657e3fcd9ac0a68862"
+      },
+      {
+        "path": "cases/ichigo_bisha_up.json.gz",
+        "size": 3903,
+        "sha256": "06b81dba71de84d344abe9aa9e3b529457e4fa331d7b8bec3b8da259f08d030a"
+      },
+      {
+        "path": "cases/ichigo_bisha_up_long.json.gz",
+        "size": 7608,
+        "sha256": "18482860f8c1f8ecca5728d3536cec531757d5534aad554b8c6d75d9e979745b"
+      },
+      {
+        "path": "cases/ichigo_more_back.json.gz",
+        "size": 4628,
+        "sha256": "17d101a9820da95f2409b2354fed59af2c479dda77f1a5e82d86c2367eaa7fc6"
+      },
+      {
+        "path": "cases/ichigo_more_exact.json.gz",
+        "size": 5576,
+        "sha256": "cc87263e441a303695997bdabf61f03d07d544f4628a01386dac6e08f71ceefd"
+      },
+      {
+        "path": "cases/ichigo_more_forward.json.gz",
+        "size": 5628,
+        "sha256": "d971f1bda8a7f0eeade3d25bd9fa138dbb4f1cd628d1316b55aec03d5273ef26"
+      },
+      {
+        "path": "cases/ichigo_more_low.json.gz",
+        "size": 5256,
+        "sha256": "4f3496534f694ed9bd7272423fb42b67bde49bae79e541a790c8fc7280a96c69"
+      },
+      {
+        "path": "cases/ichigo_more_mid.json.gz",
+        "size": 5246,
+        "sha256": "3ebf7a2a3944f974ced53ad6c333b1a906b882e3aa8940089a0e9d874c9ed250"
+      },
+      {
+        "path": "cases/ichigo_more_quarter.json.gz",
+        "size": 4634,
+        "sha256": "d2a46a8588429f49f91c88030001af18a63ce7ceef6f964519965cf76b6d2f6e"
+      },
+      {
+        "path": "cases/ichigo_q100.json.gz",
+        "size": 3097,
+        "sha256": "88f79a7a1a4ed289fc4071817fad36a31f9cafdcda3f988c6f5314c89bee2c66"
+      },
+      {
+        "path": "cases/ichigo_q200.json.gz",
+        "size": 3668,
+        "sha256": "8bc9bf03cce8dcc3bd810260164dbc8c5dbe1769d7ef0966d63f65965d369771"
+      },
+      {
+        "path": "cases/ichigo_q95.json.gz",
+        "size": 3549,
+        "sha256": "43bf8a9d1a215480c5b8639cb739c8fe4e8d5c6721e5d935d3d04201ffc8f296"
+      },
+      {
+        "path": "cases/ichigo_q97.json.gz",
+        "size": 3669,
+        "sha256": "60d8c4767537854226e589441909c7ce72241e28cacc436c09f5ec4ecd0fb39d"
+      },
+      {
+        "path": "cases/ichigo_ranged.json.gz",
+        "size": 3539,
+        "sha256": "0813246283fb0147ad0034b44d9b639e65cf82dcdcc7897ba8393083fdb321ed"
+      },
+      {
+        "path": "cases/ichigo_ranged_guard.json.gz",
+        "size": 2939,
+        "sha256": "17cb0bca7471e1514147c4241ce0d0d520c8b531203490114c4743225dbde219"
+      },
+      {
+        "path": "cases/ichigo_skill_down.json.gz",
+        "size": 3272,
+        "sha256": "113ad2ee0046f0adec415973360fd84e60cf07aca46fbf1c29a5a13299c66077"
+      },
+      {
+        "path": "cases/ichigo_skill_down_guard.json.gz",
+        "size": 2678,
+        "sha256": "5c142a10200441ee08dd52694ce94ff430a0b0944e2baa2de47f241800f84ff2"
+      },
+      {
+        "path": "cases/ichigo_skill_down_long.json.gz",
+        "size": 4519,
+        "sha256": "842627fa93cfee7391bb9c15a5c3580e1b39a0e234b53562d3c5243a5621d7be"
+      },
+      {
+        "path": "cases/ichigo_skill_special_down.json.gz",
+        "size": 3952,
+        "sha256": "da13870a7bc587639e296357ab6e9502dbf6478f453df4ce09cf1c7fd951dfa6"
+      },
+      {
+        "path": "cases/ichigo_skill_special_up.json.gz",
+        "size": 3760,
+        "sha256": "96cb669917f2c8243ad0c1391a1ab0cb37d995d4ebd9533c75cd6246287fb406"
+      },
+      {
+        "path": "cases/ichigo_skill_up.json.gz",
+        "size": 3824,
+        "sha256": "580a8a0e12402abf24e404effc8e873f586654ce1e689fd26cf3fb34923e55c4"
+      },
+      {
+        "path": "cases/ichigo_skill_up_long.json.gz",
+        "size": 4863,
+        "sha256": "ec6126fdfd968da8d6dec060b77a2a904c8fc1bff7cc1d2b417a6d7b69d774ca"
+      },
+      {
+        "path": "cases/ichigo_sp0.json.gz",
+        "size": 3254,
+        "sha256": "6502cc059fe53a3f9883dd411fdec318af5cd3032bc80ddec9a288d80861fb42"
+      },
+      {
+        "path": "cases/ichigo_sp30.json.gz",
+        "size": 4018,
+        "sha256": "20daa3f4f348b4431e0c87040198016db38c22259e2db9ba4ff6c6d4f05b0bdb"
+      },
+      {
+        "path": "cases/ichigo_sp60.json.gz",
+        "size": 3274,
+        "sha256": "d958af260e4880047ea4c3a87bbb19e017b0b4665204980c0b4852157f329bbb"
+      },
+      {
+        "path": "cases/ichigo_throw.json.gz",
+        "size": 3624,
+        "sha256": "ca83a45af57ff25bb07bce6ca731732c3452e60d746c1fb0003988a574b4d6e9"
+      },
+      {
+        "path": "cases/ichigo_throw_skill.json.gz",
+        "size": 3825,
+        "sha256": "42bec0e54772c0845e088ffd2af7b5b975355c286d9e9bddfba1dc0bc8a65129"
+      },
+      {
+        "path": "cases/naruto_again.json.gz",
+        "size": 3809,
+        "sha256": "0607f61e0178afc259d1d744d916075f11587db3e46c391050895a0cd043b891"
+      },
+      {
+        "path": "cases/naruto_air_attack.json.gz",
+        "size": 3884,
+        "sha256": "ea8641488e4f8389d8499219d991a40ee079f039378ae6d423d6df01c89c543f"
+      },
+      {
+        "path": "cases/naruto_air_bisha.json.gz",
+        "size": 3653,
+        "sha256": "84c847716647a3bdbba14c895cb94a77ca58498bd5e0532620bd7562f06efc3b"
+      },
+      {
+        "path": "cases/naruto_air_bisha_t20.json.gz",
+        "size": 5140,
+        "sha256": "6613992dd6af7d9e754ae3e671cf35aafc678d8b97d50b21ab97dab87b92aacb"
+      },
+      {
+        "path": "cases/naruto_air_bisha_t5.json.gz",
+        "size": 5135,
+        "sha256": "8b6acb27ad1ed2e6b6723a4c55861a9d40d5ad3ac8b38790e80a32c420576e50"
+      },
+      {
+        "path": "cases/naruto_air_ranged.json.gz",
+        "size": 3070,
+        "sha256": "a6ac2bbcdbb9f4ef6f7c1b21a1482d6f9f7790b76cc16990ff860d51872e1ef2"
+      },
+      {
+        "path": "cases/naruto_air_ranged_ground18.json.gz",
+        "size": 3644,
+        "sha256": "f4347ac69716b481ed9d4dc4cfd8c8579ed75b8a11eaa52f8ce1860c176c90e0"
+      },
+      {
+        "path": "cases/naruto_air_ranged_ground35.json.gz",
+        "size": 4482,
+        "sha256": "5c82c52863f04ecc020e747ac13337983e286f68a3b009239e3d216977c8e9fa"
+      },
+      {
+        "path": "cases/naruto_air_ranged_ground6.json.gz",
+        "size": 3461,
+        "sha256": "35ec282c2476a11726c560a7feacceccd74b2a9baf4a19fe2cd28939e36009c4"
+      },
+      {
+        "path": "cases/naruto_air_ranged_t20.json.gz",
+        "size": 5056,
+        "sha256": "126350c1dc11cdb1bd8c7eb149eedb811ee07110bb5093fcba3f0c7a80257aa6"
+      },
+      {
+        "path": "cases/naruto_air_ranged_t5.json.gz",
+        "size": 4700,
+        "sha256": "805776ed7b5d248d9bbad586dce4afcc8d9a81a39bb5ced0139f0ac50ca88a93"
+      },
+      {
+        "path": "cases/naruto_attack_1.json.gz",
+        "size": 3432,
+        "sha256": "5eb7d4f0f4d21f4d80f81113d44af59e78542da51b017f35f005c270c72ec09b"
+      },
+      {
+        "path": "cases/naruto_attack_1_guard.json.gz",
+        "size": 2732,
+        "sha256": "d2153535db2b0e973eb7d706a3cd45b2c9091ed13bbc644eba9334445b7b0dc9"
+      },
+      {
+        "path": "cases/naruto_attack_chain.json.gz",
+        "size": 4373,
+        "sha256": "277eb902ee42610b6c978d53f4916699870516edeeef1bd1b8c2d7fa4dedc4bd"
+      },
+      {
+        "path": "cases/naruto_bisha_close.json.gz",
+        "size": 3945,
+        "sha256": "f9f017b40c13a16905e061bcc3733c18605587ee05fdf2cb5fb2d651abeb60c2"
+      },
+      {
+        "path": "cases/naruto_bisha_close_long.json.gz",
+        "size": 7765,
+        "sha256": "536451f98da302da0087811b14e8cf120a8e7a4e9dfd98379342afc4d119b944"
+      },
+      {
+        "path": "cases/naruto_bisha_guard.json.gz",
+        "size": 3345,
+        "sha256": "0361ead2d482065f8867e76918419307a7b4fba2a5280c6850052f535db5ad1b"
+      },
+      {
+        "path": "cases/naruto_bisha_super.json.gz",
+        "size": 2971,
+        "sha256": "8ecd63ce4da9b64378ad63b311ad2bdbc8128265ca2c02bb65a3afb6fdbac11b"
+      },
+      {
+        "path": "cases/naruto_bisha_super_end.json.gz",
+        "size": 18484,
+        "sha256": "1b67e4545d7d60c587386cc46e54054e812395d39db1e2b0aaca7268064da37d"
+      },
+      {
+        "path": "cases/naruto_bisha_super_guard.json.gz",
+        "size": 3879,
+        "sha256": "bfa225fb31e1e1d38ecfe4403b34e4f640073a87bd7a3cdea24f0a0a7777934e"
+      },
+      {
+        "path": "cases/naruto_bisha_super_long.json.gz",
+        "size": 7239,
+        "sha256": "8b70737176b2c9e3648f765796f69720a3b465f87a4f2f87a3c040fab1399275"
+      },
+      {
+        "path": "cases/naruto_bisha_up.json.gz",
+        "size": 2902,
+        "sha256": "52688454fd77aef8836e64beff54e153e1000b61dd34433a969607069d9a85ad"
+      },
+      {
+        "path": "cases/naruto_bisha_up_long.json.gz",
+        "size": 7530,
+        "sha256": "91e9c412750cb2380265775b6599ec1754c7a893eaa1308471471909bc2f85f2"
+      },
+      {
+        "path": "cases/naruto_more_back.json.gz",
+        "size": 5092,
+        "sha256": "097c56ddd212ed4f5e46873dfb7d03b79fff339fe3af9e98faf0c38b2a5552a1"
+      },
+      {
+        "path": "cases/naruto_more_exact.json.gz",
+        "size": 5074,
+        "sha256": "5e4c0a2f9632f03df9a9b98d264100f20e8f1ffe700df1cb3bd3da98ec935ce5"
+      },
+      {
+        "path": "cases/naruto_more_forward.json.gz",
+        "size": 5091,
+        "sha256": "4e6523cbb569a9218f576e567e1dcf606a828ed5636a777df3d763902db007f5"
+      },
+      {
+        "path": "cases/naruto_more_low.json.gz",
+        "size": 5287,
+        "sha256": "2398d603058d975c8ca7d674029b23d01f5a8c9baab6aa0bb62ae8f4d274a4f3"
+      },
+      {
+        "path": "cases/naruto_more_mid.json.gz",
+        "size": 5291,
+        "sha256": "ea8d2b213ebda2a23218a798c6dee61b661eea466138ae1b44b558a3bc1733a2"
+      },
+      {
+        "path": "cases/naruto_more_quarter.json.gz",
+        "size": 5096,
+        "sha256": "20a08be0d994af59dc915909e80332ada3cd4e162929504879a8148eff13b5b5"
+      },
+      {
+        "path": "cases/naruto_q100.json.gz",
+        "size": 3588,
+        "sha256": "94260d70fb2e338cbbe78c70bd431949a03a97ec046b005237316d51c1dd1f6a"
+      },
+      {
+        "path": "cases/naruto_q200.json.gz",
+        "size": 3601,
+        "sha256": "5d4a437f57731951092e069e45aff06906a5f67a6f2d0e784e161aed2597fe4b"
+      },
+      {
+        "path": "cases/naruto_q95.json.gz",
+        "size": 3588,
+        "sha256": "3e63afa28857bce9e9184ba3e5bdb10965aec4b3c3e1e8e739cc8d2a0ab7f1fb"
+      },
+      {
+        "path": "cases/naruto_q97.json.gz",
+        "size": 3593,
+        "sha256": "572742c29f85ffd4f292e65ef6af3e5fbc0808d16843ac8158f28ed20a4df31e"
+      },
+      {
+        "path": "cases/naruto_ranged.json.gz",
+        "size": 3980,
+        "sha256": "c0f58d01b72062d19c4f04629c8cec5197561f72599edd2fa957dd2fbb9f194c"
+      },
+      {
+        "path": "cases/naruto_ranged_guard.json.gz",
+        "size": 3296,
+        "sha256": "be1796cf50e3e6bc632696d82864c22fabe22a698633e1cb0c6c8fcf5cc5f966"
+      },
+      {
+        "path": "cases/naruto_skill_down.json.gz",
+        "size": 3481,
+        "sha256": "c5c7ff04082ad9aa7dc460d27098c2fbec4e59d10cef6868e57072ea5895f5a9"
+      },
+      {
+        "path": "cases/naruto_skill_down_guard.json.gz",
+        "size": 2752,
+        "sha256": "30f0e46c33d7ac9eeb18575bfe7cf5c6eb9e7888055cbb2bb4d659184db0dc40"
+      },
+      {
+        "path": "cases/naruto_skill_down_long.json.gz",
+        "size": 4745,
+        "sha256": "274242235002b56a39db7a8375ef161bafcc2893037781263e0f647feafbe222"
+      },
+      {
+        "path": "cases/naruto_skill_special_down.json.gz",
+        "size": 4116,
+        "sha256": "68d221e776be50ce1372c31644bc780007ed67e89fb074df2dd40aa3fa9f1f55"
+      },
+      {
+        "path": "cases/naruto_skill_special_up.json.gz",
+        "size": 4435,
+        "sha256": "661a60df52e84b34d19ba2099809d241a2473372be012e241236e1e079b1fc6d"
+      },
+      {
+        "path": "cases/naruto_skill_up.json.gz",
+        "size": 3957,
+        "sha256": "5b176f49947d0caeb176e6f92139ba791c89736ddc6e655bae9647e0d4dcfd23"
+      },
+      {
+        "path": "cases/naruto_skill_up_long.json.gz",
+        "size": 5200,
+        "sha256": "8b5913aa5974a6fb0f9a32d58ed2196e0c70040d53f4b050e87840b7042ee281"
+      },
+      {
+        "path": "cases/naruto_sp0.json.gz",
+        "size": 3908,
+        "sha256": "f1ae6f6baffc6c31ac67a57ee3e1d38ded33f5e433f95024c216aa4b382e50f8"
+      },
+      {
+        "path": "cases/naruto_sp30.json.gz",
+        "size": 3775,
+        "sha256": "1bc44ec91a2cc9ce3f30ba01f267819b69ecff080fdbc727db1137babe5cdb5a"
+      },
+      {
+        "path": "cases/naruto_sp60.json.gz",
+        "size": 3781,
+        "sha256": "9452e5cce3c6f6b37ff17fb362663c8205fd1b3620c309278fe133e048b2f8c7"
+      },
+      {
+        "path": "cases/naruto_throw.json.gz",
+        "size": 3657,
+        "sha256": "e3cce35692dc89c4fd89622e87a913ab62c305209e7d5019dee9d212ce946108"
+      },
+      {
+        "path": "cases/naruto_throw_skill.json.gz",
+        "size": 3571,
+        "sha256": "d080692d6520af43c2bf428e353efa7ffd619c1cae97058a52c4fc5da147814e"
+      },
+      {
+        "path": "cases/p1_ichigo.json.gz",
+        "size": 3603,
+        "sha256": "ec2fd9157aa261b02def55f5de1ee64e2487ca34aa7e557e81731238ff526b1a"
+      },
+      {
+        "path": "cases/p1_naruto.json.gz",
+        "size": 3561,
+        "sha256": "9db07523e3f40e040c00aec392d20cf7d4fa1e9ad5cda7489c05383b8be72c64"
+      },
+      {
+        "path": "cases/reversesub.json.gz",
+        "size": 4715,
+        "sha256": "625388cd20691023c027aad54b2ef879db97e2eff2261c55bd8c7e81a8f12c5d"
+      },
+      {
+        "path": "cases/sasuke_air_attack.json.gz",
+        "size": 3849,
+        "sha256": "07584d53cdcbb6bb8d7182762c70e52ce4a02d3e4a8e28eb79de7965f9f98054"
+      },
+      {
+        "path": "cases/sasuke_air_bisha.json.gz",
+        "size": 4764,
+        "sha256": "839a53188cb9c5b448fec941c6f5a149fe57ae2d76c3fadfdcd3e175aea14ef8"
+      },
+      {
+        "path": "cases/sasuke_air_bisha_t20.json.gz",
+        "size": 7111,
+        "sha256": "45376781f51f33fd163cccae7e1a422e705a846c9abb9b42e06492f42af18009"
+      },
+      {
+        "path": "cases/sasuke_air_bisha_t5.json.gz",
+        "size": 6740,
+        "sha256": "239363e9d6ebc2134c0ce1ff22f5d5cef473e9929ca7dcce5eef7c676d8ebe86"
+      },
+      {
+        "path": "cases/sasuke_air_ranged.json.gz",
+        "size": 3005,
+        "sha256": "8aa235356aec6a6038fc6b3c43e76c658fc1a52187dd4a102cb8a715459e1761"
+      },
+      {
+        "path": "cases/sasuke_air_ranged_ground18.json.gz",
+        "size": 4160,
+        "sha256": "1eedf94bb5b03ff5801cbf107f6f6828ceeeee9e7928fb8262d63f2e7ddcfa74"
+      },
+      {
+        "path": "cases/sasuke_air_ranged_ground35.json.gz",
+        "size": 4270,
+        "sha256": "3d055e8a49e57a2348cd8b80003ba0aec3aad31659760fdc130e87795394d0b4"
+      },
+      {
+        "path": "cases/sasuke_air_ranged_ground6.json.gz",
+        "size": 4743,
+        "sha256": "5c968200639e16d065d739e9422d5a50651f985b5e9c5f04e682e3b36724cce2"
+      },
+      {
+        "path": "cases/sasuke_air_ranged_t20.json.gz",
+        "size": 5031,
+        "sha256": "2262b140772b546a8723b6335d21d6c17ac0cb65bc59c88cf0603b4581482f32"
+      },
+      {
+        "path": "cases/sasuke_air_ranged_t5.json.gz",
+        "size": 4865,
+        "sha256": "6946340f594ad99cab3a2c06352830d437f631b500eddc099d032d17fc05bcd5"
+      },
+      {
+        "path": "cases/sasuke_attack_1.json.gz",
+        "size": 3613,
+        "sha256": "326f0fb586c94dfba48ee8d45aa202927f2ab23858c4c0efe5482c3d7c785016"
+      },
+      {
+        "path": "cases/sasuke_attack_1_guard.json.gz",
+        "size": 2919,
+        "sha256": "32fd4f6c63df842ef478b91bed56216335cbe54d099455a6b8842706d1643d94"
+      },
+      {
+        "path": "cases/sasuke_attack_chain.json.gz",
+        "size": 4300,
+        "sha256": "428a8e6023d6a0bf4b9fb5bf4608851af05e93e55b8c3b641bac93bfd799f6d8"
+      },
+      {
+        "path": "cases/sasuke_bisha_close.json.gz",
+        "size": 3698,
+        "sha256": "5aee9301ce895a283ca0eca7f2df23da8b514a8d4ab3f0ef72f236adbe37458d"
+      },
+      {
+        "path": "cases/sasuke_bisha_close_long.json.gz",
+        "size": 7141,
+        "sha256": "5df01a7465a30110b0d0d8c7774ef54b5ec84daaa3a463cb1e252cacd1842cdb"
+      },
+      {
+        "path": "cases/sasuke_bisha_guard.json.gz",
+        "size": 3158,
+        "sha256": "e2199e3ad5bf4ffd299f72c3e0e105dc07c6dff842cf44dff94f12977836b4b0"
+      },
+      {
+        "path": "cases/sasuke_bisha_super.json.gz",
+        "size": 4470,
+        "sha256": "0f0f4e77e42785de82d818676b210391274416c7ba02c0b9d74c8de79be1ddb2"
+      },
+      {
+        "path": "cases/sasuke_bisha_super_guard.json.gz",
+        "size": 3835,
+        "sha256": "983f3d5b4d609347f5e9982e26d72f9b6e8204474c5d0617dca58d0c28fbe6f9"
+      },
+      {
+        "path": "cases/sasuke_bisha_super_long.json.gz",
+        "size": 9153,
+        "sha256": "099df438758ab05049d0a295c450dadae872bf56fc5de6dc71e463a459fa7ab5"
+      },
+      {
+        "path": "cases/sasuke_bisha_up.json.gz",
+        "size": 4575,
+        "sha256": "99010105ef5601adbbe2f48bbbc880be8b49244ab59d938bdb7af558cc68bd78"
+      },
+      {
+        "path": "cases/sasuke_bisha_up_long.json.gz",
+        "size": 9533,
+        "sha256": "e0cbaf666969c4be8ac455f94852b8d4e77baee78e526acd4ffb33ef7711f097"
+      },
+      {
+        "path": "cases/sasuke_ranged.json.gz",
+        "size": 3772,
+        "sha256": "0c48a5cc13663d11a0ee17cb1dc63ac57c3bc6eae7d479284200241657ad7169"
+      },
+      {
+        "path": "cases/sasuke_ranged_guard.json.gz",
+        "size": 3161,
+        "sha256": "aac69cbd6db43e95b1409c6682d88252b5f1a10ca60a02f51eb666cc71c92553"
+      },
+      {
+        "path": "cases/sasuke_sasuke_counter.json.gz",
+        "size": 3683,
+        "sha256": "cc7c0ca8f4acfb851a19d0a81b9f15e03e57e754cde0cb08f788ef902d30a982"
+      },
+      {
+        "path": "cases/sasuke_skill_down.json.gz",
+        "size": 4005,
+        "sha256": "938785e8c086c6a0ee61e7452174e900ae67b85948f7cb1d8d653495c322adf8"
+      },
+      {
+        "path": "cases/sasuke_skill_down_guard.json.gz",
+        "size": 3113,
+        "sha256": "dbfcd7c27f08c0b3b75a38c0ec07e275c55a87a45e6cff67f3232bd8ebb799a4"
+      },
+      {
+        "path": "cases/sasuke_skill_down_long.json.gz",
+        "size": 5215,
+        "sha256": "c897e6d7925ffca32a3d7d81ebab49b4b5731af4a33a6b21b8194cdfa48a9640"
+      },
+      {
+        "path": "cases/sasuke_skill_special_down.json.gz",
+        "size": 2843,
+        "sha256": "02135f70e431966d3a6689733b89ac4f3596714f104181693814c45df468cd6c"
+      },
+      {
+        "path": "cases/sasuke_skill_special_up.json.gz",
+        "size": 4362,
+        "sha256": "81509ef5e239664b7dc35422b50a86c7c474cd89e29478aa142a18b31a424743"
+      },
+      {
+        "path": "cases/sasuke_skill_up.json.gz",
+        "size": 2956,
+        "sha256": "6d2fd9f9c637841db381fcc0ea79c755a8ea32868e68a9bbbfcdfab6229f46dd"
+      },
+      {
+        "path": "cases/sasuke_skill_up_far110.json.gz",
+        "size": 4649,
+        "sha256": "e6eb49d5aa0fcce191a407d7666bbe769b4ebca69e1e9bd767639fb530f530e2"
+      },
+      {
+        "path": "cases/sasuke_skill_up_far200.json.gz",
+        "size": 4891,
+        "sha256": "237dbe17b8ffec7de4df77100b65e2440351ffb44493cfe119f31254b1b58e86"
+      },
+      {
+        "path": "cases/sasuke_skill_up_long.json.gz",
+        "size": 4011,
+        "sha256": "a708d01a3448aa8b79723fcf320d9059b1dfa889bdec415557f5d998b3770ca6"
+      },
+      {
+        "path": "cases/sasuke_throw.json.gz",
+        "size": 3767,
+        "sha256": "684814225f482d7a5eb395ddb37f43f340ea90d22bbbc92dac0b2d7a5430ff9c"
+      },
+      {
+        "path": "cases/sasuke_throw_skill.json.gz",
+        "size": 3840,
+        "sha256": "f07752603282fdd6cb18c66f93a561c9f000c098c47fcd80f0e930fc00e41de2"
+      },
+      {
+        "path": "cases/sasuke_verify.json.gz",
+        "size": 5118,
+        "sha256": "97bfe95f85aa2ffbf64b358f1984ab37ab4a001a82c2e7052d4956ac07c76be5"
+      },
+      {
+        "path": "cases/spent.json.gz",
+        "size": 6284,
+        "sha256": "8e275ae1e8f24f62a3d3dc4957e3a9701e061c62e384a0294ee5db3129deeb96"
+      },
+      {
+        "path": "cases/std_dash0.json.gz",
+        "size": 2093,
+        "sha256": "4657378125a8678f027b3aa8f8d9cc5bbf680f9943c28fc6fb979dcc96b13f63"
+      },
+      {
+        "path": "cases/std_dash10.json.gz",
+        "size": 1838,
+        "sha256": "f4efd87389f0e264cc2430c912c91736256539bd63feb297b9ca40e477400cb7"
+      },
+      {
+        "path": "cases/std_dive.json.gz",
+        "size": 2455,
+        "sha256": "e01e42393efb8496ca4ea4e1b93b4dbca10d96e1561238fccaaffdc639588aa6"
+      },
+      {
+        "path": "cases/std_g0.json.gz",
+        "size": 2101,
+        "sha256": "86b7872f8acfeee1212d12c3b3d234a8698a50abc1c2ae527f0e24d4c747a878"
+      },
+      {
+        "path": "cases/std_g100.json.gz",
+        "size": 2090,
+        "sha256": "f259702aac308c6f23c2f3b5f736b130fca351db4c7db32412b8c708d66535b5"
+      },
+      {
+        "path": "cases/std_g20.json.gz",
+        "size": 2042,
+        "sha256": "02503729fa59772376920871ea5818dd5bf05d0cd8cc7d8847b2c9088be11ce9"
+      },
+      {
+        "path": "cases/std_g25.json.gz",
+        "size": 2090,
+        "sha256": "2e0d88d336523935edfee31939fbd3b8eeaeee4a814d6aba6a963788bf305ead"
+      },
+      {
+        "path": "cases/std_g50.json.gz",
+        "size": 2100,
+        "sha256": "ec8b8cde2cb83adf7269a30104be910ac96014935b2a00dca7db1b046802b150"
+      },
+      {
+        "path": "cases/std_g75.json.gz",
+        "size": 2043,
+        "sha256": "09c67ffcf0e97453aa61412e961296c1b3fa7eef1967c32dc0cbd6a37ef3f96f"
+      },
+      {
+        "path": "cases/std_rise.json.gz",
+        "size": 2599,
+        "sha256": "41349edb62658a258b9a692ca78b565fa251da86506ff0250d6c3f2dbb37cd41"
+      },
+      {
+        "path": "cases/subshift_-80.json.gz",
+        "size": 4368,
+        "sha256": "f5eaee25df58278562bc918bfa25ccdd7da7148556144403d02ce7a6f587bcfe"
+      },
+      {
+        "path": "cases/subshift_0.json.gz",
+        "size": 4348,
+        "sha256": "3c052abe61cc45c605923bfb164f5df01bf1dce6a307b962437e85b5245803ee"
+      },
+      {
+        "path": "cases/subshift_200.json.gz",
+        "size": 4388,
+        "sha256": "b9c7bef40b580b332f4fdcb1ddb7bd838a4de9ce0d1fac2571135de8f57e8513"
+      },
+      {
+        "path": "cases/subshift_350.json.gz",
+        "size": 4381,
+        "sha256": "97c68da33d7fd595314df59b2a5510db76cc0bd0684784cea6123f77edfc1e60"
+      },
+      {
+        "path": "cases/subshift_50.json.gz",
+        "size": 4358,
+        "sha256": "199ba7c89d1201631c17ed0634befa8034ef328c7986f2284384a27606d33511"
+      },
+      {
+        "path": "cases/th_16.json.gz",
+        "size": 3921,
+        "sha256": "bbeeb1bc505cc4cc4ef1594a75511a6a0f9af8d369107428fbacc471106d6643"
+      },
+      {
+        "path": "cases/th_20.json.gz",
+        "size": 3892,
+        "sha256": "f3e8b636bdab4fe0c8e660dfef987320c8ff7e203ebc6302a06ffd8ae7143452"
+      },
+      {
+        "path": "cases/th_22.json.gz",
+        "size": 3902,
+        "sha256": "9b756542f912eb964c4bee09a1e79609b20ae2aa68dab3e2f7486e6a3921fac3"
+      },
+      {
+        "path": "cases/th_24.json.gz",
+        "size": 3897,
+        "sha256": "f1417c52741f26a88dbecc94fe80547e092d96fcf03ade60f15f7d330e8898d0"
+      },
+      {
+        "path": "cases/th_26.json.gz",
+        "size": 3893,
+        "sha256": "5c42902be072965f5eb980d0921426e4425a88ceef2db561527f7ee4f14f6dfb"
+      },
+      {
+        "path": "cases/th_28.json.gz",
+        "size": 3890,
+        "sha256": "2c8cd2748273ce3f0c96d6ed4b6b2513afc613b31d260ade1e5a120047329bdb"
+      },
+      {
+        "path": "cases/th_30.json.gz",
+        "size": 3801,
+        "sha256": "d0c183f0cf0e007e2ead2f8a935175088033e2c24c53b7d960098adda33c284c"
+      },
+      {
+        "path": "cases/th_32.json.gz",
+        "size": 3783,
+        "sha256": "7f5213ea32e116df37c06fb2a04e58d23fc6c94ca35e74ea3370822d7511f4fc"
+      },
+      {
+        "path": "cases/th_34.json.gz",
+        "size": 3782,
+        "sha256": "218508558017cec32dd18b63f9f108980e60ea977d52263e48a5dc47f7a2d6f7"
+      },
+      {
+        "path": "cases/uryuu_air_attack.json.gz",
+        "size": 4531,
+        "sha256": "4dde0dc285a341e387010542c88b11305509c7707db36e6dc348ee9dd785a22a"
+      },
+      {
+        "path": "cases/uryuu_air_bisha.json.gz",
+        "size": 3999,
+        "sha256": "5900d4d13655f865ad5b7748fd149c9ac270309eee6d7d2eda43dd26c81b3c25"
+      },
+      {
+        "path": "cases/uryuu_air_bisha_t20.json.gz",
+        "size": 5695,
+        "sha256": "544c91b6c9ed1ac52b51635982445d943d958e06c5c64eee0967df3314a7125a"
+      },
+      {
+        "path": "cases/uryuu_air_bisha_t5.json.gz",
+        "size": 5247,
+        "sha256": "4afcf9e78c03507be647e0c7593fb322d19f05ddc8ae9579b7390d44e538223b"
+      },
+      {
+        "path": "cases/uryuu_air_ranged.json.gz",
+        "size": 3868,
+        "sha256": "fb8d50b59642ceada520e4739e1ba591ff46bd26bf0aa0919d0e7ad7e550577a"
+      },
+      {
+        "path": "cases/uryuu_air_ranged_ground18.json.gz",
+        "size": 4580,
+        "sha256": "989555f3a4c36599886f102f713c319f813d0fbb05e01a0e68b5d6a81a77968c"
+      },
+      {
+        "path": "cases/uryuu_air_ranged_ground35.json.gz",
+        "size": 4585,
+        "sha256": "fd8cb074c79b611e4b35ee48c53b174917d7a23345037fa20929e3b4831a49ec"
+      },
+      {
+        "path": "cases/uryuu_air_ranged_ground6.json.gz",
+        "size": 4635,
+        "sha256": "1906fdaf6f2c6cefee5a0775ceee01ac29509407bcca8c1c7a0c2bde44bec8fd"
+      },
+      {
+        "path": "cases/uryuu_air_ranged_t20.json.gz",
+        "size": 5697,
+        "sha256": "4c98bf1ab431d11f91928c6c12dd1fad61a8f190f72bfad0fd2a9407abd84b9c"
+      },
+      {
+        "path": "cases/uryuu_air_ranged_t5.json.gz",
+        "size": 5441,
+        "sha256": "b65c64e307a7cb1f7a2b871360ddd1981574d459565f2c4d71b45c10c723ff18"
+      },
+      {
+        "path": "cases/uryuu_attack_1.json.gz",
+        "size": 3570,
+        "sha256": "42df76ec02d12f833ee6b72492dee6198729f5810d639c406594c6dc0ab82016"
+      },
+      {
+        "path": "cases/uryuu_attack_1_guard.json.gz",
+        "size": 2918,
+        "sha256": "833cdd13af0e042f78509b0d54359117dce624b507b16c60f36e4798aeed2adb"
+      },
+      {
+        "path": "cases/uryuu_attack_chain.json.gz",
+        "size": 4946,
+        "sha256": "9a256a9377426ff6f85e7fec86c2a49b6b674acba78c1b993e1401e7e269baf6"
+      },
+      {
+        "path": "cases/uryuu_bisha_close.json.gz",
+        "size": 3605,
+        "sha256": "9dfc451f3c983db8ad6b311c2974cdfb50c95ed4a633735f27fc92167869504c"
+      },
+      {
+        "path": "cases/uryuu_bisha_close_long.json.gz",
+        "size": 6904,
+        "sha256": "590000d48dbb361e568f82cd6f0c9fefbd00339b5640b841ee546ccc6e9a40e9"
+      },
+      {
+        "path": "cases/uryuu_bisha_guard.json.gz",
+        "size": 3054,
+        "sha256": "dce7e3459befd44763159e3fcbb0ed0d94839bb70177f627650ffa0912bd0ad3"
+      },
+      {
+        "path": "cases/uryuu_bisha_super.json.gz",
+        "size": 2848,
+        "sha256": "a33f15b1dd70e6cc2943eb2f0e00c7328d02d8860c8b5a4c28c05253c3d7dcba"
+      },
+      {
+        "path": "cases/uryuu_bisha_super_end.json.gz",
+        "size": 16547,
+        "sha256": "35bc94e159b03fde955519f1bfb55284df3d98dda07625ea9ba5609aa46c26bd"
+      },
+      {
+        "path": "cases/uryuu_bisha_super_guard.json.gz",
+        "size": 2876,
+        "sha256": "618b31409a77ca40124978b10df84ab53b0beb8fb8415c9362640ae6ff9e7d82"
+      },
+      {
+        "path": "cases/uryuu_bisha_super_long.json.gz",
+        "size": 7227,
+        "sha256": "db0fedb8dc5cbd5df919506577de5980b88a7c8f38d98fa6c663dce572a0c296"
+      },
+      {
+        "path": "cases/uryuu_bisha_up.json.gz",
+        "size": 2819,
+        "sha256": "0f982d8725b6217b3be313d5fcc9b032b011e89eb1067bb846b11277c9944f7c"
+      },
+      {
+        "path": "cases/uryuu_bisha_up_long.json.gz",
+        "size": 5526,
+        "sha256": "63b846f1e0370532b0fa8ca240b158d01548644cdd8dd04c25db493f7ebc28d0"
+      },
+      {
+        "path": "cases/uryuu_ranged.json.gz",
+        "size": 3443,
+        "sha256": "3561a55dbd00f52a1cebcbb5f587af2220a8107ae41d8fe8eff682fe554db0b8"
+      },
+      {
+        "path": "cases/uryuu_ranged_guard.json.gz",
+        "size": 2956,
+        "sha256": "efcef776d984574b28f3d67cf71da77fa9cf8caa82ae27ada3f4175b83086987"
+      },
+      {
+        "path": "cases/uryuu_skill_down.json.gz",
+        "size": 3417,
+        "sha256": "c42552d84a180306ad01b29087fb3e6e7ce949b8f4f8cc2464391122b01f2c6e"
+      },
+      {
+        "path": "cases/uryuu_skill_down_far110.json.gz",
+        "size": 4618,
+        "sha256": "611adaee040e9c26615b6ac25606280169194eb5e09c73c282412149ac3d605e"
+      },
+      {
+        "path": "cases/uryuu_skill_down_far200.json.gz",
+        "size": 4539,
+        "sha256": "00574fc2d4a53c495d2b951da074fb806c385539569c55f884e234a202ebc641"
+      },
+      {
+        "path": "cases/uryuu_skill_down_guard.json.gz",
+        "size": 3504,
+        "sha256": "4b9df191da66d787aa354b329610ba2797cff549f14596b445f1ce2272db7ddf"
+      },
+      {
+        "path": "cases/uryuu_skill_down_long.json.gz",
+        "size": 4368,
+        "sha256": "f758d0a456e0a1083cdda40c112fc385b5fd148809c15fbf687d7d2174654920"
+      },
+      {
+        "path": "cases/uryuu_skill_special_down.json.gz",
+        "size": 4637,
+        "sha256": "dd897a5a5967bef312a9faa55646884422d86bedd664bd8d6eabfdad078b3bd9"
+      },
+      {
+        "path": "cases/uryuu_skill_special_up.json.gz",
+        "size": 3509,
+        "sha256": "d524c3ff13ef9bde0751d3728021c4f923643ed26d245c61049f8623806111d1"
+      },
+      {
+        "path": "cases/uryuu_skill_up.json.gz",
+        "size": 4643,
+        "sha256": "546b08dc08c709ff0da0e4ebb5eb4b89b6c51a9a7d455c929e7291d21371c0af"
+      },
+      {
+        "path": "cases/uryuu_skill_up_long.json.gz",
+        "size": 5656,
+        "sha256": "64b8d16dffaa2610391a9593892ddcec347e19a8090a095ddfa7512bd3c92ec3"
+      },
+      {
+        "path": "cases/uryuu_throw.json.gz",
+        "size": 3677,
+        "sha256": "ff3d80d2ab1f06a44a5a6c2718857f40b6956730305c23b0ad3f366f43e1fea7"
+      },
+      {
+        "path": "cases/uryuu_throw_skill.json.gz",
+        "size": 4066,
+        "sha256": "edb4061161159a4b33330fece506f7d960728853e95add2b023048ca7ade3c87"
+      },
+      {
+        "path": "cases/uryuu_verify.json.gz",
+        "size": 5677,
+        "sha256": "95b8e7296659bf1314e9aaf1a10df46c7287bd3712e13f8177f8ea8345a23b3a"
+      },
+      {
+        "path": "inputs/run1.used",
+        "size": 798,
+        "sha256": "b460cc20f43fcadd647ed883b682e59a828e07c4807654611ef047aa2bd12ab2"
+      },
+      {
+        "path": "inputs/run10.used",
+        "size": 1200,
+        "sha256": "7c0bdc921ccee081135a6414f2cb8dcf50616fe5dfafce6f7e9486aa27383748"
+      },
+      {
+        "path": "inputs/run11.used",
+        "size": 5654,
+        "sha256": "4b0071b32d3dfc046ac9fa5138a229698aa3c1707103bc55a9f441ac27861360"
+      },
+      {
+        "path": "inputs/run12.used",
+        "size": 2562,
+        "sha256": "fc46ff9986fcdbca3f5faa0e39922f354b496d4911ac480ffcfe243fcfc8ae91"
+      },
+      {
+        "path": "inputs/run2.used",
+        "size": 1272,
+        "sha256": "2c101a466f2603d4bc7e3b874121446156d7969ae9a7e4d528f586e21cca93ab"
+      },
+      {
+        "path": "inputs/run3.used",
+        "size": 3348,
+        "sha256": "5e9cb7bf51242150d7febb53cfe1d21098c2020b841a05eabf61f208ff8fab19"
+      },
+      {
+        "path": "inputs/run4.used",
+        "size": 2161,
+        "sha256": "cca2a316a8fb6a04400bcc4ea3074112bdef5ca71bdc1947355b54304094d397"
+      },
+      {
+        "path": "inputs/run5.used",
+        "size": 13841,
+        "sha256": "70be61450f6c56fc6ab5b72ed0c03aaaa5f17576d0839febda422e7df998586a"
+      },
+      {
+        "path": "inputs/run6.used",
+        "size": 3282,
+        "sha256": "d6ce0b7b1e77a4a4714ca395defa248f57ea0ab4b1bc6c955ba6ac7d36da36ee"
+      },
+      {
+        "path": "inputs/run7.used",
+        "size": 1382,
+        "sha256": "b17480ff42e222ace66225f3e8587780c80dee69eb7ffabd646e34b2f2eaaefc"
+      },
+      {
+        "path": "inputs/run8.used",
+        "size": 3525,
+        "sha256": "0fb24fdaa18aa7f137ef699a2337bed8644261815b15ce3637cc460989560c2e"
+      },
+      {
+        "path": "inputs/run81.used",
+        "size": 1542,
+        "sha256": "68cd9c4ec2f02e75403c43ea7dfcb195f995a6a934d27e8bb8186c81c168f25b"
+      },
+      {
+        "path": "inputs/run9.used",
+        "size": 1917,
+        "sha256": "d5021eb786fd486c65aedc6ec46e89259ab512992132fb7e9079d46ada719684"
+      },
+      {
+        "path": "inputs/run98.used",
+        "size": 2,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      {
+        "path": "inputs/run99.used",
+        "size": 2,
+        "sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      {
+        "path": "logs/cargo.log",
+        "size": 1123,
+        "sha256": "3f6f360a8d3a3c91aeb7522e6c7efc41f9f263ccb34789c3b113854367f5f094"
+      },
+      {
+        "path": "logs/mech2.log",
+        "size": 181,
+        "sha256": "df062f3471d64ed8a0e47e264193be157a2cb88d65b1e5c425351bc5b46e4574"
+      },
+      {
+        "path": "logs/pytest.log",
+        "size": 15983,
+        "sha256": "d842ed2984eee4e6793d57cd3566d389c38defe0f92bf3470f1a988a7d996055"
+      },
+      {
+        "path": "logs/mech.log",
+        "size": 14714,
+        "sha256": "1e45aedb54c9b6a870b8eee2f5dfa2a98f218062428807bc1bed40aeaf0c18e0"
+      }
+    ]
+  }
+}

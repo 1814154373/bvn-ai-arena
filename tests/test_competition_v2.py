@@ -66,7 +66,7 @@ def test_parent_clock_deadline(monkeypatch, offset_ns, late):
 
 
 @pytest.mark.parametrize("body,tag", [
-    ("return True", "illegal_action"), ("return 20", "illegal_action"),
+    ("return True", "illegal_action"), ("return 21", "illegal_action"),
     ("raise RuntimeError('fixture')", "act_crash_or_error"), ("os._exit(2)", "act_crash_or_error"),
     ("time.sleep(.35); return 0", "act_hang_timeout"),
 ])
@@ -89,7 +89,7 @@ def test_real_worker_legal_under_deadline_and_reset(tmp_path):
     with SubprocessBotRunner(bot) as runner:
         for seed in (1, 2):
             runner.reset("ichigo", "naruto", 0, seed)
-            assert runner.act(np.zeros(84), np.ones(20)) == 7
+            assert runner.act(np.zeros(84), np.ones(21)) == 7
             assert not runner.disqualified and runner.latency.max_ms >= 95
             if seed == 1:
                 pid = runner._proc.pid

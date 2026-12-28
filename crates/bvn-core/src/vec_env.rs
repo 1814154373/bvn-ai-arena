@@ -16,6 +16,7 @@ pub struct VecMatchEngine {
     pub bundle: GameDataBundle,
     pub envs: Vec<MatchEngine>,
     pub auto_reset: bool,
+    no_damage_frames: Vec<u32>,
     pub seed_counter: u64,
 }
 
@@ -69,6 +70,7 @@ impl VecMatchEngine {
             bundle,
             envs,
             auto_reset,
+            no_damage_frames: vec![0; matchups.len()],
             seed_counter: base_seed + matchups.len() as u64,
         })
     }
@@ -79,6 +81,7 @@ impl VecMatchEngine {
 
     pub fn reset_all(&mut self, base_seed: u64) -> (Vec<f32>, Vec<f32>) {
         let n = self.envs.len();
+        self.no_damage_frames.fill(0);
         self.seed_counter = base_seed + n as u64;
         let results: Vec<_> = self
             .envs
@@ -124,10 +127,27 @@ impl VecMatchEngine {
         let results: Vec<_> = self
             .envs
             .par_iter_mut()
+            .zip(self.no_damage_frames.par_iter_mut())
             .enumerate()
-            .map(|(i, env)| {
+            .map(|(i, (env, idle))| {
                 let mut res = env.step(actions_p1[i], actions_p2[i]);
+                let limit = env.rules.stall_watchdog_frames;
+                if !res.done && limit > 0 {
+                    *idle = if res.damage_dealt_p1 > 0.0 || res.damage_dealt_p2 > 0.0 {
+                        0
+                    } else {
+                        *idle + 1
+                    };
+                    if *idle >= limit {
+                        env.done = true;
+                        env.winner = 0;
+                        res.winner = 0;
+                        env.finish_reason = "technical_abort_no_damage".into();
+                        res.done = true;
+                    }
+                }
                 if res.done && auto_reset {
+                    *idle = 0;
                     let (new_o1, new_o2) = env.reset(base_seed + i as u64);
                     res.obs_p1 = new_o1;
                     res.obs_p2 = new_o2;

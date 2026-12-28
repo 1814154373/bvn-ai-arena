@@ -168,8 +168,8 @@ class FighterBot(ABC):
 
     @abstractmethod
     def act(self, obs: np.ndarray, action_mask: np.ndarray | None = None) -> int:
-        """Return an integer action in [0, 19] given the 84-dim float32 obs vector
-        (and optional 20-dim bool legal action_mask derived solely from self 0-frame state).
+        """Return an integer action in [0, 20] given the 84-dim float32 obs vector
+        (and optional 21-dim bool legal action_mask derived solely from self 0-frame state).
         """
 
 
@@ -177,11 +177,11 @@ class OnnxPolicyBot(FighterBot):
     """Pure-RL track bot powered strictly by an exported ONNX policy network.
 
     Supports three standard policy signatures automatically:
-      1. Stateless single-frame MLP:    obs [1, 84] -> logits [1, 20]
-      2. Frame-stack / Transformer:     obs [1, K, 84] or [1, K*84] -> logits [1, 20]
+      1. Stateless single-frame MLP:    obs [1, 84] -> logits [1, 21]
+      2. Frame-stack / Transformer:     obs [1, K, 84] or [1, K*84] -> logits [1, 21]
       3. Recurrent GRU / LSTM memory:   (obs [1, 84] or [1, 1, 84], h_in..., [c_in...])
-                                        -> (logits [1, 20], h_out..., [c_out...])
-    Optionally consumes an explicit input named 'action_mask' ([1, 20] float32) if present,
+                                        -> (logits [1, 21], h_out..., [c_out...])
+    Optionally consumes an explicit input named 'action_mask' ([1, 21] float32) if present,
     or applies action masking to output logits when `mask_invalid_actions=True`.
     """
 

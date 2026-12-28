@@ -62,6 +62,7 @@ class Duel:
         p.locator('[data-tab=play]').click()
         p.locator('#liveP1Fighter').select_option(fighter)
         p.locator('#liveP2Bot').select_option('submissions/'+opponent)
+        p.locator('#liveStartQi').select_option('100')
         p.locator('#liveMapSelect').select_option('seireitei')
         self.frames, self.sent = [], []
         p.locator('#btnStartLiveDuel').click()
@@ -116,7 +117,12 @@ def ghost(g, variant):
     if variant in ('horizontal','blocked'):
         assert 'p1_ghost_ground_lunge' in evs and 'p1_ghost_rise' not in evs and 'p1_ghost_dive' not in evs
     after=g.p1()
-    assert before['qi']-after['qi']==60 and before['stamina']-after['stamina']>=24
+    # A single HTTP response can contain two simulation frames. Check the debit
+    # on the event frame itself, including fractional qi earned from a block.
+    i = next(i for i, fr in enumerate(g.frames) if 'p1_ghost_step' in fr['events'])
+    before, after = [fr['fighters'][0] for fr in g.frames[i-1:i+1]]
+    assert abs(before['qi']-after['qi']-60) < 1e-4, (before['qi'],after['qi'])
+    assert abs(after['stamina']-max(0,before['stamina']-80)) < 1e-4, (before['stamina'],after['stamina'])
     replay=g.close()
     assert replay['stats']['p1_ghost_steps']==1
     print('PASS',variant,'request',g.sent[-1]['action'],g.sent[-1]['second_action'],

@@ -1055,6 +1055,7 @@
           <div class="live-duel-bar" id="liveDuelBar">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--text-2);">
               <span class="pill danger">LIVE 真人实战</span>
+              <span class="pill neutral" id="liveBo3Badge" hidden>BO3 R1 · 0 - 0</span>
               <span><span class="kbd-tag">A/D</span> 移动</span>
               <span><span class="kbd-tag">S</span> 防御</span>
               <span><span class="kbd-tag">K</span> 跳 / 二段跳</span>
@@ -1147,14 +1148,20 @@
                 <option value="uryuu">石田·雨龙（远程 · 灵爆）</option>
               </select>
             </div>
+            <div class="field"><label for="liveStartQi">首局气量</label>
+              <select id="liveStartQi">
+                <option value="default">对战 0 气 · 木桩 100 气</option>
+                <option value="100">练习 · 双方 100 气</option>
+              </select>
+            </div>
             <div class="field"><label>对战地图</label><select id="liveMapSelect"></select></div>
           </div>
           <div class="card-sub" style="margin-bottom:12px;line-height:1.6;">
             A / D 移动 · 按住 S 防御 · K 跳跃，再按二段跳 · S+K 下台阶<br>
             J 普攻 · U 技能 · I 必杀 · W / S 配合 J、U、I 出上下招<br>
-            单按 L 是瞬步。气 ≥60、耐 ≥25 且可行动时，W+L 在地面或空中使出幽腾，S+L 地面幽突 / 空中幽坠。都不要求先命中或被防。P 灵爆 / 替身<br>
+            单按 L 是瞬步。气 ≥60、未过载且可行动时，W+L 在地面或空中使出幽腾，S+L 地面幽突 / 空中幽坠。都不要求先命中或被防。P 灵爆 / 替身<br>
             雨龙空 J/U/I 起手后，按住 W/S 调整出箭角度。佐助按住 J 可接普通剑连，松开再点可选特定派生。<br>
-            面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。双方开局 100 气。
+            面对对手贴身按 A 或 D 配合 J / U 投技。单挑无辅助，O 键保留。方向技消耗 60 气和 80 耐，透支会过载。BO3 局间继承双方各自的气量。
           </div>
           <button class="btn primary" id="btnStartLiveDuel" style="width:100%;">立刻上手与 AI 单挑 →</button>
         </div>
@@ -1258,7 +1265,7 @@ const FIGHTER_LABELS = { ichigo: "一护", naruto: "鸣人", sasuke: "佐助", u
 const FIGHTER_FULL = { ichigo: "黑崎·一护", naruto: "漩涡·鸣人", sasuke: "宇智波·佐助", uryuu: "石田·雨龙" };
 const FIGHTER_COLORS = { ichigo: "#d96b27", naruto: "#c79118", sasuke: "#5b6ee1", uryuu: "#1b9aaa" };
 const STATE_NAMES = ["IDLE","WALK","JUMP","DASH","GUARD","ATTACK","HITSTUN","BLOCKSTUN","GUARD_BREAK","KNOCKDOWN","WAKEUP","SUBSTITUTION","REIATSU_BURST","GHOST_STEP"];
-const ACTION_NAMES = ["NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ","U","SU","WU","THROW","I","WI","SI","GHOST_RISE","ESCAPE","GHOST_DOWN"];
+const ACTION_NAMES = ["NOOP","LEFT","RIGHT","JUMP","DOWN","GUARD","DASH","ATK","SJ","WJ","U","SU","WU","THROW","I","WI","SI","GHOST_RISE","ESCAPE","GHOST_DOWN","THROW_SKILL"];
 
 const CANVAS_THEMES = {
   paper: {
@@ -2050,6 +2057,7 @@ document.getElementById("btnLaunchExhibition").onclick = async () => {
 const liveKeys = new Set();
 const liveTaps = [];
 let pendingDirection = 0;
+let bufferedAttack = null; // Lightweight 5-6 frame combo input buffer (never buffers ghost/dash/throw)
 const liveBindings = {
   KeyA:"left", KeyD:"right", KeyW:"up", KeyS:"down",
   KeyJ:"attack", KeyK:"jump", KeyL:"dash", KeyU:"skill", KeyI:"super", KeyO:"assist", KeyP:"escape",
@@ -2061,6 +2069,7 @@ function clearLiveKeys() {
   liveKeys.clear();
   liveTaps.length = 0;
   pendingDirection = 0;
+  bufferedAttack = null;
 }
 function heldDirections() {
   const held = new Set([...liveKeys].map(code => liveBindings[code]));
@@ -2101,6 +2110,18 @@ function readHumanActions(fighter, target) {
     (liveKeys.has("KeyJ") || liveKeys.has("Numpad1"));
   const sword = ["attack_1","attack_2","attack_3","z_attack_4"].includes(name);
   if (!tap) {
+    // Replay a buffered combo input during late recovery until the move starts (cast_id advances) or TTL expires.
+    if (bufferedAttack) {
+      const sameCast = fighter && typeof fighter.cast_id === "number" && fighter.cast_id === bufferedAttack.castId;
+      const validState = fighter && [0, 1, 2, 5].includes(fighter.state);
+      if (sameCast && validState && bufferedAttack.ttl > 0) {
+        const replayAct = bufferedAttack.act;
+        bufferedAttack.ttl -= 1;
+        if (fighter.state !== 5 || bufferedAttack.ttl <= 0) bufferedAttack = null;
+        return [replayAct, fighter.state === 5 ? replayAct : sustain];
+      }
+      bufferedAttack = null;
+    }
     // Only while a native air shot is active: ↑/↓ means aim, never auto-jump in neutral.
     // The engine applies steering during pre-launch only; don't leak an extra input into recovery.
     if (fighter?.roster_index === 3 && state === 5 &&
@@ -2113,6 +2134,7 @@ function readHumanActions(fighter, target) {
     if (holdJ && state === 5 && sword) return [7, fighter.move_remaining_frames > 1 ? 7 : sustain];
     return [sustain || (held.left && held.right ? 0 : pulse), sustain];
   }
+  bufferedAttack = null;
   const {key, left, right} = tap;
   const up = tap.up && !tap.down, down = tap.down && !tap.up;
   const freeAir = fighter?.on_ground === false && state !== 5;
@@ -2130,13 +2152,25 @@ function readHumanActions(fighter, target) {
   if (key === "super") act = freeAir ? 14 : down ? 16 : up ? 15 : 14;
   if (key === "skill") act = freeAir ? 10 : down ? 11 : up ? 12 : 10;
   if (key === "attack") act = freeAir ? 7 : down ? 8 : up ? 9 : 7;
-  if ((act === 7 || act === 10) && left !== right && canThrowHere(fighter, target)) act = 13;
+  if ((act === 7 || act === 10) && left !== right && canThrowHere(fighter, target)) act = act === 7 ? 13 : 20;
   // A physical release/repress can fall entirely between HTTP samples. Preserve
   // that edge instead of presenting two held J frames to the native combo logic.
   if (act === 7 && state === 5 && sword && fighter.last_action === 7) return [sustain,7];
   // Leaving Guard consumes the first frame. Retry on the next, never double-jump.
   if (state === 4 || state === 7 && act === 6) return [act, act];
   if (act === 7 && holdJ && fighter.on_ground) return [7,7];
+  // Buffer offensive combo buttons tapped within the final 6 recovery frames of an attack.
+  // Never buffers ghost steps (17/19), throws (13), jumps, dashes, or Sasuke's timed sword retap.
+  const isBufferableCombo = [7, 8, 9, 10, 11, 12, 14, 15, 16].includes(act) &&
+    !(act === 7 && fighter?.roster_index === 2 && sword);
+  if (isBufferableCombo && state === 5 && typeof fighter?.cast_id === "number" &&
+      typeof fighter?.move_remaining_frames === "number" &&
+      fighter.move_remaining_frames > 0 && fighter.move_remaining_frames <= 6) {
+    if (fighter.move_remaining_frames > 2) {
+      bufferedAttack = { act, castId: fighter.cast_id, ttl: 2 };
+    }
+    return [act, act];
+  }
   return [act, sustain];
 }
 
@@ -2151,11 +2185,25 @@ function showLiveOpening(phase, label) {
   document.getElementById("liveDuelHint").textContent = label;
 }
 
+function updateLiveBo3Badge(session) {
+  const el = document.getElementById("liveBo3Badge");
+  if (!el) return;
+  if (!session || (session.winsNeeded || 1) <= 1) {
+    el.hidden = true;
+    return;
+  }
+  const s = session.seriesScore || [0, 0];
+  const r = session.roundNumber || 1;
+  el.hidden = false;
+  el.textContent = `BO${session.winsNeeded * 2 - 1} R${r} · ${s[0]} - ${s[1]}`;
+}
+
 function stopLiveDuelUI(keepReplay = true) {
   liveGeneration++;
   if (liveLoopTimer !== null) { clearTimeout(liveLoopTimer); liveLoopTimer = null; }
   if (liveSession) playing = false;
   liveSession = null;
+  updateLiveBo3Badge(null);
   clearLiveKeys();
   showLiveOpening("closed", "");
   document.getElementById("stageSelect").disabled = false;
@@ -2176,7 +2224,7 @@ function abandonLiveDuel() {
 }
 window.addEventListener("pagehide", () => { if (liveSession) abandonLiveDuel(); });
 
-async function finishLiveDuel(finalReplay) {
+async function finishLiveDuel(finalReplay, toastMsg) {
   stopLiveDuelUI(true);
   if (finalReplay) {
     loadReplayObj(finalReplay);
@@ -2184,7 +2232,7 @@ async function finishLiveDuel(finalReplay) {
     playing = false;
     document.getElementById("btnPlay").textContent = "重播 (Space)";
     draw();
-    showToast("对局结束！可拖动时间轴慢放复盘");
+    showToast(toastMsg || "对局结束！可拖动时间轴慢放复盘");
   }
 }
 
@@ -2234,7 +2282,43 @@ function scheduleLiveStep(session) {
       scrubber.max = Math.max(0, curFrame);
       renderTheaterStats();
       draw();
-      if (st.done && st.replay) { await finishLiveDuel(st.replay); return; }
+      if (st.round_done && !st.done && st.next_replay) {
+        session.roundNumber = st.round_number || (session.roundNumber + 1);
+        session.seriesScore = st.series_score || session.seriesScore;
+        updateLiveBo3Badge(session);
+        const who = st.round_winner === 1 ? "玩家胜" : st.round_winner === 2 ? "AI 胜" : "平局";
+        const sc = session.seriesScore || [0, 0];
+        const qiNote = Array.isArray(st.carry_qi)
+          ? ` · 保留气量 P1:${Math.round(st.carry_qi[0])} / P2:${Math.round(st.carry_qi[1])}`
+          : "";
+        clearLiveKeys();
+        session.phase = "countdown";
+        showLiveOpening("countdown", `第 ${session.roundNumber - 1} 局${who}（${sc[0]}-${sc[1]}）${qiNote} · 即将进入第 ${session.roundNumber} 局`);
+        const waitMs = Math.max(400, Number(st.countdown_ms) || 1800);
+        const attempt = session.armGeneration;
+        liveLoopTimer = setTimeout(() => {
+          if (liveSession !== session || session.armGeneration !== attempt || document.hidden) return;
+          loadReplayObj(st.next_replay, false);
+          curFrame = 0;
+          draw();
+          clearLiveKeys();
+          session.phase = "playing";
+          playing = true;
+          showLiveOpening("playing", `第 ${session.roundNumber} 局开战！（${sc[0]}-${sc[1]}）`);
+          canvas.focus({preventScroll:true});
+          scheduleLiveStep(session);
+        }, waitMs);
+        return;
+      }
+      if (st.done && st.replay) {
+        let msg = "对局结束！可拖动时间轴慢放复盘";
+        if (st.series_done && (st.wins_needed || 1) > 1 && Array.isArray(st.series_score)) {
+          const w = st.series_winner === 1 ? "玩家胜" : st.series_winner === 2 ? "AI 胜" : "未决";
+          msg = `BO${st.wins_needed * 2 - 1} 完赛（${w} ${st.series_score[0]}-${st.series_score[1]}）！可拖动时间轴慢放复盘`;
+        }
+        await finishLiveDuel(st.replay, msg);
+        return;
+      }
       // Hit pauses are simulation frames. Never play catch-up with a delayed request.
       const now = performance.now();
       nextStep = Math.max(nextStep + 2 * frameMs, now) + hitstopFrames * frameMs;
@@ -2317,7 +2401,8 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
   showLiveOpening("loading", "连接实战房间，比赛尚未开始…");
   try {
     const res = await apiPost("/api/play/start", {
-      input_protocol: 2, // 20 atomic actions; never play this UI against the legacy 19-action loop.
+      ...(document.getElementById("liveStartQi").value === "100" ? {initial_qi:100} : {}),
+      input_protocol: 3, // 21 atomic actions; never play this UI against the legacy 19-action loop.
       p1_fighter: document.getElementById("liveP1Fighter").value,
       p2_fighter: document.getElementById("liveP2Fighter").value,
       p2_spec: document.getElementById("liveP2Bot").value,
@@ -2327,6 +2412,10 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
     });
     if (liveSession !== session) { discardLiveRoom(res.session_id); return; }
     session.session_id = res.session_id;
+    session.winsNeeded = res.wins_needed || 1;
+    session.roundNumber = res.round_number || 1;
+    session.seriesScore = res.series_score || [0, 0];
+    updateLiveBo3Badge(session);
     if (res.replay?.ruleset_id !== "arena_live_v2") throw new Error("对战服务仍使用旧版输入规则。请关闭旧服务，启动更新后的竞技场。");
     loadReplayObj(res.replay, false);
     showLiveOpening("loading", "正在准备场景和角色；双方停在第 0 帧…");
@@ -2764,7 +2853,7 @@ function renderTheaterStats() {
     const tag = document.getElementById("liveGhostStatus");
     if (f && tag) {
       tag.textContent = f.can_ghost_step ? "方向技就绪：W+L 幽腾；S+L 幽突／幽坠"
-        : f.qi < 60 ? "幽步：气不足 60" : f.stamina < 25 ? "幽步：耐力不足 25" : "方向技：当前动作不可发动";
+        : f.qi < 60 ? "幽步：气不足 60" : f.stamina_overload ? "幽步：耐力过载" : "方向技：当前动作不可发动";
       tag.className = "pill " + (f.can_ghost_step ? "ok" : "neutral");
     }
   }
@@ -2846,7 +2935,7 @@ function spawnFXForFrame(fr, prevFr) {
           spawnVfx("jump_air", fx, fyFoot, 1.45, f.facing, 0.65);
         }
         bvnAudio.play("snd_jump", 0.5, 90);
-      } else if (f.state === 9) { // KNOCKDOWN SLAM
+      } else if (f.state === 9 && f.knockdown_phase !== 1) { // GROUNDED KNOCKDOWN SLAM (skip midair launch)
         spawnVfx("hitfloor_heavy", fx, fyFoot, 1.55, 1, 0.55);
       }
     }
@@ -2944,6 +3033,16 @@ function spawnFXForFrame(fr, prevFr) {
       spawnVfx("slash_x", tx, tyMid, 1.25, -target.facing, 0.55);
       bvnAudio.play("snd_hit_heavy", 0.85, 45);
       hitstopFrames = 3; shakeFrames = 5;
+    } else if (ev.includes("heavy_slam")) {
+      spawnVfx("hitfloor_heavy", tx, tyFoot, 1.9, 1, 0.5);
+      burst("#ef4444", 14);
+      bvnAudio.play("snd_hitfloor_heavy", 0.92, 120);
+      hitstopFrames = 4; shakeFrames = 10;
+    } else if (ev.includes("floor_bounce")) {
+      spawnVfx("hitfloor", tx, tyFoot, 1.55, 1, 0.6);
+      burst("#f97316", 8);
+      bvnAudio.play("snd_luodi", 0.72, 90);
+      shakeFrames = 4;
     } else if (ev.includes("knockdown")) {
       spawnVfx("hitfloor", tx, tyFoot, 1.75, 1, 0.55);
       burst("#f97316", 12);
@@ -3195,7 +3294,7 @@ function drawBvnHUD(fr) {
   drainHp[1] = Math.max(f2.hp, drainHp[1] - Math.max(0.5, (drainHp[1] - f2.hp) * 0.14));
   if (curFrame === 0) drainHp = [f1.hp, f2.hp];
 
-  // Subtle top scrim so HUD pops crisply over bright skies (Konoha / Seireitei / Snowfield)
+  // Subtle top scrim so HUD pops crisply over bright skies
   const scrim = ctx.createLinearGradient(0, 0, 0, 126);
   scrim.addColorStop(0, "rgba(9, 12, 20, 0.84)");
   scrim.addColorStop(0.76, "rgba(9, 12, 20, 0.52)");
@@ -3291,7 +3390,7 @@ function drawBvnHUD(fr) {
     // Compact action + cooldown telemetry
     ctx.font = "600 10.5px Consolas";
     const esc = f.escape_cd > 0 ? `灵替CD:${(f.escape_cd/60).toFixed(1)}s` : "灵替就绪";
-    const subTxt = `输入:${(f.last_action === 17 && !["sports_v3","arena_live_v2"].includes(replay.ruleset_id) ? "GHOST (legacy)" : ACTION_NAMES[f.last_action]) || f.last_action} · 气:${Math.floor(f.qi)} · ${esc}${f.stamina_overload ? " [过载]" : ""}`;
+    const subTxt = `输入:${(f.last_action === 17 && !["sports_v3","sports_v4","sports_v5","arena_live_v2"].includes(replay.ruleset_id) ? "GHOST (legacy)" : ACTION_NAMES[f.last_action]) || f.last_action} · 气:${Math.floor(f.qi)} · ${esc}${f.stamina_overload ? " [过载]" : ""}`;
     ctx.lineWidth = 2.5; ctx.strokeStyle = "rgba(0,0,0,0.75)";
     ctx.strokeText(subTxt, isLeft ? x0 : x0 + barW, 92);
     ctx.fillStyle = "#cbd5e1";
@@ -3395,7 +3494,7 @@ function updateDynamicCamera(fr) {
   }
   const f1 = fr.fighters[0], f2 = fr.fighters[1];
   const dx = Math.abs(f1.x - f2.x);
-  // Smooth BVN zoom: 1.40x close sword clash -> 1.03x full-stage zoning (auto-fits wider snowfield!)
+  // Smooth BVN zoom: 1.40x close sword clash -> 1.03x full-stage zoning
   const minZoom = Math.max(0.68, Math.min(1.03, 1200 / mapW));
   const targetZoom = Math.max(minZoom, Math.min(1.40, 1.56 - dx / 920));
   const targetCx = (f1.x + f2.x) * 0.5;
@@ -3443,7 +3542,7 @@ function draw() {
   ctx.scale(cam.zoom, cam.zoom);
   ctx.translate(-cam.cx, -cam.cy);
 
-  // 1) Authentic Original BVN Stage Backdrop (scales seamlessly across 1160..1800px stages)
+  // 1) Authentic Original BVN Stage Backdrop (scales seamlessly across stage widths)
   const mapImg = activeStage ? bvnAssets.mapImgs[activeStage.id] : null;
   if (mapImg) {
     ctx.drawImage(mapImg, 0, 0, mapW, 620);

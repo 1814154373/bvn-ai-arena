@@ -14,21 +14,32 @@ fn frame_event(g:&MatchEngine, i:usize, s:&str)->bool {
 }
 #[test]
 fn new_atomic_directions_from_spawn_on_both_seats_all_roster() {
-    assert_eq!(NUM_ACTIONS,20);
+    assert_eq!(NUM_ACTIONS,21);
     for id in ["ichigo","naruto","sasuke","uryuu"] {
         for i in 0..2 { for a in [A::GhostRise,A::GhostDown] {
             let mut g=engine(id,id);
-            assert_eq!(g.rules.ruleset_id,"sports_v3"); assert_eq!(g.fighters[i].qi,0.);
+            assert_eq!(g.rules.ruleset_id,"sports_v5"); assert_eq!(g.fighters[i].qi,0.);
             g.fighters[i].qi=60.;
             let (x,j)=(g.fighters[i].x,g.fighters[i].jumps_left);
             assert!(g.action_mask_for(i)[a as usize]);
             act(&mut g,i,a);
             assert!(frame_event(&g,i,if a==A::GhostRise {"ghost_rise"} else {"ghost_ground_lunge"}));
             let f=&g.fighters[i];
-            assert_eq!(f.ghost_steps_used,1); assert_eq!(f.qi,40.); assert_eq!(f.stamina,75.);
+            assert_eq!(f.ghost_steps_used,1); assert_eq!(f.qi,0.); assert_eq!(f.stamina,20.);
             assert_eq!(f.jumps_left,j);
-            if a==A::GhostRise {assert_eq!(f.x,x);assert!(f.y>0.);}
-            else {assert!((f.x-x).abs()>139.);assert_eq!(f.y,0.);}
+            if a==A::GhostRise {
+                assert_eq!(f.x,x);
+                if id=="ichigo" {
+                    assert_eq!(f.y,0.);
+                    assert_eq!(f.vy,6.);
+                    g.step(0,0);
+                    assert_eq!(g.fighters[i].y,6.);
+                } else {assert!(f.y>0.);}
+            }
+            else {assert_eq!(f.x,x);assert_eq!(f.y,0.);
+                for _ in 0..22 {g.step(0,0);}
+                assert_eq!((g.fighters[i].x-x).abs(),88.);
+                assert_eq!(g.fighters[i].invuln_frames,1);}
             assert_eq!(g.stats().p1_hits_landed+g.stats().p2_hits_landed,0);
         }}
     }
@@ -56,14 +67,14 @@ fn own_state_resource_and_contact_boundaries_are_independent() {
             act(&mut g,0,a);assert_eq!(g.fighters[0].ghost_steps_used,0);
         }
         for m in ["attack_1","ranged","bisha","air_bisha","bisha_up","bisha_super"] {
-            let mut g=engine("ichigo","naruto");let idx=g.fighter_cfgs[0].move_idx(m).unwrap();
+            let mut g=engine("sasuke","naruto");let idx=g.fighter_cfgs[0].move_idx(m).unwrap();
             let f=&mut g.fighters[0];f.state=S::Attack;f.current_move_idx=Some(idx);f.qi=100.;
             assert!(!f.move_has_hit && !f.move_was_blocked);
             let may=m=="attack_1" || m=="ranged";
             assert_eq!(g.action_mask_for(0)[a as usize],may);
             act(&mut g,0,a);assert_eq!(g.fighters[0].ghost_steps_used,may as u32);
         }
-        for (q,sp,expected) in [(59.,25.,false),(60.,24.,false),(60.,25.,true)] {
+        for (q,sp,expected) in [(59.,25.,false),(60.,24.,true),(60.,25.,true)] {
             let mut g=engine("ichigo","naruto");g.fighters[0].qi=q;g.fighters[0].stamina=sp;
             assert_eq!(g.action_mask_for(0)[a as usize],expected);
             act(&mut g,0,a); assert_eq!(g.fighters[0].ghost_steps_used,expected as u32);

@@ -49,12 +49,17 @@ class BvnDualEnv:
         )
         self.map_id: str = self._core.map_id
 
-    def reset(self, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
-        o1, o2 = self._core.reset(seed)
+    def reset(
+        self,
+        seed: int = 0,
+        initial_qi_p1: float | None = None,
+        initial_qi_p2: float | None = None,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        o1, o2 = self._core.reset(seed, initial_qi_p1, initial_qi_p2)
         return np.asarray(o1, dtype=np.float32), np.asarray(o2, dtype=np.float32)
 
     def action_masks(self) -> tuple[np.ndarray, np.ndarray]:
-        """Return (mask_p1, mask_p2) bool arrays of shape (20,) derived strictly from self state."""
+        """Return (mask_p1, mask_p2) bool arrays of shape (21,) derived strictly from self state."""
         m1, m2 = self._core.current_action_masks()
         return np.asarray(m1, dtype=bool), np.asarray(m2, dtype=bool)
 
@@ -102,7 +107,7 @@ class BvnDualEnv:
 class BvnSingleAgentEnv(gym.Env):
     """Standard Gymnasium Env for training a single RL agent against a FighterBot opponent.
 
-    `info["action_mask"]` provides a zero-leak 20-dim bool mask of currently legal actions.
+    `info["action_mask"]` provides a zero-leak 21-dim bool mask of currently legal actions.
     """
 
     metadata = {"render_modes": []}
@@ -235,6 +240,11 @@ class BvnVecEnv:
         if matchups is None:
             all_pairs = [(a, b) for a in ROSTER for b in ROSTER]
             matchups = [all_pairs[i % len(all_pairs)] for i in range(num_envs)]
+            # Rotate the map per complete roster pass. Simple modulo otherwise
+            # permanently binds each opponent to one of the two public maps.
+            if map_ids:
+                map_ids = [map_ids[(i % len(all_pairs) + i // len(all_pairs)) % len(map_ids)]
+                           for i in range(num_envs)]
         self.matchups = matchups
         self.num_envs = len(matchups)
         resolved_maps = [str(m) for m in map_ids] if map_ids else None

@@ -231,6 +231,7 @@ def test_compact_replay_expand_and_verify(tmp_path: Path) -> None:
         "ichigo",
         "sasuke",
         seed=77,
+        initial_qi_p1=99.997, initial_qi_p2=300.0,
         isolated=False,
         replay_output_path=full_path,
         map_id="seireitei",
@@ -242,6 +243,7 @@ def test_compact_replay_expand_and_verify(tmp_path: Path) -> None:
         "ichigo",
         "sasuke",
         seed=77,
+        initial_qi_p1=99.997, initial_qi_p2=300.0,
         isolated=False,
         replay_output_path=compact_path,
         map_id="seireitei",
@@ -265,7 +267,8 @@ def test_compact_replay_expand_and_verify(tmp_path: Path) -> None:
     expanded = expand_replay(compact_obj)
     full_obj = json.loads(gzip.decompress(full_path.read_bytes()).decode("utf-8"))
     assert expanded["format_version"] == "bvn_replay_v1"
-    assert len(expanded["frames"]) == len(full_obj["frames"])
+    assert expanded["frames"] == full_obj["frames"]
+    assert 99.99 < expanded["frames"][0]["fighters"][0]["qi"] < 100
     assert expanded["stats"]["winner"] == full_obj["stats"]["winner"]
     assert expanded["map"]["map_id"] == "seireitei"
 
@@ -448,7 +451,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
 
         # Do not silently map legacy action 17 to a different move in a current room.
         from urllib.error import HTTPError
-        for stale in ({}, {"input_protocol": 1}):
+        for stale in ({}, {"input_protocol": 1}, {"input_protocol": 2}):
             with pytest.raises(HTTPError) as err:
                 post_json("/api/play/start", stale)
             assert err.value.code == 400 and "旧版输入规则" in json.load(err.value)["error"]
@@ -458,12 +461,13 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
         started = post_json(
             "/api/play/start",
             {
-                "input_protocol": 2,
+                "input_protocol": 3,
                 "p1_fighter": "ichigo",
                 "p2_fighter": "sasuke",
                 "p2_spec": "builtin:VERY_HARD",
                 "map_id": "seireitei",
                 "seed": 123,
+                "initial_qi": 100,  # explicit practice preset
             },
         )
         sid = started["session_id"]
@@ -497,7 +501,7 @@ def test_dashboard_api_maps_live_filter_and_play_vs_ai(tmp_path: Path) -> None:
 # ==================== 5. SNAPSHOTS & HOST CLOCK ====================
 
 def test_snapshot_manager_and_competition_clock(tmp_path: Path) -> None:
-    repo_root = default_data_dir().parent
+    repo_root = Path(__file__).resolve().parents[1]
     sys.path.insert(0, str(repo_root / "starter_kit"))
     try:
         from snapshots import SnapshotManager  # type: ignore[import-not-found]
@@ -540,3 +544,8 @@ def test_snapshot_manager_and_competition_clock(tmp_path: Path) -> None:
         check=True,
     )
     assert clk_file.is_file() and "BVN AI Arena" in proc.stdout
+
+
+def test_default_training_schedule_covers_each_pair_on_both_maps():
+    vec = BvnVecEnv(num_envs=32, map_ids=PUBLIC_MAPS)
+    assert len(set(zip(vec.matchups, vec.map_ids))) == 32

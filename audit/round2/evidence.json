@@ -1,0 +1,250 @@
+{
+  "gru": {
+    "bot_name": "r2_gru",
+    "ruleset_id": "sports_v5",
+    "num_actions": 21,
+    "kernel_sha256": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "ruleset_fingerprint": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a",
+    "obs_delay_frames": 15,
+    "seed": 42,
+    "num_envs": 64,
+    "maps": [
+      "seireitei",
+      "shumatsu_no_tani"
+    ],
+    "total_env_steps": 65536,
+    "wall_seconds": 12.61,
+    "model_sha256": "160649404f19982e736c2fee8d2ebb5966bb39ad4166c94bafbbbe4c0ccf5ad9",
+    "algorithm": "Masked-PPO (gru, seq_len=16) + Dynamic Pool & Historical Self-Play",
+    "hidden": 192,
+    "seq_len": 16,
+    "lr": 0.0003,
+    "completed_updates": 8,
+    "policy_changed": true,
+    "opponent_pool": [
+      "selfplay",
+      "selfplay",
+      "selfplay",
+      "selfplay",
+      "builtin:VERY_HARD",
+      "builtin:VERY_HARD",
+      "builtin:HELL",
+      "builtin:HELL"
+    ],
+    "trainer_sha256": "eb18d5ac140f01643ba11442b712575db3ad9b4fe340b81730d18559c66fa830",
+    "software": {
+      "numpy": "2.5.5",
+      "torch": "2.8.0+cpu",
+      "onnx": "1.24.0",
+      "onnxruntime": "1.32.0"
+    },
+    "device": "cpu",
+    "validation": "VALIDATION PASSED: r2_gru (track=pure_rl, required=pure_rl, isolated=True receipt=OK(steps=65,536, wall=12.6s, sha=16064940)) | tested=4 fighters x 2 sides across ['shumatsu_no_tani', 'seireitei'] (720 steps) | avg=0.168ms p99=0.756ms max=1.732ms timeouts=0 illegal=0",
+    "original_receipt_sha256": "a67ad8864e6c60258cdd27143f186d90c0dc4953402557795b6cd7f8b5bd8650"
+  },
+  "mlp": {
+    "bot_name": "r2_mlp",
+    "ruleset_id": "sports_v5",
+    "num_actions": 21,
+    "kernel_sha256": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "ruleset_fingerprint": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a",
+    "obs_delay_frames": 15,
+    "seed": 42,
+    "num_envs": 64,
+    "maps": [
+      "seireitei",
+      "shumatsu_no_tani"
+    ],
+    "total_env_steps": 65536,
+    "wall_seconds": 5.08,
+    "model_sha256": "12bf4c4f8e3d2a49c896a74cb66d55af54c82dcd2af8118919deca9f2771c7af",
+    "algorithm": "Masked-PPO (mlp, seq_len=1) + Dynamic Pool & Historical Self-Play",
+    "hidden": 192,
+    "seq_len": 1,
+    "lr": 0.0003,
+    "completed_updates": 8,
+    "policy_changed": true,
+    "opponent_pool": [
+      "selfplay",
+      "selfplay",
+      "selfplay",
+      "selfplay",
+      "builtin:VERY_HARD",
+      "builtin:VERY_HARD",
+      "builtin:HELL",
+      "builtin:HELL"
+    ],
+    "trainer_sha256": "eb18d5ac140f01643ba11442b712575db3ad9b4fe340b81730d18559c66fa830",
+    "software": {
+      "numpy": "2.5.5",
+      "torch": "2.8.0+cpu",
+      "onnx": "1.24.0",
+      "onnxruntime": "1.32.0"
+    },
+    "device": "cpu",
+    "validation": "VALIDATION PASSED: r2_mlp (track=pure_rl, required=pure_rl, isolated=True receipt=OK(steps=65,536, wall=5.1s, sha=12bf4c4f)) | tested=4 fighters x 2 sides across ['shumatsu_no_tani', 'seireitei'] (720 steps) | avg=0.175ms p99=1.095ms max=2.840ms timeouts=0 illegal=0",
+    "original_receipt_sha256": "3e7a29d10d21656652e2149a3bdb4e4d39c290c1e55fcf184aac481f891135e0"
+  },
+  "gmone": {
+    "rows": [
+      {
+        "bot": "r2_gru",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 2,
+        "round_losses": 2,
+        "unresolved_rounds": 0
+      },
+      {
+        "bot": "r2_mlp",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 2,
+        "round_losses": 2,
+        "unresolved_rounds": 0
+      }
+    ],
+    "series": 2,
+    "verified_rounds": 4,
+    "frames": 38702,
+    "reasons": {
+      "ko": 4
+    },
+    "timeouts": 0,
+    "illegal": 0,
+    "max_ms": 18.322941,
+    "actions_sha256": "af2a248b3f5c9b28547004aaf9b2272ae589d5181f32eeb382a4389a94f72956",
+    "kernel": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "rules": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a"
+  },
+  "ggone": {
+    "rows": [
+      {
+        "bot": "r2_gru#1",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 3,
+        "round_losses": 3,
+        "unresolved_rounds": 0
+      },
+      {
+        "bot": "r2_gru#2",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 3,
+        "round_losses": 3,
+        "unresolved_rounds": 0
+      }
+    ],
+    "series": 2,
+    "verified_rounds": 6,
+    "frames": 43196,
+    "reasons": {
+      "ko": 6
+    },
+    "timeouts": 0,
+    "illegal": 0,
+    "max_ms": 48.102257,
+    "actions_sha256": "66a75dc7f8042e7c3c7bbbf7f6e8cee191b071650f31a35d90238f015fb503ef",
+    "kernel": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "rules": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a"
+  },
+  "mmone": {
+    "rows": [
+      {
+        "bot": "r2_mlp#1",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 3,
+        "round_losses": 3,
+        "unresolved_rounds": 0
+      },
+      {
+        "bot": "r2_mlp#2",
+        "rank": 1,
+        "score_rate": 50.0,
+        "bt_elo": 1500.0,
+        "wins": 1,
+        "losses": 1,
+        "unresolved_series": 0,
+        "round_wins": 3,
+        "round_losses": 3,
+        "unresolved_rounds": 0
+      }
+    ],
+    "series": 2,
+    "verified_rounds": 6,
+    "frames": 33902,
+    "reasons": {
+      "ko": 6
+    },
+    "timeouts": 0,
+    "illegal": 0,
+    "max_ms": 20.734815,
+    "actions_sha256": "ce4d20736d4509ac00c9d17009365940f6cc54c9e9414e07e5940e5aa1f935bb",
+    "kernel": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "rules": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a"
+  },
+  "gmall": {
+    "rows": [
+      {
+        "bot": "r2_mlp",
+        "rank": 1,
+        "score_rate": 68.75,
+        "bt_elo": 1574.9,
+        "wins": 22,
+        "losses": 9,
+        "unresolved_series": 1,
+        "round_wins": 46,
+        "round_losses": 22,
+        "unresolved_rounds": 1
+      },
+      {
+        "bot": "r2_gru",
+        "rank": 2,
+        "score_rate": 28.12,
+        "bt_elo": 1425.1,
+        "wins": 9,
+        "losses": 22,
+        "unresolved_series": 1,
+        "round_wins": 22,
+        "round_losses": 46,
+        "unresolved_rounds": 1
+      }
+    ],
+    "series": 32,
+    "verified_rounds": 69,
+    "frames": 474286,
+    "reasons": {
+      "ko": 68,
+      "technical_abort_no_damage": 1
+    },
+    "timeouts": 0,
+    "illegal": 0,
+    "max_ms": 66.441328,
+    "actions_sha256": "ccad9611157dcbf196520bc1cf0f4bd387421bbcea193827ea3aeca4f991b049",
+    "kernel": "30e6a908a3908efe22d6a40c7bb21511b480a75814c889fa4202a9ebb6b61351",
+    "rules": "e0ad8dc70b0ba3a89bb576a752a554dd811338c2aa4c92d39f9fbf3f2123aa2a"
+  },
+  "actions_zip_sha256": "0a06825ca9ede24a6c29e0fbd6d2766639f0887dee7d7b8c88da05e644aea4ef"
+}

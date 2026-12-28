@@ -92,9 +92,17 @@ def case(page,url,case,fid,opponent):
         ok=(len(gs)==1 and row['used']==1 and row['hit']==0 and (gs[0],want) in ev)
         if ok:
             prev,now=trace[gs[0]-1],trace[gs[0]]
-            ok=prev[5]-now[5]==60 and round(prev[6]-now[6])==25 and (case in ('dive','air-rise','held-dive') or prev[3])
+            ok=prev[5]-now[5]==60 and now[6]==max(0,prev[6]-80) and (case in ('dive','air-rise','held-dive') or prev[3])
             if case in ('lunge','held-down'):ok = ok and now[3] and now[4]==0
-            if case in ('rise','whiff-rise'):ok = ok and not now[3] and now[4]>0 and prev[4]==0
+            if case in ('rise','whiff-rise'):
+                ok = ok and not now[3] and prev[4] == 0
+                if fid == 'ichigo':
+                    heights = [r[4] for r in trace[gs[0]:gs[0]+4]]
+                    ok = ok and len(heights) == 4 and all(
+                        abs(y - expected) < 0.01
+                        for y, expected in zip(heights, (0, 6, 11.95, 17.85)))
+                else:
+                    ok = ok and now[4] > 0
             if case=='air-rise':ok = ok and not prev[3] and now[4]>prev[4] and r['frames'][gs[0]-1]['fighters'][0]['jumps_left']==r['frames'][gs[0]]['fighters'][0]['jumps_left']
             if case in ('dive','held-dive'):ok = ok and not prev[3] and now[4]<prev[4]
     if case=='held-dive':

@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 
 from .bot_api import FighterBot
-from .constants import Action, NUM_ACTIONS, OBS_INDEX
+from .constants import Action, NUM_ACTIONS, OBS_INDEX, RULES
 
 
 class L0DummyBot(FighterBot):
@@ -166,7 +166,7 @@ class L3TacticalBot(FighterBot):
         qi = float(obs[OBS_INDEX["self_qi_ratio"]]) * 300.0
         can_ghost = obs[OBS_INDEX["self_can_ghost_step"]] > 0.5
         can_escape = obs[OBS_INDEX["self_can_escape"]] > 0.5
-        combo_taken = float(obs[OBS_INDEX["self_combo_hits_taken"]]) * 10.0
+        combo_taken = round(float(obs[OBS_INDEX["self_combo_hits_taken"]]) * RULES["combo_max_hits"])
         opp_state = round(float(obs[OBS_INDEX["opp_state"]]) * 14.0)
         opp_guarding = opp_state in (4, 7)
         opp_attacking = opp_state == 5
@@ -249,6 +249,14 @@ class L3TacticalBot(FighterBot):
         if dist < 72.0 and opp_guarding:
             return int(Action.THROW if self._rng.random() < 0.65 else Action.SKILL_DOWN)
 
+        if rel_dy > 95.0 and dist < 165.0:
+            if self._rng.random() < 0.65:
+                return int(Action.JUMP)
+            return int(Action.SKILL_SPECIAL_UP if self._fighter_id in ("ichigo", "naruto", "sasuke") else Action.SKILL_UP)
+
+        if rel_dy < -75.0 and dist < 165.0:
+            return int(Action.JUMP_DOWN if self._rng.random() < 0.70 else toward)
+
         if rel_dy > 75.0 and dist < 135.0:
             return int(Action.SKILL_SPECIAL_UP if self._fighter_id == "ichigo" and stamina > 32.0 else Action.SKILL_UP)
 
@@ -290,26 +298,26 @@ _FIGHTER_MOVE_NAMES: dict[str, tuple[str, ...]] = {
         "air_attack", "air_bisha", "air_ranged",
         "attack_1", "attack_2", "attack_3",
         "bisha", "bisha_super", "bisha_up",
-        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw",
+        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw", "throw_skill",
     ),
     "naruto": (
         "air_attack", "air_bisha", "air_ranged",
         "attack_1", "attack_2", "attack_3",
         "bisha", "bisha_super", "bisha_up",
-        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw",
+        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw", "throw_skill", "z_attack_4",
     ),
     "sasuke": (
         "air_attack", "air_bisha", "air_ranged",
         "attack_1", "attack_2", "attack_3",
         "bisha", "bisha_super", "bisha_up",
         "counter_chidori", "ranged", "skill_down", "skill_special_down",
-        "skill_special_up", "skill_up", "throw", "z_attack_4",
+        "skill_special_up", "skill_up", "throw", "throw_skill", "z_attack_4",
     ),
     "uryuu": (
         "air_attack", "air_bisha", "air_ranged",
         "attack_1", "attack_2", "attack_3",
         "bisha", "bisha_super", "bisha_up",
-        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw",
+        "ranged", "skill_down", "skill_special_down", "skill_special_up", "skill_up", "throw", "throw_skill",
     ),
 }
 
@@ -447,7 +455,7 @@ class _OriginalComBot(FighterBot):
         in_counter = obs[OBS_INDEX["self_in_counter"]] > 0.5
         move_id = round(float(obs[OBS_INDEX["self_move_id"]]) * 18.0)
         move_connected = obs[OBS_INDEX["self_move_connected"]] > 0.5
-        combo_taken = float(obs[OBS_INDEX["self_combo_hits_taken"]]) * 10.0
+        combo_taken = round(float(obs[OBS_INDEX["self_combo_hits_taken"]]) * RULES["combo_max_hits"])
 
         opp_hp_ratio = float(obs[OBS_INDEX["opp_hp_ratio"]])
         opp_vx = float(obs[OBS_INDEX["opp_vx"]]) * 25.0

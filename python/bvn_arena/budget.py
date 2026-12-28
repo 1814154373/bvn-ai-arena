@@ -14,6 +14,7 @@ from .constants import (
     NUM_ACTIONS,
     DEFAULT_OBS_DELAY_FRAMES,
     PUBLIC_MAPS,
+    DEFAULT_MAP_ID,
     ROSTER,
     competition_rules,
     default_data_dir,
@@ -135,6 +136,11 @@ def verify_training_receipt(
     seed, width = receipt.get("seed"), receipt.get("num_envs")
     if type(seed) is not int or seed < 0 or type(width) is not int or width <= 0 or steps % width:
         raise ValueError("Inconsistent seed, num_envs or total_env_steps in training receipt")
+    maps = receipt.get("maps")
+    if (not isinstance(maps, list) or not maps or len(maps) > width
+            or any(mid not in (*PUBLIC_MAPS, DEFAULT_MAP_ID) for mid in maps)
+            or len(set(maps)) != len(maps)):
+        raise ValueError("Invalid or non-public training maps in receipt")
     counts = [receipt.get(k) for k in ("total_episodes", "p1_wins", "p2_wins", "draws")]
     if (any(type(n) is not int or n < 0 for n in counts)
             or counts[0] != sum(counts[1:]) or counts[0] > steps):
@@ -227,6 +233,8 @@ class BudgetedVecEnv:
             resolved_maps = avail if avail else None
         else:
             resolved_maps = [str(m) for m in map_ids]
+        if resolved_maps and any(mid not in (*PUBLIC_MAPS, DEFAULT_MAP_ID) for mid in resolved_maps):
+            raise ValueError("Budgeted training requires public maps or standard_arena")
         self.vec = BvnVecEnv(
             num_envs=num_envs,
             matchups=matchups,

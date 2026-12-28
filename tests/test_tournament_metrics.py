@@ -50,3 +50,26 @@ def test_double_forfeits_do_not_fabricate_fighter_scores():
         assert row["per_fighter_wr"]["ichigo"] is None
         assert row["weakest_fighter_wr"] is None
     assert "| A | — | — |" in TournamentRunner.format_markdown(cup["leaderboard"])
+
+
+def test_unresolved_series_cannot_inflate_filtered_or_live_rank():
+    from bvn_arena.scoring import rescore_tournament_payload, rank_leaderboard
+
+    raw = {"leaderboard": [{"bot": name} for name in "ABC"], "series": [
+        {"p1_bot": a, "p2_bot": b, "winner": w, "series_id": i}
+        for i, (a, b, w) in enumerate([
+            ("A", "B", 1), ("A", "B", 0), ("A", "C", 0),
+            ("A", "C", 0), ("B", "C", 1), ("B", "C", 1),
+        ])
+    ]}
+    report = rescore_tournament_payload(raw, bootstrap=0)
+    assert report["champion_names"] == ["B"]
+    rows = {r["bot"]: r for r in report["leaderboard"]}
+    assert rows["A"]["score_rate"] == 25
+    assert rows["A"]["unresolved_series"] == 3 and rows["A"]["losses"] == 0
+    assert rows["B"]["score_rate"] == 50
+    subset = rescore_tournament_payload(raw, include_bots=["A", "B"], bootstrap=0)
+    assert subset["leaderboard"][0]["score_rate"] == 50
+    tied = [dict(rows["A"], score_rate=50, bt_elo=2000), dict(rows["B"], bt_elo=1000)]
+    rank_leaderboard(tied)
+    assert [(r["bot"], r["rank"]) for r in tied] == [("B", 1), ("A", 2)]

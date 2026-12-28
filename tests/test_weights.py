@@ -5,11 +5,11 @@ def test_unbound_onnx_external_weights(tmp_path, monkeypatch):
     from onnx import TensorProto, helper, numpy_helper
     from bvn_arena.bot_api import OnnxPolicyBot
 
-    weights = numpy_helper.from_array(np.eye(84, 20, dtype=np.float32), name="weights")
+    weights = numpy_helper.from_array(np.eye(84, 21, dtype=np.float32), name="weights")
     graph = helper.make_graph(
         [helper.make_node("MatMul", ["obs", "weights"], ["logits"])], "external",
         [helper.make_tensor_value_info("obs", TensorProto.FLOAT, [1, 84])],
-        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 20])],
+        [helper.make_tensor_value_info("logits", TensorProto.FLOAT, [1, 21])],
         initializer=[weights],
     )
     path = tmp_path / "policy.onnx"
