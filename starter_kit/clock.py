@@ -2,12 +2,13 @@
 
 Usage:
     python starter_kit/clock.py
-    python starter_kit/clock.py --init --minutes 150 --min-stop 120 --stage "BVN Strong RL"
+    python starter_kit/clock.py --init --minutes 45 --min-stop 0 --stage "BVN Strong RL"
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import json
 import sys
 import time
@@ -59,11 +60,16 @@ def main() -> None:
     p = argparse.ArgumentParser(description="BVN AI Arena read-only competition clock")
     p.add_argument("--file", type=Path, default=DEFAULT_CLOCK)
     p.add_argument("--init", action="store_true", help="Host-only: write a new clock.json")
-    p.add_argument("--minutes", type=float, default=150.0)
-    p.add_argument("--min-stop", type=float, default=120.0)
+    p.add_argument("--minutes", type=float, default=45.0)
+    p.add_argument("--min-stop", type=float, default=0.0)
     p.add_argument("--stage", type=str, default="BVN AI Arena 正式赛")
     p.add_argument("--submit", type=str, default="submissions/<bot_name>/")
     args = p.parse_args()
+
+    if "BVN_DEADLINE" in os.environ:
+        print(format_clock_message(dict(start=os.environ["BVN_START"],
+            deadline=os.environ["BVN_DEADLINE"], submit="submissions/" + os.environ["BVN_SEAT"]), time.time()))
+        return
 
     if args.init:
         now = time.time()

@@ -4,7 +4,9 @@
 
 ---
 
-在训练包根目录运行 `uv sync --locked --no-install-project` 后，Windows 使用 `.\scripts\build_core.ps1` 构建，其他系统使用 `uv run --no-sync maturin develop --release --locked`。先读 `starter_kit/AGENT_PROMPT_TEMPLATE.md`。训练包不含已训练的基准模型。
+**本场个人训练限时 45 分钟**。隔离席位已装好依赖及三档基准。在 arena_python 输入 BVN_RULES 获取[训练示例](AGENT_PROMPT_TEMPLATE.md)，BVN_CLOCK 查剩余时间。全部交卷后统一比赛。
+
+仅自行搭建源码环境时，在训练包根目录运行 `uv sync --locked --no-install-project` 后，Windows 使用 `.\scripts\build_core.ps1` 构建，其他系统使用 `uv run --no-sync maturin develop --release --locked`。先读 `starter_kit/AGENT_PROMPT_TEMPLATE.md`。源码 ZIP 不含已训练模型，创建席位时另行复制强基准。
 
 ## 1. 比赛核心规则 (`data/rules/sports_v1.json`)
 
@@ -114,10 +116,13 @@
 **协议迁移与能检查的边界。** 19 或 20 输出 ONNX 不能作为当前 21 输出模型；manifest 或收据如明确标注旧 `num_actions`／`ruleset_id`，不得作为新版提交。开放赛道的任意 `bot.py` 即使仍把 17 当老动作，也可能输出范围内的整数；没有 manifest 时裁判不能可靠识别这种语义错误。维护者须按新表迁移，记录 `ruleset_id: sports_v5`、`num_actions: 21`，实际测试 6/17/18/19/20，再提交。合法策略可只选动作子集；无需为了证明新版而在每场强迫出满 21 招。
 
 ## 5.2 进程隔离与严格裁判规则
+
+- 每次 reset 清空策略记忆。P2 已经镜像，无需额外交换左右来补偿座位。掩码为 false 的范围内整数不触发协议判负，可能被忽略或缓冲。ONNX 的 deterministic 与 mask_invalid_actions 使用 JSON 布尔值，不能写成字符串。
+- validate 在 4 角色 × 双侧 × 两张公开图上各跑至多 90 帧，共至多 1440 次决策。快速评估 eval_candidate.py 每个种子每个对手跑 64 个 BO3，使用独立的种子编号。快速评估、challenge 和快照选模按含未决的系列积分率比较，正式榜单的两两矩阵只描述已决系列。
 - 所有校验（`validate`）与正式赛（`tournament`）默认在**独立子进程（`SubprocessBotRunner`）**中运行每个 Bot，对 `load / reset / act` 施加硬超时看门狗，死循环卡死或崩溃仅终止该选手进程并判负。
 - **严禁非法动作**：返回非整数、`bool` 或越界动作（`<0` 或 `>=21`）不再兜底，**出现 1 次即判校验失败或当场判负**。
 - 每次 act 的 **250 ms 单步硬限**由父进程单调时钟测量，从发送开始到收到整条回复；超过即判该小局负。恰好等于边界有效。双方都要判罚，崩溃、断连、一次非法返回与超时均有记录。15 帧只表示仿真观察延迟。掩码用于表示当前可执行性，越界、布尔值和非整数属于协议非法。
-- 每对 Bot、每个种子有 16 个角色组合、32 场镜像 BO3；小局数由赛果决定。每个系列最多三小局，先到两胜；小局间交换侧别、角色跟随选手，继承个人气量，重置血量、耐力、冷却并调用策略 reset，进程可能复用。同一对角色、同一个种子编号下，两套选角分配及其左右镜像共享相应小局的种子；换边时角色随选手。不同种子编号互不重叠，历史对局以原始录像为准。选角列表不可重复，试验次数必须是正整数。单边弃权由对方赢该局；双 KO 无小局胜者；双边弃权、操作员中止或连续 3600 帧无伤害均不给胜分。系列未到两胜记未决。
+- 每张图、每对 Bot、每个种子有 16 个角色组合、32 场镜像 BO3；小局数由赛果决定。每个系列最多三小局，先到两胜；小局间交换侧别、角色跟随选手，继承个人气量，重置血量、耐力、冷却并调用策略 reset，进程可能复用。同一对角色、同一个种子编号下，两套选角分配及其左右镜像共享相应小局的种子；换边时角色随选手。不同种子编号互不重叠，历史对局以原始录像为准。选角列表不可重复，试验次数必须是正整数。单边弃权由对方赢该局；双 KO 无小局胜者；双边弃权、操作员中止或连续 3600 帧无伤害均不给胜分。系列未到两胜记未决。
 - 榜单积分率为胜场数除以已进行的全部 BO3。未决系列双方均不得分，不判负，也不按剩余血量判胜。积分率相同时先比较未决较少者，再比较仅按已决系列估算的 Bradley–Terry Elo，三项相同并列。两两胜率矩阵仅统计已决系列。没有已决小局的角色显示为“—”，不纳入最低角色得分。新赛事的平均延迟和 P99 按每名选手全部决策样本计算，包含未决局与实际超时。单局伤害、HP、连段属于诊断项。操作员中止的赛事保留已有部分结果，冠军未决。
 
 ### 5.3 官方验收与开赛命令
@@ -126,7 +131,7 @@
 uv run bvn-arena validate submissions/<my_bot>
 uv run bvn-arena validate submissions/<my_bot> --track pure_rl
 
-# 2. 一键挑战三档官方基准（低级 COM_VeryHard / 中级 COM_Hell / 高级 Strong_RL）
+# 2. 挑战基准，训练包默认只有两档脚本对手，高级基准仅在另有本版有效收据时加入（低级 COM_VeryHard / 中级 COM_Hell / 高级 Strong_RL）
 uv run bvn-arena challenge submissions/<my_bot> --track pure_rl --maps public --workers 2
 
 # 3. 公平全矩阵多图并发锦标赛（支持 --workers、--replay-mode compact、--resume、--merge）

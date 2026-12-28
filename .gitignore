@@ -49,3 +49,8 @@ scripts/extract_bvn_fighters.py
 !submissions/sports_v3_reference/policy.onnx
 # Wheel-only staged resources must never pollute editable checkouts.
 python/bvn_arena/_resources/
+# Frozen PR #9 evidence needed by the offline audit scripts.
+!audit/native3886-20261227/observations.zip
+!audit/round2/actions.zip
+!audit/round2/final/actions.zip
+!submissions/strong_rl_benchmark/policy.onnx

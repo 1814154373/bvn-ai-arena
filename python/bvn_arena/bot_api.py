@@ -793,7 +793,7 @@ def load_bot_from_spec(spec: str) -> FighterBot:
         return create_baseline_bot(spec.split(":", 1)[1])
 
     path = Path(spec)
-    if path.is_dir() or (path.suffix == ".onnx" and path.is_file()):
+    if path.is_dir() or (path.suffix in (".onnx", ".py") and path.is_file()):
         if reason := historical_submission_reason(path):
             raise ValueError(reason)
 
@@ -805,6 +805,9 @@ def load_bot_from_spec(spec: str) -> FighterBot:
         if manifest_path.exists():
             manifest = _load_manifest(manifest_path)
             if manifest.get("type") == "onnx":
+                for flag in ("deterministic", "mask_invalid_actions"):
+                    if flag in manifest and type(manifest[flag]) is not bool:
+                        raise ValueError(f"{flag} must be a JSON boolean")
                 model_rel = manifest.get("model_path")
                 if not isinstance(model_rel, str) or not model_rel:
                     raise ValueError(f"manifest.json in '{path}' must declare a valid model_path")

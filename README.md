@@ -12,7 +12,9 @@
 
 ---
 
-[v5 插件实测和未决项](docs/竞技版实测-v5.md)。规则仍在校准，暂停正式训练。[v4 审核](docs/v4启动审核.md)仅供历史复查。
+[v5 插件实测和未决项](docs/竞技版实测-v5.md)。[本机验收与独立参赛席位](docs/v5本机参赛验收.md)。本版可做纯 RL 试赛，正式训练前由组织者冻结版本。[v4 审核](docs/v4启动审核.md)仅供历史复查。
+
+**[参赛操作与可直接转发的提示词](docs/参赛指南.md)**。每人独立训练 45 分钟，默认逐个开始，最多两人同时工作。全部交卷后统一循环赛。公开对手包括 `builtin:VERY_HARD`、`builtin:HELL` 及[十分钟 Strong_RL 基准](submissions/strong_rl_benchmark/NOTES.md)。
 
 **正式赛**采用 BO3、首局零气，后局换边按选手继承气量，每小局 200% 基础 HP、无倒计时。每次决策由独立进程裁判实测，硬限 250 ms。参赛者可直接领取 [Agent 任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md)，组织者按 [现役赛制与审核流程](starter_kit/SPEC.md) 复核。
 
@@ -78,7 +80,7 @@ uv run bvn-arena match --p1 builtin:HELL --p2 builtin:VERY_HARD --f1 ichigo --f2
 ### 4. 让不同 AI Agent 自主搭建 RL Bot 并打擂台
 
 1. 将 [starter_kit/AGENT_PROMPT_TEMPLATE.md](starter_kit/AGENT_PROMPT_TEMPLATE.md)、[starter_kit/SPEC.md](starter_kit/SPEC.md) 及多模型盲赛主办模板（[starter_kit/CONDITIONS_TEMPLATE.md](starter_kit/CONDITIONS_TEMPLATE.md)、[starter_kit/NOTES_TEMPLATE.md](starter_kit/NOTES_TEMPLATE.md)、[starter_kit/clock.py](starter_kit/clock.py)）分发给参赛 AI Agent。
-2. 每个 Agent 将成品提交到 `submissions/<bot_name>/` 并通过校验与一键三档闯关：
+2. 每个 Agent 将成品提交到 `submissions/<bot_name>/` 并通过校验。三档闯关与快照评估可选：
    ```powershell
    # 1) 独立进程合规校验（覆盖 4 角色 × 双边 × 2 张公开原版图 + 250ms 延迟沙箱）
    uv run bvn-arena validate submissions/<bot_name> --track pure_rl

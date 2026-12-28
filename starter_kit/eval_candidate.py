@@ -1,7 +1,7 @@
 """Fast in-process BO3 evaluator for comparing candidate ONNX policies (decision modes).
 
 This is a development helper; official numbers come from `bvn-arena tournament`.
-It mirrors the sports_v5 BO3 structure: 16 ordered fighter pairs per seed, side
+It mirrors the sports_v5 BO3 structure: 32 mirrored series per map and seed, side
 swap between games, per-game bot resets, and the 3600-frame no-damage watchdog.
 
 Example:
@@ -12,6 +12,7 @@ Example:
 from __future__ import annotations
 
 import argparse
+from itertools import product
 import json
 import time
 from pathlib import Path
@@ -25,18 +26,18 @@ from bvn_arena import (
     load_bot_from_spec,
 )
 
-from bvn_arena.constants import RULES
+from bvn_arena.constants import RULES, PUBLIC_MAPS
 
 STALL_FRAMES = RULES["stall_watchdog_frames"]
 
 
-def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int, carry=(None, None)):
+def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int, carry=(None, None), map_id=None):
     if our_side == 0:
         p1f, p2f = our_fighter, opp_fighter
     else:
         p1f, p2f = opp_fighter, our_fighter
     env = BvnDualEnv(p1_fighter=p1f, p2_fighter=p2f, obs_delay_frames=DEFAULT_OBS_DELAY_FRAMES,
-                     mirror_p2=True, record_replay=False, seed=seed)
+                     mirror_p2=True, record_replay=False, seed=seed, map_id=map_id)
     o1, o2 = env.reset(seed, carry[our_side], carry[1 - our_side])
     our_bot.reset_match_stats()
     opp_bot.reset_match_stats()
@@ -87,7 +88,7 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
 
 def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
     t0 = time.perf_counter()
-    report: dict = {"bot": bot_spec, "seeds": seeds, "opponents": {}}
+    report: dict = {"bot": bot_spec, "seeds": seeds, "maps": list(PUBLIC_MAPS), "opponents": {}}
     for opp_spec in opponents:
         our_bot = SandboxedBotWrapper(load_bot_from_spec(bot_spec), timeout_ms=float("inf"))
         opp_bot = SandboxedBotWrapper(load_bot_from_spec(opp_spec), timeout_ms=float("inf"))
@@ -97,17 +98,18 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
         gw = gl = gd = gu = 0
         frames_sum = 0.0
         dmg_for_sum = dmg_against_sum = 0.0
-        for seed in seeds:
+        for seed, map_index, first_side in product(seeds, range(len(PUBLIC_MAPS)), (0, 1)):
             for pi, f1 in enumerate(ROSTER):
                 for pj, f2 in enumerate(ROSTER):
-                    pair_seed = seed * 100000 + pi * 1000 + pj * 100
+                    lo, hi = sorted((pi, pj))
+                    pair_seed = seed * 100000 + map_index * 10000 + lo * 1000 + hi * 100
                     game_seed = pair_seed
                     our_wins = opp_wins = 0
                     carry = (None, None)
                     for g in range(3):
-                        side = g % 2  # game1 side0, game2 side1, game3 side0
+                        side = (first_side + g) % 2
                         game_seed += 1
-                        res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry)
+                        res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry, PUBLIC_MAPS[map_index])
                         frames_sum += frames
                         dmg_for_sum += df
                         dmg_against_sum += da
@@ -144,7 +146,7 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
         report["opponents"][opp_spec] = {
             "series": total_series, "series_wins": sw, "series_losses": sl,
             "series_unresolved": su,
-            "series_win_rate": round(sw / max(1, sw + sl) * 100.0, 2),
+            "series_win_rate": round(sw / max(1, total_series) * 100.0, 2),
             "games": total_games, "game_wins": gw, "game_losses": gl, "game_draws": gd, "game_unresolved": gu,
             "game_win_rate": round(gw / max(1, total_games) * 100.0, 2),
             "avg_frames": round(frames_sum / max(1, total_games), 1),

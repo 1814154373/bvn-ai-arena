@@ -27,6 +27,10 @@ def _strong_benchmark_spec() -> str | None:
     cand = Path("submissions") / "strong_rl_benchmark"
     if (cand / "manifest.json").is_file() and (cand / "policy.onnx").is_file():
         if historical_submission_reason(cand) is None:
+            try:
+                verify_training_receipt(str(cand))
+            except (OSError, ValueError):
+                return None
             return str(cand)
     return None
 
@@ -146,6 +150,20 @@ def cmd_rescore(args: argparse.Namespace) -> None:
     print(TournamentRunner.format_markdown(rescored["leaderboard"], rescored.get("h2h_matrix")))
 
 
+def _series_scores(result, name):
+    """Include undecided series in the denominator for model selection."""
+    totals = {}
+    for item in result["series"]:
+        pair = (item["p1_bot"], item["p2_bot"])
+        if name not in pair:
+            continue
+        side = pair.index(name)
+        tally = totals.setdefault(pair[1 - side], [0, 0])
+        tally[0] += item["winner"] == side + 1
+        tally[1] += 1
+    return {bot: round(100 * wins / games, 2) for bot, (wins, games) in totals.items()}
+
+
 def cmd_challenge(args: argparse.Namespace) -> None:
     """One-command validation + 3-tier benchmark gauntlet (COM_VeryHard / COM_Hell / Strong_RL)."""
     # 1. Validate first
@@ -189,7 +207,7 @@ def cmd_challenge(args: argparse.Namespace) -> None:
 
     # Print clear tier certification summary for the challenger
     challenger_name = res["entrants"][0]["name"]
-    h2h = res["h2h_matrix"].get(challenger_name, {})
+    h2h = _series_scores(res, challenger_name)
     row = next(r for r in res["leaderboard"] if r["bot"] == challenger_name)
     raw_vh = h2h.get("COM_VeryHard")
     raw_hell = h2h.get("COM_Hell")
@@ -209,9 +227,9 @@ def cmd_challenge(args: argparse.Namespace) -> None:
     has_strong = raw_strong is not None and float(raw_strong) >= 0.0
     wr_strong = float(raw_strong) if has_strong else -1.0
 
-    if challenger_name == "COM_Hell":
+    if args.bot == "builtin:HELL":
         tier = "中级基准自身 (B / COM_Hell)"
-    elif challenger_name == "COM_VeryHard":
+    elif args.bot == "builtin:VERY_HARD":
         tier = "低级基准自身 (C / COM_VeryHard)"
     elif wr_strong >= 55.0:
         tier = "超越高级基准 (S+)"
@@ -228,6 +246,8 @@ def cmd_challenge(args: argparse.Namespace) -> None:
     hell_str = f"{wr_hell:.1f}%" if has_hell else "N/A (self)"
     strong_line = f"  vs {strong_name} (高级基准): {wr_strong:.1f}%\n" if strong_name and has_strong else ""
 
+    if not strong:
+        print("Strong_RL unavailable: no verified current benchmark. Testing scripted opponents only.")
     print(
         f"=== CHALLENGE VERDICT: {challenger_name} ===\n"
         f"  Tier: {tier}\n"
@@ -276,7 +296,7 @@ def cmd_eval_snapshots(args: argparse.Namespace) -> None:
         res = runner.run()
         cname = res["entrants"][0]["name"]
         row = next(r for r in res["leaderboard"] if r["bot"] == cname)
-        h2h = res["h2h_matrix"].get(cname, {})
+        h2h = _series_scores(res, cname)
         point = {
             "snapshot": snap.name,
             "env_steps": meta.get("env_steps"),
@@ -331,31 +351,31 @@ def cmd_validate(args: argparse.Namespace) -> None:
 
         for idx, fighter_id in enumerate(ROSTER):
             opp_id = ROSTER[(idx + 1) % len(ROSTER)]
-            for side in (0, 1):
-                p1_f, p2_f = (fighter_id, opp_id) if side == 0 else (opp_id, fighter_id)
-                mid = public_maps[(idx + side) % len(public_maps)]
-                env = BvnDualEnv(p1_f, p2_f, obs_delay_frames=DEFAULT_OBS_DELAY_FRAMES, map_id=mid)
-                seed = 100 + idx * 10 + side
-                o1, o2 = env.reset(seed=seed)
-                runner.reset(fighter_id, opp_id, side=side, seed=seed)
-                if runner.disqualified:
-                    raise SystemExit(
-                        f"VALIDATION FAILED on {fighter_id} side={side} map={mid}: {runner.disqualify_reason}"
-                    )
-                for step in range(90):
-                    m1, m2 = env.action_masks()
-                    obs = o1 if side == 0 else o2
-                    mask = m1 if side == 0 else m2
-                    a = runner.act(obs, mask)
+            for map_index, mid in enumerate(public_maps):
+                for side in (0, 1):
+                    p1_f, p2_f = (fighter_id, opp_id) if side == 0 else (opp_id, fighter_id)
+                    env = BvnDualEnv(p1_f, p2_f, obs_delay_frames=DEFAULT_OBS_DELAY_FRAMES, map_id=mid)
+                    seed = 100 + idx * 10 + side + 2 * map_index
+                    o1, o2 = env.reset(seed=seed)
+                    runner.reset(fighter_id, opp_id, side=side, seed=seed)
                     if runner.disqualified:
                         raise SystemExit(
-                            f"VALIDATION FAILED on {fighter_id} side={side} map={mid} step={step}: "
-                            f"{runner.disqualify_reason}"
+                            f"VALIDATION FAILED on {fighter_id} side={side} map={mid}: {runner.disqualify_reason}"
                         )
-                    a1, a2 = (a, step % NUM_ACTIONS) if side == 0 else (step % NUM_ACTIONS, a)
-                    o1, o2, _, _, done, _ = env.step(a1, a2)
-                    if done:
-                        break
+                    for step in range(90):
+                        m1, m2 = env.action_masks()
+                        obs = o1 if side == 0 else o2
+                        mask = m1 if side == 0 else m2
+                        a = runner.act(obs, mask)
+                        if runner.disqualified:
+                            raise SystemExit(
+                                f"VALIDATION FAILED on {fighter_id} side={side} map={mid} step={step}: "
+                                f"{runner.disqualify_reason}"
+                            )
+                        a1, a2 = (a, step % NUM_ACTIONS) if side == 0 else (step % NUM_ACTIONS, a)
+                        o1, o2, _, _, done, _ = env.step(a1, a2)
+                        if done:
+                            break
 
         print(
             f"VALIDATION PASSED: {runner.name} (track={runner.track}, required={args.track}, "

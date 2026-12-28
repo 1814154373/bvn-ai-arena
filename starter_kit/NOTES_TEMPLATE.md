@@ -5,7 +5,7 @@
 ## 1. 身份与复现信息
 - **Bot 名称**：`<bot_name>`
 - **赛道**：`pure_rl` / `open`
-- **基线 Git Commit**：`<git rev-parse HEAD>`
+- **参赛包 SHA-256 或基线 Git Commit**：`<git rev-parse HEAD>`
 - **训练脚本与完整复现命令**：
   ```powershell
   <粘贴完整启动命令>

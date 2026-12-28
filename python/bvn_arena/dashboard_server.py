@@ -505,6 +505,8 @@ class ArenaHubService:
                         receipt = json.loads((child / "training_receipt.json").read_text(encoding="utf-8"))
                     except Exception:
                         pass
+                if not isinstance(manifest, dict) or not isinstance(receipt, dict):
+                    continue
                 notes_md = ""
                 for nf in ("NOTES.md", "README.md"):
                     if (child / nf).is_file():
@@ -534,7 +536,7 @@ class ArenaHubService:
                         pass
 
                 bot_name = str(manifest.get("name") or child.name)
-                is_strong_bench = child.name == "strong_rl_benchmark"
+                is_strong_bench = child.name == "strong_rl_benchmark" and receipt_valid
                 submissions.append(
                     {
                         "id": child.name,
@@ -557,7 +559,7 @@ class ArenaHubService:
                 )
 
         builtins: list[dict[str, Any]] = []
-        has_strong_rl = any(s["id"] == "strong_rl_benchmark" for s in submissions)
+        has_strong_rl = any(s["benchmark_tier"] for s in submissions)
         for bname, spec, desc in BUILTIN_SPECS:
             tier_lbl = "低级基准" if bname == "COM_VeryHard" else "中级基准"
             builtins.append(
