@@ -28,7 +28,7 @@ def package(target: Path) -> None:
         ("python/bvn_arena", (
             "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "bot_api.py",
             "budget.py", "cli.py", "constants.py", "dashboard_server.py", "env.py",
-            "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "training_job.py",
+            "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "event_registry.py", "training_job.py",
         )),
         ("starter_kit", (
             "AGENT_PROMPT_TEMPLATE.md", "CONDITIONS_TEMPLATE.md", "NOTES_TEMPLATE.md",

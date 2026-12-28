@@ -2,7 +2,7 @@
 import ctypes as c
 import time
 import math
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from ctypes import wintypes as w
 import os
 import json
@@ -15,6 +15,7 @@ import subprocess
 import sys
 from uuid import uuid4
 from zipfile import ZipFile
+from bvn_arena import event_registry as events
 
 ROOT = Path(__file__).resolve().parents[1] / "results" / "seats"
 RUNTIME = ROOT / "runtime"
@@ -88,23 +89,33 @@ def clock(seat, start=False):
     if not start:
         return json.loads(path.read_text("utf8")) if path.exists() else None
 
-    # Serialize only admission. Separate MCP processes share the same two places.
-    with (CLOCK_DIR / "admission.lock").open("a+b") as lock:
-        lock.seek(0)
-        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-        record = clock(seat)
-        if record:
+    # Atomic event membership + existing global two-seat admission. Creating a new
+    # season does not reset old clocks or invalidate an already-started old token.
+    root=ROOT.parents[1]
+    with (events._locked(root) if events.read_registry(root) is not None else nullcontext()):
+        with (CLOCK_DIR / "admission.lock").open("a+b") as lock:
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            record = clock(seat)
+            if record:
+                return record
+            reg=events.read_registry(root)
+            if reg is not None:
+                event, entrant=events.find_entrant(root,seat)
+                if not entrant or entrant["state"]!="created":
+                    raise ValueError("未登记赛事席位不能开始计时，请在本届使用 BVN_NEW")
+                if event["registration"]!="open":
+                    raise ValueError("该席位所属赛事已停止报名，未开始席位不得开新钟")
+            active = sum(remaining(json.loads(p.read_text("utf8"))) > 0
+                         for p in CLOCK_DIR.glob("*.clock.json"))
+            if active >= 2:
+                raise ValueError("已有两名选手在工作，请稍后重试。你的计时尚未开始。")
+            now = time.time()
+            record = dict(start=now, deadline=now + DURATION, end_tick=time.monotonic() + DURATION)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(record), encoding="utf8")
+            tmp.replace(path)
             return record
-        active = sum(remaining(json.loads(p.read_text("utf8"))) > 0
-                     for p in CLOCK_DIR.glob("*.clock.json"))
-        if active >= 2:
-            raise ValueError("已有两名选手在工作，请稍后重试。你的计时尚未开始。")
-        now = time.time()
-        record = dict(start=now, deadline=now + DURATION, end_tick=time.monotonic() + DURATION)
-        tmp = path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(record), encoding="utf8")
-        tmp.replace(path)
-        return record
 
 
 def remaining(record):
@@ -135,13 +146,14 @@ def kit_path(seat):
 
 def prepare(seat, *, session=False):
     validate_name(seat)
-    source = ROOT.parents[1] / "submissions" / BENCH_NAME
+    event_folder = events.season_assets(ROOT.parents[1], seat) if session else None
+    source = (event_folder / BENCH_NAME if event_folder else ROOT.parents[1] / "submissions" / BENCH_NAME)
     if not all((source / f).is_file() for f in MODEL_FILES):
         raise ValueError("Missing Strong_RL reference")
     if session:
         if (ROOT / seat).exists() or (ROOT / (seat + ".id")).exists():
             raise ValueError("Seat collision. Retry BVN_NEW.")
-        latest = ROOT / "session-kit.zip"
+        latest = event_folder / "kit.zip" if event_folder else ROOT / "session-kit.zip"
         if latest.exists():
             with (ROOT / (seat + ".kit.zip")).open("xb") as file:
                 file.write(latest.read_bytes())
@@ -217,6 +229,7 @@ def launch(seat, args, streams=None, job=None, cancel=None):
         ident.write_text(name, encoding="ascii")
         c.windll.advapi32.FreeSid(sid)
         return 0
+    event, entry = validate_event_package(seat)
     timer = clock(seat, start=args != ["-I", "-c", PREFLIGHT])
     if timer and remaining(timer) <= 0:
         return 124
@@ -249,6 +262,8 @@ def launch(seat, args, streams=None, job=None, cancel=None):
                USERNAME=seat, USERPROFILE=str(work), HOME=str(work), TEMP=str(work/"tmp"), TMP=str(work/"tmp"),
                LOCALAPPDATA=str(work/"tmp"), APPDATA=str(work/"tmp"), PYTHONUTF8="1",
                PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="2", RAYON_NUM_THREADS="4")
+    if entry:
+        env["BVN_EVENT_ID"] = event["event_id"]
     if timer:
         env.update(BVN_DEADLINE=str(timer["deadline"]), BVN_START=str(timer["start"]))
     block = c.create_unicode_buffer("".join(f"{k}={v}\0" for k,v in sorted(env.items())))
@@ -285,13 +300,34 @@ def launch(seat, args, streams=None, job=None, cancel=None):
         kernel.CloseHandle(P(proc.process))
 
 
+def validate_event_package(seat):
+    root=ROOT.parents[1]
+    event, entry=events.find_entrant(root,seat)
+    if not entry and events.read_registry(root) is not None:
+        previous=clock(seat)
+        if previous is None or remaining(previous)<=0:
+            raise ValueError("未登记到本届的旧席位不能训练，请先 BVN_NEW")
+    if entry:
+        if entry["state"] != "created":
+            raise ValueError("席位未就绪")
+        events.assert_assets(ROOT.parents[1],event)
+        if events._digest(kit_path(seat)) != event["kit_sha256"]:
+            raise ValueError("本席位训练包与赛事冻结版本不符")
+        if events._model_hashes(ROOT/seat/"submissions"/BENCH_NAME) != event["strong_benchmark"]:
+            raise ValueError("本席位基准副本已改变，不允许继续正式训练")
+    return event, entry
+
+
 def execute(seat, code):
     if not isinstance(code, str) or len(code) > 1_000_000:
         raise ValueError("Expected Python source, up to one million characters")
     command = code.strip()
+    if command != "BVN_CLOCK":
+        validate_event_package(seat)
     if command in ("BVN_CLOCK", "BVN_RULES", "BVN_DRILLS"):
         record = clock(seat, start=command != "BVN_CLOCK")
-        text = f"{seat} {clock_status(record)}"
+        event, _ = events.find_entrant(ROOT.parents[1], seat)
+        text = f"{seat} {event['event_id']+' ' if event else ''}{clock_status(record)}"
         if command != "BVN_CLOCK":
             with ZipFile(kit_path(seat)) as kit:
                 page = "starter_kit/AGENT_PROMPT_TEMPLATE.md" if command == "BVN_RULES" else "starter_kit/DRILLS.md"
@@ -323,10 +359,16 @@ def new_session(harness):
     # Never use a process-global "current" seat or trust a client-supplied path.
     token = uuid4().hex
     name = harness[:15] + "_" + token[:8]
-    prepare(name, session=True)
-    (ROOT / (name + ".session")).write_text(
-        json.dumps([harness, hashlib.sha256(token.encode()).hexdigest()]), encoding="ascii")
-    return reply(f"{name} 未计时。仅本会话使用，重连沿用。每次 code 首行必须为\n"
+    event = events.reserve_entrant(ROOT.parents[1], name, harness)
+    try:
+        prepare(name, session=True)
+        with (ROOT / (name + ".session")).open("x", encoding="ascii") as f:
+            json.dump([harness, hashlib.sha256(token.encode()).hexdigest()], f)
+        events.set_entrant_state(ROOT.parents[1],name,"created")
+    except Exception:
+        events.set_entrant_state(ROOT.parents[1],name,"failed")
+        raise
+    return reply(f"{name} {event['event_id']} 未计时。仅本会话使用，重连沿用。每次 code 首行必须为\n"
                  f"BVN_USE {token}\n第二行先发 BVN_RULES。不要在报告中公开令牌。")
 
 
@@ -408,6 +450,8 @@ def dispatch(harness, code, sessions_only=False):
             (record := clock(seat)) and remaining(record) <= 0):
         return reply("请先 BVN_NEW 新建独立席位。已有新席位请带 BVN_USE 令牌。", True)
     if code.startswith("BVN_START\n") or code.strip() in ("BVN_STATUS", "BVN_CANCEL"):
+        if code.startswith("BVN_START\n"):
+            validate_event_package(seat)
         return background(seat, code if code.startswith("BVN_START\n") else code.strip())
     return execute(seat, code)
 
@@ -415,7 +459,7 @@ def dispatch(harness, code, sessions_only=False):
 def serve(seat, sessions_only=False):
     """Route fixed seats and token-scoped sessions over a shared stdio server."""
     tool = {"name": "arena_python", "description": (
-        "New conversation: send BVN_NEW once. Prefix every subsequent code with BVN_USE <token> and newline. BVN_START then newline + Python for background, BVN_STATUS for tail, BVN_CANCEL kills. "
+        "New conversation: send BVN_NEW once to join the organizer-selected event. Prefix every subsequent code with BVN_USE <token> and newline. BVN_START then newline + Python for background, BVN_STATUS for tail, BVN_CANCEL kills. "
         "BVN_DRILLS for optional curricula and diagnostic probes. BVN_RULES, BVN_DRILLS or Python starts your 45 minutes. BVN_CLOCK and BVN_CHECK are free before start. "
         "Read starter_kit/AGENT_PROMPT_TEMPLATE.md and SPEC.md first. "
         "Use sys.executable for subprocesses. BVN_SEAT and BVN_KIT_SHA256 are in os.environ."),
@@ -448,7 +492,35 @@ def serve(seat, sessions_only=False):
 
 
 def cup(names):
-    """Freeze only the requested entrants. No participant Python runs on the host."""
+    """Registered seasons use the same official auto-roster entry as the dashboard."""
+    reg=events.read_registry(ROOT.parents[1])
+    if reg is not None:
+        from bvn_arena.dashboard_server import ArenaHubService
+        if len(names)==1 and re.fullmatch(r"S[1-9][0-9]*",names[0]):
+            event_id=names[0]
+            wanted=[]
+        elif names:
+            editions={e["event_id"] if e else None for e,_ in
+                      (events.find_entrant(ROOT.parents[1],n) for n in names)}
+            if len(editions)!=1 or None in editions:
+                raise ValueError("正式赛不能手动混合其它赛季；请使用 --cup S2")
+            event_id=editions.pop()
+            wanted=["seat:"+n for n in names]
+        else:
+            event_id=reg["active_event_id"]
+            wanted=[]
+        service=ArenaHubService(ROOT.parents[1])
+        job=service.start_tournament_job(dict(track="league",event_id=event_id,bots=wanted,workers=2,replay_mode="compact"))
+        print(json.dumps(job,ensure_ascii=False),flush=True)
+        while True:
+            job=service.get_job_status(job["job_id"])
+            if job["status"]!="running":
+                print(json.dumps(job,ensure_ascii=False),flush=True)
+                if job["status"]!="done":raise SystemExit(1)
+                return
+            time.sleep(2)
+    """Legacy reproduction only: old unregistered seats remain unaffected."""
+
     if len(set(names)) != len(names) or len(names) < 2:
         raise ValueError("Supply at least two different agent IDs")
     for name in names:
@@ -495,7 +567,16 @@ def cup(names):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["--cup"]:
+    if sys.argv[1:2] == ["--events"]:
+        action = sys.argv[2] if len(sys.argv)>2 else "list"
+        root = ROOT.parents[1]
+        if action != "list":
+            events.mutate(root,action,sys.argv[3] if len(sys.argv)>3 else None,
+                          seat_id=sys.argv[4] if len(sys.argv)>4 else None,
+                          model_label=sys.argv[5] if len(sys.argv)>5 and action!="link-history" else None,
+                          conversation_id=sys.argv[5] if len(sys.argv)>5 and action=="link-history" else None)
+        print(json.dumps(events.summary(root),ensure_ascii=False,indent=2))
+    elif sys.argv[1:2] == ["--cup"]:
         cup(sys.argv[2:])
     elif sys.argv[2:] == ["--prepare"]:
         prepare(sys.argv[1])

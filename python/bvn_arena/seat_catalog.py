@@ -8,6 +8,7 @@ import tempfile
 import time
 
 from .budget import verify_training_receipt
+from . import event_registry as events
 
 
 def regular(path):
@@ -28,8 +29,24 @@ def read_json(path):
     return obj
 
 
-def seats(root):
+def seats(root, event_id=None, *, all_events=False):
     base = root / "results/seats"
+    event = None if all_events else events.resolve_event(root,event_id)
+    if event is not None:
+        for name, entry in event["entrants"].items():
+            if entry["state"] != "created" or not regular(base/(name+".id")) or not directory(base/name):
+                continue
+            clock = base/(name+".clock.json")
+            if not clock.exists():
+                yield base/name, None
+                continue
+            try:
+                record=read_json(clock)
+                left=min(record["deadline"]-time.time(),record["end_tick"]-time.monotonic())
+                yield base/name, max(0,math.ceil(left))
+            except (OSError,KeyError,TypeError,ValueError):
+                continue
+        return
     for clock in sorted(base.glob("*.clock.json"), key=lambda p: p.stat().st_mtime, reverse=True):
         name = clock.name.removesuffix(".clock.json")
         if not re.fullmatch("[a-z][a-z0-9_]{0,23}", name) or name.startswith("qa_"):
@@ -74,6 +91,20 @@ def freeze(root, work, data_dir):
             except FileExistsError:
                 pass
     rec = verify_training_receipt(str(target), data_dir=data_dir)
+    event, entry = events.find_entrant(root,work.name)
+    if entry:
+        events.assert_assets(root,event,data_dir)
+        kit_path=root/"results"/"seats"/(work.name+".kit.zip")
+        if not kit_path.exists(): kit_path=root/"results"/"seats"/"kit.zip"
+        if events._digest(kit_path)!=event["kit_sha256"]:
+            raise ValueError("席位训练包与赛事不一致")
+        if events._model_hashes(work/"submissions"/events.STRONG)!=event["strong_benchmark"]:
+            raise ValueError("参赛席位的冻结基准已改变")
+        if entry.get("frozen_submission") and events._model_hashes(target)!=entry["frozen_submission"]:
+            raise ValueError("已冻结的提交不能替换")
+        claimed=(rec.get("meta") or {}).get("kit_sha256") or rec.get("kit_sha256")
+        if claimed and claimed!=event["kit_sha256"]:
+            raise ValueError("训练收据的公开包摘要不一致")
     return target, manifest, rec
 
 
@@ -165,14 +196,17 @@ def telemetry(work, rec):
                 notes=notes, meta=meta, hash=rec.get("model_sha256"), seed=rec.get("seed"), envs=rec.get("num_envs"))
 
 
-def catalog(root, data_dir):
-    for work, left in seats(root):
-        entry = dict(name=work.name, left=left, status="计时中" if left else "已截止", ready=False)
+def catalog(root, data_dir, event_id=None):
+    for work, left in seats(root,event_id):
+        event, identity = events.find_entrant(root,work.name)
+        entry = dict(name=work.name, left=left or 0, status="尚未开始" if left is None else "计时中" if left else "已截止", ready=False, league_eligible=False)
+        if identity:
+            entry.update(event_id=event["event_id"],harness=identity["harness"],model_label=identity.get("model_label"),model_label_source=identity.get("model_label_source"))
         rec = {}
-        if not left:
+        if left == 0:
             try:
                 _, manifest, rec = freeze(root, work, data_dir)
-                entry.update(ready=True, arch=manifest.get("arch","onnx"), status="已交卷")
+                entry.update(ready=True, league_eligible=True, arch=manifest.get("arch","onnx"), status="已交卷")
             except (ValueError, OSError, TypeError, KeyError) as exc:
                 entry["status"] = str(exc)
         try:

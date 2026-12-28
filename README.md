@@ -16,7 +16,7 @@
 
 [v5 插件实测和未决项](docs/竞技版实测-v5.md)。[本机验收与独立参赛席位](docs/v5本机参赛验收.md)。本版可做纯 RL 试赛，正式训练前由组织者冻结版本。[v4 审核](docs/v4启动审核.md)仅供历史复查。
 
-**[参赛操作与可直接转发的提示词](docs/参赛指南.md)**。每人独立训练 45 分钟，默认逐个开始，最多两人同时工作。全部交卷后统一循环赛。公开对手包括 `builtin:VERY_HARD`、`builtin:HELL` 及[十分钟 Strong_RL 基准](submissions/strong_rl_benchmark/NOTES.md)。
+**[参赛操作与可直接转发的提示词](docs/参赛指南.md)**。 主办方先初始化 S1，再按序创建 S2、S3；同一 MCP 每次 BVN_NEW 自动绑定当前届，历史比赛只读归档。每人独立训练 45 分钟，默认逐个开始，最多两人同时工作。全部交卷后统一循环赛。公开对手包括 `builtin:VERY_HARD`、`builtin:HELL` 及[十分钟 Strong_RL 基准](submissions/strong_rl_benchmark/NOTES.md)。
 
 **正式赛**采用 BO3、首局零气，后局换边按选手继承气量，每小局 200% 基础 HP、无倒计时。每次决策由独立进程裁判实测，硬限 250 ms。参赛者可直接领取 [Agent 任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md)，组织者按 [现役赛制与审核流程](starter_kit/SPEC.md) 复核。
 

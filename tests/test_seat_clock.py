@@ -103,6 +103,8 @@ def test_shared_transport_requires_correct_token(tmp_path, monkeypatch):
         (tmp_path/(name+".id")).touch()
 
     monkeypatch.setattr(seat, "prepare", prepare)
+    monkeypatch.setattr(seat.events,"reserve_entrant",lambda *a: {"event_id":"S1"})
+    monkeypatch.setattr(seat.events,"set_entrant_state",lambda *a:None)
     def issue():
         return seat.dispatch("harness", "BVN_NEW", True)["content"][0]["text"].splitlines()[1]
     first, second = issue(), issue()

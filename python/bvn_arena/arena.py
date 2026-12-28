@@ -762,6 +762,7 @@ class TournamentRunner:
         merge_from: str | Path | None = None,
         anchor: str | None = None,
         bootstrap: int = 400,
+        event_id: str | None = None,
     ) -> None:
         if track not in {"pure_rl", "open"} or not fighters or len(bots) < 2 or any(f not in ROSTER for f in fighters):
             raise ValueError("Tournament requires two entrants and valid track/fighters")
@@ -802,6 +803,7 @@ class TournamentRunner:
         self.merge_from = Path(merge_from) if merge_from else None
         self.anchor = anchor
         self.bootstrap = max(0, int(bootstrap))
+        self.event_id = event_id
 
     def _load_merge_baseline(
         self,
@@ -918,7 +920,7 @@ class TournamentRunner:
             if (
                 self.output_dir
                 and self.output_dir.exists()
-                and any(self.output_dir.iterdir())
+                and any(p.name!="league.pending" for p in self.output_dir.iterdir())
                 and not self.resume
             ):
                 raise ValueError("Tournament output directory must be empty (or pass resume=True)")
@@ -1043,6 +1045,8 @@ class TournamentRunner:
                     "baseline": compute_file_sha256(self.merge_from / "leaderboard.json")
                                 if self.merge_from else None,
                 }
+                if self.event_id is not None:
+                    context["event_id"]=self.event_id
                 if self.resume and meta.exists():
                     if json.loads(meta.read_text(encoding="utf-8")) != context:
                         raise ValueError("Checkpoint configuration or bot artifacts changed")
@@ -1423,6 +1427,7 @@ class TournamentRunner:
             h2h_matrix = self._compute_h2h_matrix(unique_names, decided)
             all_maps_used = sorted({s.map_id for s in series} | set(self.maps))
             result = {
+                **({"event_id":self.event_id} if self.event_id else {}),
                 "ruleset": expected_ruleset,
                 "kernel_sha256": _bvn_core.KERNEL_SHA256,
                 "ruleset_fingerprint": expected_fp,
