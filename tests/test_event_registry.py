@@ -192,6 +192,7 @@ def test_finalization_is_required_and_tamper_detected(home):
     events.bind_run(home,"S1",run,["model_a"],{"model_a":events._model_hashes(own)},request={"name":run,"event_id":"S1"})
     folder=home/"results"/run;folder.mkdir()
     board=folder/"leaderboard.json"
+    (folder/"matches.jsonl.gz").write_bytes(b"archived matches")
     board.write_text(json.dumps(dict(status="finished",event_id="S1",entrants=[{"name":n} for n in
         ("model_a","COM_VeryHard","COM_Hell",events.STRONG)],leaderboard=[])))
     # A crash between writing the ranking and confirming its registry hash isn't a finalized event.
@@ -202,5 +203,37 @@ def test_finalization_is_required_and_tamper_detected(home):
     assert events.run_record(home,run)["status"]=="finished"
     assert events.validate_board(home,run)
     assert len(events.summary(home)["comparison"]["events"])==1
+    (folder/"matches.jsonl.gz").write_bytes(b"tampered matches")
+    with pytest.raises(ValueError):events.validate_board(home,run)
+    with pytest.raises(ValueError):events.finish_run(home,"S1",run)
+    assert not events.summary(home)["comparison"]["events"]
     board.write_text("{}")
     with pytest.raises(ValueError):events.validate_board(home,run)
+
+
+def test_seal_with_unstarted_withdraws_and_allows_official_roster(home):
+    eligible=submitted(home,"completed","dsh","S1")
+    e=events.reserve_entrant(home,"never_started","codex")
+    events.set_entrant_state(home,"never_started","created")
+    base=home/"results"/"seats"
+    (base/"never_started.id").touch()
+    work=base/"never_started";work.mkdir()
+    artifact=work/"note.txt";artifact.write_text("do not remove")
+    events.mutate(home,"close","S1")
+    record=events.resolve_event(home,"S1")["entrants"]["never_started"]
+    assert record["state"]=="withdrawn" and record["withdrawn_reason"]=="organizer_sealed_before_start"
+    assert artifact.read_text()=="do not remove"
+    assert not (base/"never_started.clock.json").exists()
+    with pytest.raises(ValueError):
+        events.bind_run(home,"S1","bad",["never_started"],{"never_started":events._model_hashes(eligible)})
+    events.bind_run(home,"S1","sealed_league",["completed"],{"completed":events._model_hashes(eligible)})
+    assert events.resolve_event(home,"S1")["runs"]["sealed_league"]["roster"]==["completed"]
+
+
+def test_run_lease_exclusive(home):
+    with events.run_lease(home,"same_run"):
+        with pytest.raises(ValueError):
+            with events.run_lease(home,"same_run"):
+                pass
+    with events.run_lease(home,"same_run"):
+        pass

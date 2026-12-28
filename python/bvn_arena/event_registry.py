@@ -94,6 +94,32 @@ def _locked(root):
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+@contextmanager
+def run_lease(root,run_id):
+    """Nonblocking OS lock, shared by desktop and CLI. Released on process exit."""
+    folder=_root(root)/"run-locks"
+    folder.mkdir(parents=True,exist_ok=True)
+    with (folder/(_run_id(run_id)+".lock")).open("a+b") as handle:
+        handle.seek(0)
+        try:
+            if os.name=="nt":
+                import msvcrt
+                msvcrt.locking(handle.fileno(),msvcrt.LK_NBLCK,1)
+            else:
+                import fcntl
+                fcntl.flock(handle,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except OSError as exc:
+            raise ValueError("该赛事已经由另一客户端裁判执行，不能并行恢复") from exc
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if os.name=="nt":
+                msvcrt.locking(handle.fileno(),msvcrt.LK_UNLCK,1)
+            else:
+                fcntl.flock(handle,fcntl.LOCK_UN)
+
+
 def _save(root, reg):
     base = _root(root)
     with tempfile.NamedTemporaryFile("w", encoding="utf8", dir=base,
@@ -224,6 +250,16 @@ def initialize(root, data_dir=None):
         return reg
 
 
+def _withdraw_unstarted(root,event,reason):
+    """Under the registry lock, keep a durable withdrawal; never delete a clock or seat."""
+    base=Path(root)/"results"/"seats"
+    for sid,entrant in event["entrants"].items():
+        if entrant["state"]=="created" and not (base/(sid+".clock.json")).is_file():
+            entrant["state"]="withdrawn"
+            entrant["withdrawn_at"]=_now()
+            entrant["withdrawn_reason"]=reason
+
+
 def mutate(root, action, event_id=None, *, data_dir=None, seat_id=None, model_label=None,
            model_version=None, conversation_id=None):
     if action == "init":
@@ -252,6 +288,7 @@ def mutate(root, action, event_id=None, *, data_dir=None, seat_id=None, model_la
             elif action == "close":
                 if any(x["state"]=="pending" for x in e["entrants"].values()):
                     raise ValueError("仍有席位准备中，请稍后封存")
+                _withdraw_unstarted(root,e,"organizer_sealed_before_start")
                 e["registration"] = "sealed"
             elif action=="link-history":
                 # The organizer can append verified local conversation IDs without committing
@@ -388,6 +425,7 @@ def bind_run(root,event_id,run_id,seat_ids,hashes,request=None):
             raise ValueError("S1 为历史公开对抗，只读保留；不能用新裁判冒充旧届重赛")
         if any(e["state"]=="pending" for e in event["entrants"].values()):
             raise ValueError("仍有新席位正在准备，请稍后再开赛")
+        _withdraw_unstarted(root,event,"tournament_sealed_before_start")
         for sid,e in event["entrants"].items():
             if e["state"]=="created":
                 clock=Path(root)/"results"/"seats"/(sid+".clock.json")
@@ -420,6 +458,9 @@ def finish_run(root,event_id,run_id):
     with _locked(root):
         reg=read_registry(root);run=reg["events"][_season_id(event_id)]["runs"][_run_id(run_id)]
         path=_board(root,run_id)
+        if run.get("status")=="finished":
+            validate_board(root,run_id)
+            return
         board=json.loads(path.read_text("utf8"))
         if board.get("status")!="finished" or board.get("event_id")!=event_id:
             raise ValueError("未完成或非本届排行榜")
@@ -431,8 +472,7 @@ def finish_run(root,event_id,run_id):
         if model_ids!=set(run["roster"]):
             raise ValueError("完成榜单出现赛事之外的选手")
         run["leaderboard_sha256"]=_digest(path)
-        if (path.parent/"matches.jsonl.gz").is_file():
-            run["matches_sha256"]=_digest(path.parent/"matches.jsonl.gz")
+        run["matches_sha256"]=_digest(path.parent/"matches.jsonl.gz")
         run["status"]="finished"
         _save(root,reg)
 
@@ -450,8 +490,12 @@ def validate_board(root,run_id):
     run=run_record(root,run_id)
     if run and run["kind"]=="league" and (run.get("status")!="finished" or not run.get("leaderboard_sha256")):
         raise ValueError("赛事归档尚未完成核对，不计入正式榜单")
-    if run and run.get("leaderboard_sha256") and _digest(_board(root,run_id))!=run["leaderboard_sha256"]:
-        raise ValueError("赛事归档排行榜摘要不匹配")
+    if run and run.get("leaderboard_sha256"):
+        path=_board(root,run_id)
+        if _digest(path)!=run["leaderboard_sha256"]:
+            raise ValueError("赛事归档排行榜摘要不匹配")
+        if run.get("matches_sha256") and _digest(path.parent/"matches.jsonl.gz")!=run["matches_sha256"]:
+            raise ValueError("赛事归档对局记录摘要不匹配")
     return run
 
 
@@ -486,13 +530,14 @@ def _comparison_record(root,event, run, board):
                 meta=json.loads(receipt.read_text("utf8")).get("meta") or {}
         except (OSError,ValueError,TypeError):
             pass
+        verified=entry.get("verified_cumulative",{})
         rows.append({"seat_id":entry["seat_id"],"harness":entry["harness"],"model_label":entry.get("model_label"),
                      **{k:row.get(k) for k in ("rank","elo","wins","losses","unresolved_series",
                          "per_fighter_wr","score_rate")},
                       "steps":row.get("training_env_steps"),"seconds":row.get("training_wall_sec"),
-                     "steps_scope":"last_receipt_stage", "cumulative_steps":meta.get("cumulative_env_steps"),
-                     "cumulative_seconds":meta.get("cumulative_wall_seconds"),
-                     "cumulative_scope":"receipt_declared_not_inferred"})
+                     "steps_scope":"last_receipt_stage", "cumulative_steps":verified.get("steps",meta.get("cumulative_env_steps")),
+                     "cumulative_seconds":verified.get("seconds",meta.get("cumulative_wall_seconds")),
+                     "cumulative_scope":verified.get("scope","receipt_declared_not_inferred")})
     return dict(event_id=event["event_id"],tournament_id=run["tournament_id"],comparison_key=_stable_digest(semantic),
                 ruleset_fingerprint=semantic["ruleset_fingerprint"],kernel_sha256=semantic["kernel_sha256"],
                 elo_anchor=semantic["anchor"] or (STRONG if run["kind"]=="league" else None),rows=rows)
@@ -518,7 +563,11 @@ def summary(root):
                     else:
                         item["status"]=board.get("status","unknown")
                         if item["status"]=="finished":
-                            comparison.append(_comparison_record(root,event,run,board))
+                            try:
+                                validate_board(root,run["tournament_id"])
+                                comparison.append(_comparison_record(root,event,run,board))
+                            except (OSError,ValueError):
+                                item["status"]="invalid_archive"
             runs.append(item)
         entries=[{k:v for k,v in e.items() if k!="conversation_id"} | {"status":e["state"]}
                  for e in event["entrants"].values()]

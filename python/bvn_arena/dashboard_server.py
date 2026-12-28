@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import gzip
 import hashlib
 import tempfile
@@ -771,10 +772,12 @@ class ArenaHubService:
             registered=events.run_record(self.root,name)
             if registered and registered.get("status")=="finished":
                 raise ValueError("本届总赛已完成，不重复计分")
-            if directory(saved) and marker.is_file():
-                req=json.loads(marker.read_text("utf8"))
-            elif registered and registered.get("request"):
+            if registered and registered.get("request"):
                 req=registered["request"]
+                if marker.is_file() and json.loads(marker.read_text("utf8"))!=req:
+                    raise ValueError("恢复标志与注册表冻结请求不符，拒绝改名单/赛制")
+            elif directory(saved) and marker.is_file() and registered is None:
+                req=json.loads(marker.read_text("utf8"))  # pre-registry legacy only
             else:
                 raise ValueError("找不到未完成总赛")
             if registered and self._board(saved).is_file():
@@ -896,58 +899,61 @@ class ArenaHubService:
                 self._jobs[job_id]["live"] = state
 
         def _worker() -> None:
+            acquired=False
             try:
-                if league and not (out_dir/"league.pending").exists():
-                    out_dir.mkdir(parents=True, exist_ok=True)
-                    with (out_dir/"league.pending").open("x", encoding="utf8") as handle:
-                        json.dump(dict(req,name=safe_name,event_id=event_id,bots=bots), handle, ensure_ascii=False)
-                if league:
-                    import subprocess
-                    import sys
-                    for resolved, public in resolved_pairs:
-                        if public.startswith("builtin:"):
-                            continue
-                        if stop.is_set():
-                            with self._jobs_lock:
-                                job["status"] = "aborted"
-                            return
-                        job["phase"] = "验收 " + public
-                        check = subprocess.run([sys.executable, "-I", "-m", "bvn_arena.cli", "validate",
-                                                resolved, "--track", "pure_rl"], capture_output=True,
-                                               timeout=120, encoding="utf8", errors="replace",
-                                               creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
-                        if check.returncode:
-                            raise ValueError(f"{public} 验收失败 {(check.stderr or check.stdout)[-400:]}")
-                job["phase"] = "恢复已完成对局" if resume else "启动裁判"
-                runner = TournamentRunner(
-                    resume=bool(resume),
-                    bots=resolved_bots,
-                    fighters=fighters,
-                    seeds_per_pair=seeds,
-                    track=track,
-                    isolated=True,
-                    output_dir=self.results_dir / safe_name,
-                    save_replays=6,
-                    data_dir=self.data_dir,
-                    spec_labels=spec_labels,
-                    maps=resolved_maps,
-                    workers=workers,
-                    replay_mode=replay_mode,
-                    anchor=anchor,
-                    event_id=event_id if league and event else None,
-                )
-                result = runner.run(progress=progress, abort=stop.is_set)
-                if league and result["status"] == "finished":
-                    if event:
-                        events.finish_run(self.root,event_id,safe_name)
-                    (out_dir/"league.pending").unlink(missing_ok=True)
-                elif league and event:
-                    events.mark_run(self.root,event_id,safe_name,"aborted")
-                with self._jobs_lock:
-                    self._jobs[job_id]["status"] = "aborted" if result["status"] == "aborted" else "done"
-                    self._jobs[job_id]["finished_at"] = time.time()
+                with (events.run_lease(self.root,safe_name) if league and event else nullcontext()):
+                    acquired=True
+                    if league and not (out_dir/"league.pending").exists():
+                        out_dir.mkdir(parents=True, exist_ok=True)
+                        with (out_dir/"league.pending").open("x", encoding="utf8") as handle:
+                            json.dump(dict(req,name=safe_name,event_id=event_id,bots=bots), handle, ensure_ascii=False)
+                    if league:
+                        import subprocess
+                        import sys
+                        for resolved, public in resolved_pairs:
+                            if public.startswith("builtin:"):
+                                continue
+                            if stop.is_set():
+                                with self._jobs_lock:
+                                    job["status"] = "aborted"
+                                return
+                            job["phase"] = "验收 " + public
+                            check = subprocess.run([sys.executable, "-I", "-m", "bvn_arena.cli", "validate",
+                                                    resolved, "--track", "pure_rl"], capture_output=True,
+                                                   timeout=120, encoding="utf8", errors="replace",
+                                                   creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                            if check.returncode:
+                                raise ValueError(f"{public} 验收失败 {(check.stderr or check.stdout)[-400:]}")
+                    job["phase"] = "恢复已完成对局" if resume else "启动裁判"
+                    runner = TournamentRunner(
+                        resume=bool(resume),
+                        bots=resolved_bots,
+                        fighters=fighters,
+                        seeds_per_pair=seeds,
+                        track=track,
+                        isolated=True,
+                        output_dir=self.results_dir / safe_name,
+                        save_replays=6,
+                        data_dir=self.data_dir,
+                        spec_labels=spec_labels,
+                        maps=resolved_maps,
+                        workers=workers,
+                        replay_mode=replay_mode,
+                        anchor=anchor,
+                        event_id=event_id if league and event else None,
+                    )
+                    result = runner.run(progress=progress, abort=stop.is_set)
+                    if league and result["status"] == "finished":
+                        if event:
+                            events.finish_run(self.root,event_id,safe_name)
+                        (out_dir/"league.pending").unlink(missing_ok=True)
+                    elif league and event:
+                        events.mark_run(self.root,event_id,safe_name,"aborted")
+                    with self._jobs_lock:
+                        self._jobs[job_id]["status"] = "aborted" if result["status"] == "aborted" else "done"
+                        self._jobs[job_id]["finished_at"] = time.time()
             except Exception as exc:
-                if league and event:
+                if acquired and league and event:
                     events.mark_run(self.root,event_id,safe_name,"error")
                 with self._jobs_lock:
                     self._jobs[job_id]["status"] = "error"

@@ -898,6 +898,7 @@
     <span id="seasonMeta" class="season-bar-meta" aria-live="polite"></span>
     <div class="season-bar-actions">
       <button class="btn xs" id="btnActivateSeason" disabled>设为参赛届</button>
+      <button class="btn xs" id="btnCloseSeason" disabled title="封存报名，不会停止已开始的训练">封存报名</button>
       <button class="btn xs primary" id="btnCreateSeason" disabled>新建下一届</button>
     </div>
   </aside>
@@ -1372,16 +1373,20 @@ function seasonPending() {
   return (viewedEvent()?.entrants||[]).some(e=>e.status==="pending"||e.state==="pending")||
     (appBots.training||[]).some(t=>t.status==="计时中");
 }
+function leagueAlreadyRegistered(ev=viewedEvent()) {return !!ev?.runs?.some(r=>r.kind==="league")}
 function canLaunchLeague() {
-  return !scopedLoading && !seasonBusy && !activeTournJobId && isSpecificSeason() &&
-    selectedEventId === seasonRegistry.active_event_id && !seasonSealed() && !seasonPending() && !!appBots.strong_benchmark_ready &&
+  const ev=viewedEvent();
+  const selectable=ev && !ev.legacy_history && !leagueAlreadyRegistered(ev) &&
+    (selectedEventId===seasonRegistry.active_event_id || seasonSealed(ev));
+  return !scopedLoading && !seasonBusy && !activeTournJobId && !!selectable &&
+    !seasonPending() && !!appBots.strong_benchmark_ready &&
     (appBots.training || []).some(t => t.league_eligible);
 }
 function eventEntrant(seatId, eventId=selectedEventId) {
   return seasonRegistry.events.find(ev=>ev.event_id===eventId)?.entrants?.find(e=>e.seat_id===seatId);
 }
 function seasonCaption(ev) {
-  return ev ? [ev.event_id, seasonSealed(ev)?"已封存":"报名／训练开放", ev.entrants?.length != null ? ev.entrants.length+" 席位" : "", ev.runs?.length != null ? ev.runs.length+" 场次" : ""].filter(Boolean).join(" · ") : "全部赛事归档";
+  return ev ? [ev.event_id, seasonSealed(ev)?"已封存":"报名／训练开放", ev.entrants?.length != null ? ev.entrants.length+" 席位" : "", ev.entrants?.some(e=>e.state==="withdrawn")?(ev.entrants.filter(e=>e.state==="withdrawn").length+" 未开始撤回"):"", ev.runs?.length != null ? ev.runs.length+" 场次" : ""].filter(Boolean).join(" · ") : "全部赛事归档";
 }
 let standaloneReplays = [];
 let activeTourn = null;
@@ -1540,6 +1545,7 @@ function renderSeasonBar() {
   document.getElementById("seasonMeta").textContent=seasonCaption(ev)+(ev?.ruleset_fingerprint?" · 规则 "+ev.ruleset_fingerprint.slice(0,12):"");
   const activate=document.getElementById("btnActivateSeason"), create=document.getElementById("btnCreateSeason");
   activate.disabled=seasonBusy||scopedLoading||!ev||seasonSealed(ev)||selectedEventId===active||!!activeTournJobId;
+  document.getElementById("btnCloseSeason").disabled=seasonBusy||scopedLoading||!!activeTournJobId||!ev||seasonSealed(ev)||ev.legacy_history;
   create.disabled=seasonBusy||scopedLoading||!!activeTournJobId;
   create.textContent=active?"新建 "+nextEventId():"初始化 S1";
 }
@@ -1564,7 +1570,7 @@ function renderSeasonComparison() {
       return `<div class="season-summary-row">
         <div class="card-head"><b>${escHtml(s.tournament_id||"赛果")}</b><span class="pill ${compatible?"ok":"neutral"}" title="${escHtml(key||"")}">${tag}</span></div>
         <div class="card-sub">锚点 ${escHtml(s.elo_anchor||"未记录")}</div>
-        ${rows.length?`<div class="table-scroll"><table><thead><tr><th>平台 / 模型</th><th>本场名次</th><th>Elo</th><th>胜 / 负 / 未决</th><th>角色积分率</th><th>训练步数</th><th>步 / 秒</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escHtml(r.harness||"—")} · <b>${escHtml(r.model_label||r.seat_id||"—")}</b></td><td>${escHtml(r.rank??"—")}</td><td>${fmtNum(r.elo,1)}</td><td>${escHtml(r.wins??"—")} / ${escHtml(r.losses??"—")} / ${escHtml(r.unresolved_series??"—")}</td><td>${Object.entries(r.per_fighter_wr||{}).map(([fid,wr])=>escHtml(FIGHTER_LABELS[fid]||fid)+" "+fighterRate(wr,1)).join(" · ")||"—"}</td><td>${fmtNum(r.steps)}</td><td>${fmtNum(r.seconds>0&&r.steps!=null?r.steps/r.seconds:null)}</td></tr>`).join("")}</tbody></table></div>`:'<p class="card-sub">暂无逐选手正式统计。</p>'}
+        ${rows.length?`<div class="table-scroll"><table><thead><tr><th>平台 / 模型</th><th>本场名次</th><th>Elo</th><th>胜 / 负 / 未决</th><th>角色积分率</th><th>末段收据步数</th><th>末段步 / 秒</th><th>累计步数 / 时间</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${escHtml(r.harness||"—")} · <b>${escHtml(r.model_label||r.seat_id||"—")}</b></td><td>${escHtml(r.rank??"—")}</td><td>${fmtNum(r.elo,1)}</td><td>${escHtml(r.wins??"—")} / ${escHtml(r.losses??"—")} / ${escHtml(r.unresolved_series??"—")}</td><td>${Object.entries(r.per_fighter_wr||{}).map(([fid,wr])=>escHtml(FIGHTER_LABELS[fid]||fid)+" "+fighterRate(wr,1)).join(" · ")||"—"}</td><td>${fmtNum(r.steps)}</td><td>${fmtNum(r.seconds>0&&r.steps!=null?r.steps/r.seconds:null)}</td><td>${r.cumulative_steps!=null?fmtNum(r.cumulative_steps)+" / "+fmtNum(r.cumulative_seconds,2)+"s · "+(r.cumulative_scope==="operator_verified_receipt_checkpoint_lineage"?"核验累计":"收据声明累计"):"累计未声明"}</td></tr>`).join("")}</tbody></table></div>`:'<p class="card-sub">暂无逐选手正式统计。</p>'}
       </div>`;
     }).join("");
     return `<details class="season-summary-row" ${ev.event_id===selectedEventId?"open":""}>
@@ -1622,16 +1628,17 @@ async function mutateSeason(action,id) {
   try {
     const data=await apiPost("/api/events",{action,event_id:id});
     seasonRegistry=data;
-    selectedEventId=data.active_event_id;
+    selectedEventId=action==="close"?id:data.active_event_id;
     resetEventView();
     await loadAllData();
-    showToast(action==="create"||action==="init"?"已初始化／建成 "+selectedEventId:"参赛届已切换至 "+selectedEventId);
+    showToast(action==="close"?"已封存 "+selectedEventId+"；已开始训练可继续，截止后仍可组织总赛。":action==="create"||action==="init"?"已初始化／建成 "+selectedEventId:"参赛届已切换至 "+selectedEventId);
     switchTab("training");
   } catch(e){showToast("赛事操作失败："+e.message);}
   finally{seasonBusy=false;renderSeasonBar();renderPlayForms();trainingView();}
 }
 document.getElementById("seasonSelect").onchange=e=>chooseSeason(e.target.value);
 document.getElementById("btnActivateSeason").onclick=()=>mutateSeason("activate",selectedEventId);
+document.getElementById("btnCloseSeason").onclick=()=>{if(window.confirm("封存报名将撤回本届尚未开始的席位（不删除其文件）。已开始训练可继续，截止后仍可组织正式总赛。是否封存？"))mutateSeason("close",selectedEventId)};
 document.getElementById("btnCreateSeason").onclick=()=>seasonRegistry.active_event_id?mutateSeason("create",nextEventId()):mutateSeason("init","S1");
 
 /* ==================== LOAD DATA ==================== */
@@ -2383,8 +2390,9 @@ function renderPlayForms() {
     const enabled=hasScope&&!activeTournJobId&&(league?validLeague:n>=2);
     document.getElementById("btnStartTourn").disabled=!enabled;
     const msg=!hasScope?"请先选择具体一届。":
-      league?(selectedEventId!==seasonRegistry.active_event_id?"这是历史浏览届。请先设为参赛届。":
-        seasonSealed()?"本届已封存。可浏览赛果、继续未完成赛事或新建下一届。":
+      league?(viewedEvent()?.legacy_history?"历史赛事只读保留，不使用新版裁判重赛。":
+        leagueAlreadyRegistered()?"本届总赛已登记，可浏览赛果或恢复未完成的总赛。":
+        selectedEventId!==seasonRegistry.active_event_id&&!seasonSealed()?"这是非当前报名届，可设为参赛届或封存后组织总赛。":
         seasonPending()?"仍有席位准备中或计时未结束，等待全部截止后再正式开赛。":
         !appBots.strong_benchmark_ready?"缺少已验证强基准。":
         !validLeague?"等待至少一份本届有效截止提交和三档基准。":

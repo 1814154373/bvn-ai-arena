@@ -63,7 +63,11 @@ def route_handler(route):
                 state["comparison"]["events"].append(S1_SUMMARY)
             if payload["action"] == "create":
                 state["events"].append(dict(event_id=event, status="active", entrants=[], runs=[]))
-            state["active_event_id"] = event
+            if payload["action"] == "close":
+                season=next(e for e in state["events"] if e["event_id"]==event)
+                season["status"]="sealed"
+            else:
+                state["active_event_id"] = event
         answer(state)
     elif path == "/api/bots":
         assert event_id in ("S1", "S2") or event_id is None and state["active_event_id"] is None
@@ -146,6 +150,13 @@ def run():
         expect(page.locator("#trainingView .seat-row")).to_have_count(2)
         page.locator('[data-tab="play"]').click()
         expect(start).to_be_enabled()
+        # Explicitly sealing signup cannot deadlock the first official league.
+        page.on("dialog",lambda d:d.accept())
+        page.locator("#btnCloseSeason").click()
+        expect(page.locator("#seasonMeta")).to_contain_text("已封存")
+        page.locator('[data-tab="play"]').click()
+        expect(start).to_be_enabled()
+        expect(page.locator("#btnActivateSeason")).to_be_disabled()
 
         # All archives are view-only and do not fetch a merged model/career list.
         unscoped_before=sum(c==("GET", "/api/bots", None) for c in calls)

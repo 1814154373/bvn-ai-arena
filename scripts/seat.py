@@ -326,7 +326,9 @@ def execute(seat, code):
         validate_event_package(seat)
     if command in ("BVN_CLOCK", "BVN_RULES", "BVN_DRILLS"):
         record = clock(seat, start=command != "BVN_CLOCK")
-        event, _ = events.find_entrant(ROOT.parents[1], seat)
+        event, entrant = events.find_entrant(ROOT.parents[1], seat)
+        if command=="BVN_CLOCK" and entrant and entrant["state"]=="withdrawn":
+            return reply(f"{seat} {event['event_id']} 未开始，报名已撤回（未计时）")
         text = f"{seat} {event['event_id']+' ' if event else ''}{clock_status(record)}"
         if command != "BVN_CLOCK":
             with ZipFile(kit_path(seat)) as kit:
