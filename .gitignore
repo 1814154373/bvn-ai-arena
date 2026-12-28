@@ -44,9 +44,9 @@ scripts/extract_bvn_fighters.py
 # Reproducible source and the project's concrete, runnable tournament baseline.
 !crates/bvn-core/Cargo.lock
 !crates/bvn-desktop/Cargo.lock
-!submissions/ppo_gru_baseline/policy.onnx
-!submissions/sports_v2_reference/policy.onnx
-!submissions/sports_v3_reference/policy.onnx
+!tests/legacy_models/ppo_gru_baseline/policy.onnx
+!tests/legacy_models/sports_v2_reference/policy.onnx
+!tests/legacy_models/sports_v3_reference/policy.onnx
 # Wheel-only staged resources must never pollute editable checkouts.
 python/bvn_arena/_resources/
 # Frozen PR #9 evidence needed by the offline audit scripts.

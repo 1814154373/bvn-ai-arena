@@ -4,7 +4,7 @@
 
 ---
 
-**本场个人训练限时 45 分钟**。隔离席位已装好依赖及三档基准。在 arena_python 输入 BVN_RULES 获取[训练示例](AGENT_PROMPT_TEMPLATE.md)，BVN_CLOCK 查剩余时间。全部交卷后统一比赛。
+**本场个人训练限时 45 分钟**。隔离席位已装好依赖及三档基准。新会话先发 BVN_NEW，保存令牌，此后每次 arena_python 的 code 首行写 BVN_USE 加空格和令牌，第二行输入 BVN_RULES 获取[训练示例](AGENT_PROMPT_TEMPLATE.md)，BVN_CLOCK 查剩余时间。全部交卷后统一比赛。目标是战胜其他顶尖 AI 独立训练的未知策略。允许本席历史快照和分支自博弈。桌面总赛三档基准全部参赛，已决 BO3 按 Elo 计分，强基准为 0 分，未决不更新。训练时用基准做诊断，留出独立评估种子以防过拟合。
 
 仅自行搭建源码环境时，在训练包根目录运行 `uv sync --locked --no-install-project` 后，Windows 使用 `.\scripts\build_core.ps1` 构建，其他系统使用 `uv run --no-sync maturin develop --release --locked`。先读 `starter_kit/AGENT_PROMPT_TEMPLATE.md`。源码 ZIP 不含已训练模型，创建席位时另行复制强基准。
 
@@ -165,3 +165,8 @@ uv run bvn-arena verify-replay results/check.replay.json
 沿用 21 动作接口。内核和联合指纹均有变化，必须从本次参赛包重编并重新训练、导出和验证。保留原模型及其收据，不得重写历史摘要。各平台应使用锁定依赖，比较 `bvn_arena._bvn_core.KERNEL_SHA256` 与 `bvn_arena.budget.compute_ruleset_fingerprint()` 的实际输出。
 
 一护在开阔地未取消时，地面瞬步发动帧和下一帧静止，此后 23 帧每帧约 9.225 单位，末段再移动约 4.61。地面幽腾从发动帧起相对高度依次为 0、6、11.95、17.85。幽坠在空中每帧下降 7.5，碰到地面或平台会截断。其他角色、空中起手和取消后的位移请以本版环境为准。不要用动作名推断无敌结束、落地时间或一定命中。
+
+
+## 自主训练与专项诊断
+
+可发 BVN_DRILLS 查阅专项陪练、自定义动作循环、可调进攻及防守奖励与候选压力测试。你自主选择训练方法和评估依据。检查遭遇不同打法时的弱点、代价与泛化，不设招式使用配额。严禁用脚本替模型决定实战动作。 BVN_DRILLS 与 BVN_RULES 一样会启动计时。详见 [专项说明](DRILLS.md)。记录实际使用的设置、训练样本与留出样本，区分代理信号和正式胜负，未测项目写明未测。

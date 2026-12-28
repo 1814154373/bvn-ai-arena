@@ -38,7 +38,7 @@ from .constants import (
 from .env import BvnDualEnv
 from .replay import strip_replay_frames
 from .scoring import (
-    rank_leaderboard,
+    rank_leaderboard, rank_final_elo, STRONG,
     compute_4x4_fighter_matrix,
     compute_bt_with_ci,
     compute_tactical_profiles,
@@ -1204,6 +1204,8 @@ class TournamentRunner:
                                 total_fr = sum(int(r.get("total_frames", 0)) for r in res_item["rounds"])
                                 progress(
                                     {
+                                        "completed": len(series) + len(completed_in_pool),
+                                        "total": len(series) + len(pending_tasks),
                                         "frame": total_fr,
                                         "series_id": s_info["series_id"],
                                         "round_number": s_info["rounds"],
@@ -1273,6 +1275,7 @@ class TournamentRunner:
                                 lambda state: progress(
                                     dict(
                                         state,
+                                        completed=len(series), total=len(completed_keys)+len(pending_tasks),
                                         series_id=sid,
                                         round_number=n + 1,
                                         series_score=list(score),
@@ -1453,6 +1456,9 @@ class TournamentRunner:
                 "tactical_profiles": tactical_profiles,
                 "matches": match_dicts,
             }
+            if self.anchor == STRONG and STRONG in unique_names:
+                rank_final_elo(leaderboard, result["series"])
+                result.update(rating_system="elo", elo_anchor=STRONG, elo_k=16, elo_shuffle_seed=42)
             if self.output_dir:
                 (self.output_dir / "leaderboard.json").write_text(
                     json.dumps(result, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -1700,6 +1706,9 @@ class TournamentRunner:
         def percent(value):
             return "—" if value is None else f"{value:.1f}%"
 
+        final_elo = bool(leaderboard and leaderboard[0].get("elo_anchor"))
+        if final_elo:
+            lines[2] = lines[2].replace("Rank (Stat)", "Rank").replace("BT-Elo (95% CI)", "Elo (Strong = 0)").replace("BT-Elo", "Elo (Strong = 0)")
         for r in leaderboard:
             rank_txt = (
                 f"{r['rank']} (T{r['stat_rank']})"
@@ -1711,6 +1720,9 @@ class TournamentRunner:
                 if (has_ci and r.get("bt_ci_low") is not None and r.get("bt_ci_high") is not None)
                 else f"{r['bt_elo']:.1f}"
             )
+            if final_elo:
+                elo_txt = f"{r['elo']:+.1f}" if r["elo"] is not None else "—"
+                rank_txt = str(r["rank"] or "—")
             lines.append(
                 f"| {rank_txt} | {r['bot']} | {r['score_rate']:.2f}% | {elo_txt} | "
                 f"{r['wins']}-{r['losses']}-{r['draws']} | {r.get('unresolved_series', '—')} | "

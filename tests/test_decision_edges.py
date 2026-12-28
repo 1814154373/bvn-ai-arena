@@ -129,8 +129,8 @@ def test_old_models_are_archived_not_loaded():
     from bvn_arena.bot_api import historical_submission_reason, load_bot_from_spec
     from bvn_arena.budget import verify_training_receipt
 
-    root = Path(__file__).resolve().parents[1] / "submissions"
-    for name in ("ppo_gru_baseline", "sports_v2_reference"):
+    root = Path(__file__).resolve().parent / "legacy_models"
+    for name in ("ppo_gru_baseline", "sports_v2_reference", "sports_v3_reference"):
         path = root / name
         assert historical_submission_reason(path)
         for spec in (path, path / "policy.onnx"):

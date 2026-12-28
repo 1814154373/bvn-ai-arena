@@ -504,6 +504,8 @@
 
   /* ==================== TAB 1 SUBVIEWS ==================== */
   .t-subview { display: none; flex: 1; min-height: 0; flex-direction: column; gap: 14px; overflow: hidden; }
+  #coverageHost { flex: 1; display: block; overflow: auto; }
+  #coverageHost table { white-space: nowrap; }
   .t-subview.active { display: flex; }
 
   .t-overview-split {
@@ -811,6 +813,24 @@
     display: none;
   }
   .toast.show { display: block; }
+  #trainingView { display:flex;flex-direction:column;gap:14px;overflow:auto;min-height:0;padding-right:4px }
+  #trainingView > * { flex-shrink:0 }
+  #trainingView details {margin-top:12px}
+  #trainingView summary {cursor:pointer;color:var(--accent)}
+  .train-grid {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .train-stats {display:flex;justify-content:space-between;margin:2px 0 12px;font-size:13px}
+  #trainingView th,#trainingView td {padding:8px 7px}
+  #trainingView .train-grid table {font-size:11.5px}
+  #trainingView .train-grid td:first-child {white-space:normal;overflow-wrap:anywhere}
+  #trainingView .train-grid {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr)}
+  .seat-row {cursor:pointer}
+  .seat-row.chosen {background:var(--accent-soft)}
+  .seat-row.chosen td:first-child {box-shadow:inset 3px 0 var(--accent)}
+  .league-card {order:-1}
+  .league-card .form-2col {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .league-card select,.league-card input {min-width:0;max-width:100%}
+  .check-list {max-height:180px;overflow:auto}
+  @media (max-width:1250px) {.brand-tag,.theme-switch{display:none}}
 </style>
 </head>
 <body>
@@ -824,13 +844,14 @@
     </div>
 
     <nav class="nav-pills">
+      <button class="nav-btn" data-tab="training">训练中心</button>
       <button class="nav-btn active" data-tab="tournaments">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>
         赛事战绩
       </button>
       <button class="nav-btn" data-tab="bots">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="8" width="16" height="12" rx="2"/><path d="M12 8V4M9 14h.01M15 14h.01M9 18h6"/></svg>
-        AI 成品库
+        模型档案
       </button>
       <button class="nav-btn" data-tab="theater">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 4 20 12 6 20 6 4"/></svg>
@@ -838,7 +859,7 @@
       </button>
       <button class="nav-btn" data-tab="play">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"/></svg>
-        表演赛 & 开赛
+        组织比赛
       </button>
     </nav>
 
@@ -848,7 +869,7 @@
         <button class="theme-chip" data-set-theme="mist"><span class="swatch" style="background:#dbe8f5;"></span>雾蓝</button>
         <button class="theme-chip" data-set-theme="aurora"><span class="swatch" style="background:linear-gradient(135deg,#253363,#9b5c3e);"></span>星夜</button>
       </div>
-      <button class="btn ghost" id="btnRefreshAll" title="扫描最新 submissions/ 与 results/">
+      <button class="btn ghost" id="btnRefreshAll" title="重新扫描席位、模型和比赛">
         <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"/><path d="M21 3v5h-5"/></svg>
       </button>
       <button class="btn primary" onclick="switchTab('play')">＋ 发起比赛</button>
@@ -867,6 +888,7 @@
         <div class="seg-tabs">
           <button class="seg-btn active" data-tsub="overview">总榜</button>
           <button class="seg-btn" data-tsub="matchups">克制与角色</button>
+          <button class="seg-btn" data-tsub="coverage">招式与防守</button>
           <button class="seg-btn" data-tsub="matches">单局回放</button>
           <button class="seg-btn" data-tsub="archive">历届归档</button>
         </div>
@@ -950,6 +972,7 @@
       </div>
 
       <!-- Subview C: Full Filterable Match List -->
+      <div id="tsub-coverage" class="t-subview"><div class="card" id="coverageHost"></div></div>
       <div id="tsub-matches" class="t-subview">
         <details class="card" id="seriesScores" hidden>
           <summary>BO3 系列比分（按首局双方顺序，换边不变）</summary>
@@ -1013,6 +1036,7 @@
     </section>
 
     <!-- ==================== TAB 2: AI BOTS (MASTER-DETAIL) ==================== -->
+    <section id="tab-training" class="tab-pane"><div id="trainingView"></div></section>
     <section id="tab-bots" class="tab-pane">
       <div class="bots-layout">
         <div class="bot-list-pane">
@@ -1200,7 +1224,8 @@
           </div>
         </div>
 
-        <div class="card">
+        <div class="card league-card">
+          <div id="resumeLeague"></div>
           <div class="card-head">
             <div class="card-title">发起新锦标赛</div>
             <span class="card-sub">独立子进程 · 多图并发</span>
@@ -1209,14 +1234,15 @@
             <div class="field"><label>赛事名称</label><input type="text" id="newTournName" placeholder="例如：cup_s1" /></div>
             <div class="field"><label>赛道规则</label>
               <select id="newTournTrack">
+                <option value="league">Elo 总赛 · 强基准 0 分</option>
                 <option value="open">混合/开放赛道（可混入三档基准）</option>
                 <option value="pure_rl">纯 RL 赛道（ONNX + 收据核验）</option>
               </select>
             </div>
             <div class="field"><label>地图池</label>
               <select id="newTournMaps">
-                <option value="public" selected>公开 2 图（终结之谷 + 瀞灵廷）</option>
-                <option value="all">全部 8 张原版图（含 6 张隐藏图）</option>
+                <option value="public">公开 2 图（终结之谷 + 瀞灵廷）</option>
+                <option value="all" selected>全部 8 张原版图（含 6 张隐藏图）</option>
                 <option value="hidden">仅 6 张竞赛盲测隐藏图</option>
                 <option value="standard_arena">经典单图（standard_arena）</option>
               </select>
@@ -1244,13 +1270,14 @@
             </div>
           </div>
           <div class="field" style="margin-bottom:12px;">
-            <label>勾选参赛选手（至少 2 个）</label>
+            <label>勾选参赛选手</label>
             <div class="check-list" id="newTournBotChecks"></div>
+            <div class="card-sub" style="line-height:1.6;margin-top:10px" id="scheduleHint"></div>
           </div>
           <div style="display:flex;gap:10px;align-items:center;">
             <button class="btn primary" id="btnStartTourn">启动锦标赛</button>
             <button class="btn" id="btnStopTourn" disabled>技术中止</button>
-            <span id="tournJobStatus" class="card-sub"></span>
+            <span id="tournJobStatus" class="card-sub" style="overflow-wrap:anywhere"></span>
           </div>
         </div>
       </div>
@@ -1304,7 +1331,7 @@ let standaloneReplays = [];
 let activeTourn = null;
 let activeExcludedBots = new Set();
 let activeAnchorBot = "";
-let selectedBotSpec = null;
+let selectedBotSpec = null, startedDashboard = false;
 let lbSort = { key: "score_rate", asc: false };
 let liveSession = null;
 let liveLoopTimer = null;
@@ -1378,7 +1405,40 @@ function switchTab(tabId) {
 }
 document.querySelectorAll(".nav-btn").forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 
+let coverageRequest=0;
+async function showCoverage() {
+  const host=document.getElementById("coverageHost"), ticket=++coverageRequest;
+  host.textContent=activeTourn?"正在核验整届录像并逐帧复算，首次计算可能需要一段时间。可以切换到其他页面。":"请选择赛事";
+  if(!activeTourn)return;
+  try {
+    const data=await apiGet("/api/coverage/"+encodeURIComponent(activeTourn.id));
+    if(ticket!==coverageRequest)return;
+    const pct=(a,b)=>b?fmtNum(100*a/b,1)+"%":"—";
+    const ratio=(a,b)=>pct(a,b)+" · "+fmtNum(a)+"/"+fmtNum(b);
+    const seen=new Set(data.rows.flatMap(r=>Object.keys(r.moves).filter(m=>data.enabled[r.fighter].includes(m)).map(m=>r.fighter+"/"+m)));
+    const total=Object.values(data.enabled).flat().length;
+    host.innerHTML=`<div class="card-head"><div class="card-title">整届招式覆盖　${seen.size} / ${total}　·　${pct(seen.size,total)}</div>
+      <span class="card-sub">${data.games} 局核验通过 · 跳过 ${data.skipped} 局无摘要录像 · 不随榜单筛选</span></div>
+      <div class="table-scroll"><table><thead><tr><th>选手 / 角色</th><th>出招覆盖</th><th>格挡 / 接触</th><th>防后命中</th><th>避弹估计</th><th>起身再中</th><th>用气率</th><th>气峰值</th></tr></thead><tbody>
+      ${data.rows.map((r,i)=>{
+        const v=r.stats, enabled=data.enabled[r.fighter], n=enabled.filter(k=>r.moves[k]).length;
+        return `<tr><td><button class="btn xs" onclick="const d=document.getElementById('move${i}');d.open=true;d.scrollIntoView({block:'nearest'})">${escHtml(r.bot)} · ${FIGHTER_LABELS[r.fighter]} ↘</button></td>
+          <td>${ratio(n,enabled.length)}</td><td>${ratio(v.blocks,v.blocks+v.hit)}</td><td>${v.reply}</td>
+          <td>${ratio(v.slipped,v.shots)}</td><td>${ratio(v.wake_hit,v.wake)}</td><td>${pct(v.spent,v.initial+v.gained)}</td><td>${fmtNum(v.peak,1)}</td></tr>`;
+      }).join("")}</tbody></table></div>
+      <p class="card-sub">格挡按成功次数除以格挡与受击之和。防后命中与起身再中看 30 帧窗口。避弹估计为空中或无敌且未掉血时越过自身的敌弹占比，包含自然落空，无法判定意图。用气率按逐帧净消耗除以初始气量与净增量之和。无样本显示 —。</p>
+      <p class="card-title">输入与实际招式　<span class="card-sub">展开查看 21 个动作的输入帧与合法帧</span></p>
+      ${data.rows.map((r,i)=>{
+        const v=r.stats, enabled=data.enabled[r.fighter];
+        return `<details id="move${i}" style="padding:8px 0;line-height:1.8"><summary style="cursor:pointer"><b>${escHtml(r.bot)} · ${FIGHTER_FULL[r.fighter]}</b>　${v.games} 局　格挡输入 ${fmtNum(r.inputs[5]||0)} / 可用 ${fmtNum(r.legal[5])} 帧　破防 ${v.breaks} 次　过载 ${fmtNum(v.overload)} 帧</summary>
+        <div>未出现　${escHtml(enabled.filter(m=>!r.moves[m]).join(" · ")||"无")}</div>
+        <div>实际出招　${Object.entries(r.moves).map(([k,n])=>escHtml(k)+" × "+n).join("　")}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr))">${ACTION_NAMES.map((a,j)=>`<span>${j} ${a}　${fmtNum(r.inputs[j]||0)} / ${fmtNum(r.legal[j])}</span>`).join("")}</div></details>`;
+      }).join("")}`;
+  } catch(e) {if(ticket===coverageRequest)host.textContent="录像核验失败　"+e.message;}
+}
 function switchTournSub(subId) {
+  if(subId==="coverage")showCoverage();
   document.querySelectorAll(".seg-btn").forEach(b => b.classList.toggle("active", b.dataset.tsub === subId));
   document.querySelectorAll(".t-subview").forEach(v => v.classList.toggle("active", v.id === "tsub-" + subId));
 }
@@ -1422,9 +1482,14 @@ async function loadAllData() {
     appBots = botsRes;
     appMaps = mapsRes.maps || [];
     tournamentsMeta = tournRes.tournaments || [];
+    document.getElementById("resumeLeague").innerHTML=(tournRes.unfinished||[]).map(name=>
+      `<button class="btn xs" style="margin-bottom:10px" onclick="resumeLeague(${jsAttr(name)})">继续未完成总赛 · ${escHtml(name)}</button>`).join("");
     standaloneReplays = tournRes.standalone_replays || [];
+    trainingView();
     renderBotsMasterDetail();
     renderPlayForms();
+    if (!startedDashboard && (appBots.training?.length || !tournamentsMeta.length)) switchTab("training");
+    startedDashboard = true;
     renderTournSelectorAndArchive();
     if (tournamentsMeta.length > 0) {
       const target = activeTourn && tournamentsMeta.some(t => t.id === activeTourn.id)
@@ -1502,11 +1567,13 @@ async function selectTournament(tId, opts = { resetFilters: true }) {
     const tournament = await apiGet("/api/tournaments/" + encodeURIComponent(tId) + suffix);
     if (request !== tournamentRequest) return;
     activeTourn = tournament;
+    if(document.getElementById("tsub-coverage").classList.contains("active"))showCoverage();
+    lbSort = {key: tournament.rating_system === "elo" ? "elo" : "score_rate", asc:false};
     const mapsBadge = Array.isArray(activeTourn.maps) && activeTourn.maps.length
       ? `<span class="pill neutral">${activeTourn.maps.length} 图</span>`
       : "";
     document.getElementById("tournMetaBadge").innerHTML =
-      `<span class="pill ${activeTourn.track === "pure_rl" ? "ok" : "accent"}">${escHtml(activeTourn.track || "open")}</span>` +
+      `<span class="pill ${activeTourn.track === "pure_rl" ? "ok" : "accent"}">${escHtml(activeTourn.rating_system==="elo"?"Elo 总赛":activeTourn.track || "open")}</span>` +
       `<span class="pill neutral">延迟 ${activeTourn.obs_delay_frames ?? 15}f</span>` + mapsBadge;
     renderTournFilterBar();
     renderTournOverview();
@@ -1519,6 +1586,7 @@ async function selectTournament(tId, opts = { resetFilters: true }) {
 function toggleExcludeBot(botName) {
   if (!activeTourn) return;
   const allBots = activeTourn.filter_meta?.all_bots || activeTourn.leaderboard.map(r => r.bot);
+  if (botName === activeTourn.elo_anchor) { showToast("总榜保留强基准作为零点"); return; }
   if (activeExcludedBots.has(botName)) {
     activeExcludedBots.delete(botName);
   } else {
@@ -1550,6 +1618,9 @@ function renderTournFilterBar() {
   const included = meta?.included_bots || allBots;
   anchorSel.innerHTML = `<option value="">默认均值 1500</option>` +
     included.map(b => `<option value="${escHtml(b)}" ${activeAnchorBot === b ? "selected" : ""}>锚点 ${escHtml(b)} = 0</option>`).join("");
+  anchorSel.disabled = activeTourn.rating_system === "elo";
+  anchorSel.previousElementSibling.textContent = anchorSel.disabled ? "总榜 Elo" : "BT 锚点";
+  if(anchorSel.disabled) anchorSel.innerHTML = "<option>强基准 = 0</option>";
   anchorSel.onchange = () => {
     activeAnchorBot = anchorSel.value;
     selectTournament(activeTourn.id, { resetFilters: false });
@@ -1577,7 +1648,7 @@ function renderTournOverview() {
   const champ = t.leaderboard.find(row => t.champion_names?.includes(row.bot));
 
   document.getElementById("tournKpis").innerHTML = `
-    <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span>${champ ? `<span class="pill warn">Elo ${fmtNum(champ.bt_elo, 1)}</span>` : ""}</div><div class="kpi-v" style="color:var(--gold);">${escHtml(t.champion)}</div><div class="kpi-s">${champ ? `总积分率 ${fmtNum(champ.score_rate, 1)}%` : "无冠军成绩"}</div></div>
+    <div class="kpi"><div class="kpi-top"><span class="kpi-l">本期冠军</span>${champ ? `<span class="pill warn">Elo ${fmtNum(t.rating_system==="elo"?champ.elo:champ.bt_elo, 1)}</span>` : ""}</div><div class="kpi-v" style="color:var(--gold);">${escHtml(t.champion)}</div><div class="kpi-s">${champ ? `总积分率 ${fmtNum(champ.score_rate, 1)}%` : "无冠军成绩"}</div></div>
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">赛事规模</span><span class="pill neutral">${t.leaderboard.length} 位选手</span></div><div class="kpi-v">${t.total_matches} 局</div><div class="kpi-s">${t.total_series != null ? t.total_series + " 场 BO3 · 系列积分" : "历史单局积分"}</div></div>
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">全场 KO 击杀</span><span class="pill ok">${t.ko_rate}% 终结</span></div><div class="kpi-v" style="color:var(--ok);">${t.total_ko_kills}</div><div class="kpi-s">含双边有效击杀统计</div></div>
     <div class="kpi"><div class="kpi-top"><span class="kpi-l">场均最高输出</span><span class="pill accent">连段 ${Math.max(...t.leaderboard.map(r => r.best_combo || 0), 0)} Hits</span></div><div class="kpi-v">${Math.max(...t.leaderboard.map(r => r.avg_damage || 0), 0).toFixed(0)}</div><div class="kpi-s">单局平均伤害峰值</div></div>
@@ -1592,7 +1663,7 @@ function renderTournOverview() {
   });
   const cols = [
     ["score_rate", "积分率"],
-    ["bt_elo", "BT-Elo"],
+    t.rating_system==="elo" ? ["elo","Elo · 强基准 0"] : ["bt_elo", "BT-Elo"],
     ["ko_kills", "KO 击杀 / 被杀"],
     ["avg_damage", "场均输出 / 掉血"],
     ["net_hp_diff", "净血差"],
@@ -1613,15 +1684,15 @@ function renderTournOverview() {
       </thead>
       <tbody>
         ${lb.map((r, i) => {
-          const rank = r.rank ?? (i + 1);
-          const statTag = r.stat_rank != null ? `<span class="card-sub" title="统计并列组（95% 差值区间含 0 判并列）"> T${r.stat_rank}</span>` : "";
+          const rank = r.rank ?? (t.rating_system==="elo"?"—":i+1);
+          const statTag = t.rating_system!=="elo" && r.stat_rank != null ? `<span class="card-sub" title="统计并列组（95% 差值区间含 0 判并列）"> T${r.stat_rank}</span>` : "";
           const ciTxt = (r.bt_ci_low != null && r.bt_ci_high != null)
             ? `<div class="card-sub">[${Math.round(r.bt_ci_low)}, ${Math.round(r.bt_ci_high)}]</div>`
             : "";
           return `
           <tr style="cursor:pointer;" title="点击查看 ${escHtml(r.bot)} 的所有单局明细" onclick="jumpToBotMatches(${jsAttr(r.bot)})">
             <td><span class="rank-badge ${rank <= 3 ? "r" + rank : ""}">${rank}</span>${statTag}</td>
-            <td><strong>${escHtml(r.bot)}</strong></td>
+            <td><strong>${escHtml(trainingName(r.bot))}</strong></td>
             <td class="muted">${r.wins}-${r.losses}-${t.total_series != null ? (r.unresolved_series ?? "未记录") : r.draws}
               ${r.round_wins == null ? "" : `<div class="card-sub">小局 ${r.round_wins}胜 / ${r.round_losses}负 / ${r.round_draws}平 · 未决 ${r.unresolved_rounds ?? "未记录"}</div>`}</td>
             <td class="num">
@@ -1630,7 +1701,7 @@ function renderTournOverview() {
                 <strong>${Number(r.score_rate).toFixed(1)}%</strong>
               </div>
             </td>
-            <td class="num"><strong>${Number(r.bt_elo).toFixed(1)}</strong>${ciTxt}</td>
+            <td class="num">${t.rating_system==="elo" ? `<strong class="${r.elo>0?'pos':r.elo<0?'neg':''}">${r.elo>0?'+':''}${fmtNum(r.elo,1)}</strong>` : `<strong>${Number(r.bt_elo).toFixed(1)}</strong>${ciTxt}`}</td>
             <td class="num"><span class="pos">${r.ko_kills}</span> <span class="muted">/</span> <span class="neg">${r.ko_deaths}</span></td>
             <td class="num">${Number(r.avg_damage).toFixed(0)} <span class="muted">/</span> <span class="neg">-${Number(r.avg_hp_lost).toFixed(0)}</span></td>
             <td class="num ${r.net_hp_diff >= 0 ? "pos" : "neg"}">${r.net_hp_diff >= 0 ? "+" : ""}${Number(r.net_hp_diff).toFixed(0)}</td>
@@ -1682,7 +1753,7 @@ function renderTournOverview() {
       <tbody>
         ${t.leaderboard.map(r => `
           <tr>
-            <td><strong>${escHtml(r.bot)}</strong></td>
+            <td><strong>${escHtml(trainingName(r.bot))}</strong></td>
             <td class="num">${fighterRate(r.per_fighter_wr?.ichigo)}</td>
             <td class="num">${fighterRate(r.per_fighter_wr?.naruto)}</td>
             <td class="num">${fighterRate(r.per_fighter_wr?.sasuke)}</td>
@@ -1730,7 +1801,7 @@ function renderTournOverview() {
           ${t.leaderboard.map(r => {
             const p = tprofs[r.bot] || r.tactical_profile || {};
             return `<tr>
-              <td><strong>${escHtml(r.bot)}</strong></td>
+              <td><strong>${escHtml(trainingName(r.bot))}</strong></td>
               <td class="num">${fmtNum(p.avg_damage, 0)}</td>
               <td class="num">${fmtNum(p.avg_combo, 2)}</td>
               <td class="num">${fmtNum(p.blocks_per_round, 2)}</td>
@@ -1859,9 +1930,92 @@ function renderMatchTable() {
 }
 
 /* ==================== AI BOTS MASTER-DETAIL ==================== */
+function trainingName(name) {
+  if (name === "antigravity_01") return "Gemini Helium";
+  if (name === "dsh_01") return "DeepSeek V4.1 Flash";
+  return name;
+}
+let selectedSeat = "", selectedRun = "";
+function trainingView() {
+  const data = appBots.training || [];
+  const host = document.getElementById("trainingView");
+  if (!data.length) {
+    host.innerHTML = '<div class="card">暂无训练记录。新参赛者通过 MCP 发送 BVN_NEW，再用 BVN_RULES 启动个人计时。</div>';
+    return;
+  }
+  const current = data.find(t=>t.name===selectedSeat) || data[0];
+  selectedSeat = current.name;
+  const runs = current.history || [];
+  const active = runs.find(r=>r.name===selectedRun) || runs.at(-1);
+  const m = current.meta || {}, last = active?.last || {};
+  const sig=last.signals || (!active && m.signals);
+  const opp = m.opponent_totals_cumulative || m.opponent_totals || {};
+  const rows = Object.entries(opp).sort((a,b)=>b[1].games-a[1].games);
+  const cards = data.map(t=>{
+    const live=t.history?.at(-1)?.last || {};
+    const steps = t.steps || live.cum_steps || live.total_env_steps;
+    const wall = t.seconds;
+    return `<tr class="seat-row ${current===t?"chosen":""}" onclick="selectSeat(${jsAttr(t.name)})">
+      <td><strong>${escHtml(trainingName(t.name))}</strong><div class="card-sub">${escHtml(t.name)}</div></td>
+      <td><span class="pill ${t.ready?"ok":t.left?"accent":"warn"}">${escHtml(t.status)}</span> ${t.left ? Math.ceil(t.left/60)+" 分钟内截止":""}</td>
+      <td>${escHtml(t.arch || "—")} ${escHtml(t.meta?.hidden)}</td>
+      <td class="num">${fmtNum(steps)}</td><td class="num">${wall ? fmtNum(wall/60,2)+" 分":"—"}</td>
+      <td class="num">${fmtNum(wall ? steps/wall : live.sps)}</td>
+      <td class="num">${fmtNum(t.updates || live.cum_updates || live.completed_updates)}</td>
+      <td class="num">${fmtNum(t.episodes || live.total_episodes)}</td>
+      <td>${t.ready?`<button class="btn xs" onclick="event.stopPropagation();selectBot(${jsAttr('seat:'+t.name)});switchTab('bots')">模型档案</button>`:""}</td></tr>`;
+  }).join("");
+  const changes = (m.changes||[]).map(c=>`<p><b>${fmtNum(c.steps)} 步</b>　${escHtml(c.plan?.reason)}<br><span class="card-sub">${escHtml(JSON.stringify(c.plan))}</span></p>`).join("");
+  const segments=(m.segment_history||[]).map(c=>`<tr><td>${escHtml(c.seg_id)}</td><td>${fmtNum(c.seg_env_steps)}</td><td>${fmtNum(c.seg_wall_seconds,2)} s</td><td>${fmtNum(c.seg_updates)}</td><td>${fmtNum(c.seg_episodes)}</td></tr>`).join("");
+  const stats=[["阶段",last.stage],["吞吐",last.sps],["近期胜率",last.recent_wr==null?null:last.recent_wr+"%"],["学习率",last.lr==null?null:Number(last.lr).toExponential(2)],["熵系数",last.ent_coef==null?null:fmtNum(last.ent_coef,4)],["有效决策",last.decision_frames==null?null:fmtNum(last.decision_frames)]];
+  const act=Object.entries(m.decision_actions||{}).map(([fighter, counts])=>{
+    if(!Array.isArray(counts))return "";
+    const total=counts.reduce((a,b)=>a+Number(b),0);
+    return `<p>${escHtml(fighter)} · ${fmtNum(total)} 帧　${counts.map((v,i)=>[i,Number(v)]).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([i,v])=>`#${i}　${fmtNum(100*v/Math.max(total,1),1)}%`).join("　")}</p>`;
+  }).join("");
+  host.innerHTML = `<div class="subbar"><div><strong style="font-size:17px">训练中心</strong>　<span class="card-sub">已交卷 ${data.filter(t=>t.ready).length} / ${data.length}　·　每 10 秒自动同步</span></div>
+    <button class="btn primary" onclick="openLeague()">组织 Elo 总赛 →</button></div>
+    <div class="card"><table><thead><tr><th>参赛 AI / 席位</th><th>状态</th><th>网络</th><th class="num">训练步数</th><th class="num">活动用时</th><th class="num">步 / 秒</th><th class="num">更新</th><th class="num">训练局</th><th></th></tr></thead><tbody>${cards}</tbody></table>
+    <div class="card-sub" style="margin-top:10px">交卷后显示可追溯的累计训练量，计时中显示最新日志。训练对手和阶段不同，胜率仅供诊断。</div></div>
+    <div class="train-grid"><div class="card"><div class="card-head"><div class="card-title">${escHtml(trainingName(current.name))} · 训练曲线</div>
+    <select id="runChoice" onchange="selectedRun=this.value;trainingView()">${runs.map(r=>`<option ${r===active?"selected":""}>${escHtml(r.name)}</option>`).join("")}</select></div>
+    <div class="train-stats">${stats.map(([k,v])=>`<div><div class="card-sub">${k}</div><b>${escHtml(v??"—")}</b></div>`).join("")}</div>
+    ${sig?`<p>训练累计 · 新入防御硬直 ${fmtNum(sig.block)}　避弹估计 ${fmtNum(sig.avoid)}　气量峰值增量 / 300　${fmtNum(sig.reserve,1)}　耗气 / 300　${fmtNum(sig.spent,1)}</p>`:""}
+    ${renderCurveSvg(active?.curve)}<div class="card-sub">横轴为环境步数，纵轴为日志窗口内胜率。最近计划　${escHtml(last.plan?.reason || "无记录")}</div></div>
+    <div class="card"><div class="card-head"><div class="card-title">训练对手 · ${m.opponent_totals_cumulative?"累计":"末段"}</div><span class="card-sub">按对局数排序</span></div>
+    <div style="overflow:auto;max-height:292px">${rows.length?`<table><thead><tr><th>对手</th><th>局数</th><th>胜率</th><th>未决</th><th>场均净伤害</th></tr></thead><tbody>${rows.map(([name,v])=>`<tr><td>${escHtml(name)}</td><td>${fmtNum(v.games)}</td><td>${fmtNum(100*v.wins/v.games,1)}%</td><td>${fmtNum(v.unresolved)}</td><td>${fmtNum((v.dmg_for-v.dmg_against)/v.games,1)}</td></tr>`).join("")}</tbody></table>`:"暂无对手统计"}</div></div></div>
+    ${current.probes?.length?`<div class="card"><div class="card-title">专项测试 · 席位自报　<span class="card-sub">最近的 results/probe.json · 不计入排名</span></div>
+    <div class="table-scroll"><table><thead><tr><th>专项</th><th>角色</th><th>初始气</th><th>胜 / 测试</th><th>场均净伤</th><th>格挡</th><th>避弹估计</th><th>起身再中</th></tr></thead><tbody>
+    ${current.probes.map(r=>`<tr><td>${({barrage:"远攻",guard:"防反",pressure:"压起身",meter:"资源"})[r.test]}</td><td>${FIGHTER_LABELS[r.fighter]}</td><td>${r.qi}</td><td>${r.wins}/${r.games}</td><td>${fmtNum(r.net/r.games,1)}</td><td>${r.blocks}</td><td>${r.shots?r.slipped+"/"+r.shots:"—"}</td><td>${r.wake?r.wake_hit+"/"+r.wake:"—"}</td></tr>`).join("")}</tbody></table></div></div>`:""}
+    <div class="card"><div class="card-head"><div class="card-title">训练方法与调参记录</div><span class="card-sub">末段 ${fmtNum(current.last_steps)} 步 · ${fmtNum(current.last_seconds,2)} 秒 · ${fmtNum(current.envs)} 环境 · 种子 ${escHtml(current.seed??"—")}</span></div>
+    <div style="font-size:13px;line-height:1.7;overflow-wrap:anywhere">${escHtml(m.algorithm || "等待训练收据")}${changes}${act}
+    ${segments?`<table><thead><tr><th>阶段</th><th>步数</th><th>用时</th><th>更新</th><th>训练局</th></tr></thead><tbody>${segments}</tbody></table>`:""}
+    ${current.notes?`<details><summary>展开选手报告</summary>${renderMarkdown(current.notes)}</details>`:""}
+    <details><summary>收据参数与分项数据</summary><pre style="white-space:pre-wrap">${escHtml(JSON.stringify(m,null,2))}</pre></details></div></div>`;
+}
+function openLeague(){
+  switchTab("play");
+  const track=document.getElementById("newTournTrack");
+  track.value="league";track.onchange();
+  document.querySelector(".play-grid-3").scrollTop=0;
+}
+function selectSeat(name){selectedSeat=name;selectedRun="";trainingView();}
+setInterval(async()=>{
+  if (!document.querySelector("#tab-training.active") || document.hidden || document.querySelector("#trainingView details[open],#runChoice:focus")) return;
+  try {
+    const data = await apiGet("/api/training");
+    if(JSON.stringify(data.training)!==JSON.stringify(appBots.training)){
+      if (data.training.filter(t=>t.ready).map(t=>t.name).join() !== (appBots.training||[]).filter(t=>t.ready).map(t=>t.name).join()) await loadAllData();
+      else {appBots.training=data.training; trainingView();}
+    }
+  } catch(e) {showToast(e.message);}
+},10000);
+
 function renderBotsMasterDetail() {
-  const all = [...appBots.submissions, ...appBots.builtins];
-  document.getElementById("botCountTag").textContent = `${appBots.submissions.length} 成品 · ${appBots.builtins.length} 基准`;
+  const entrants=appBots.submissions.filter(b=>!b.benchmark_tier);
+  const refs=[...appBots.builtins,...appBots.submissions.filter(b=>b.benchmark_tier)];
+  const all = [...entrants,...refs];
+  document.getElementById("botCountTag").textContent = `${entrants.length} 选手 · ${refs.length} 基准`;
   if (!selectedBotSpec && all.length) selectedBotSpec = all[0].spec;
 
   const rowHtml = (b) => {
@@ -1873,7 +2027,7 @@ function renderBotsMasterDetail() {
       <div class="bot-row-item ${act}" onclick="selectBot(${jsAttr(b.spec)})">
         <div style="min-width:0;">
           <div class="bot-row-name">${escHtml(b.name)}</div>
-          <div class="bot-row-meta">${b.arch.toUpperCase()} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
+          <div class="bot-row-meta">${escHtml(b.arch.toUpperCase())} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
         </div>
         <span class="pill ${pillCls}">${pillTxt}</span>
       </div>
@@ -1882,9 +2036,9 @@ function renderBotsMasterDetail() {
 
   document.getElementById("botListScroll").innerHTML = `
     <div class="bot-group-lbl">参赛 AI 成品</div>
-    ${appBots.submissions.length ? appBots.submissions.map(rowHtml).join("") : `<div style="padding:8px 10px;font-size:11.5px;color:var(--text-3);">暂无提交，放入 submissions/ 后刷新</div>`}
+    ${entrants.length ? entrants.map(rowHtml).join("") : `<div style="padding:8px 10px;font-size:11.5px;color:var(--text-3);">尚无已交卷的选手</div>`}
     <div class="bot-group-lbl" style="margin-top:8px;">三档官方基准（低 / 中 / 高）</div>
-    ${appBots.builtins.map(rowHtml).join("")}
+    ${refs.map(rowHtml).join("")}
     ${appBots.strong_benchmark_ready ? "" : `<div style="padding:8px 10px;font-size:11px;color:var(--text-3);border:1px dashed var(--border-strong);border-radius:8px;margin-top:4px;">高级基准：待训练（放置于 <code>submissions/strong_rl_benchmark</code> 后自动激活）</div>`}
   `;
 
@@ -1930,7 +2084,7 @@ function renderBotsMasterDetail() {
       <div class="card">
         <div class="card-head"><div class="card-title">四角色胜率与训练演化</div></div>
         <div style="margin-bottom:14px;">${fbars}</div>
-        <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px;font-weight:600;">训练胜率曲线</div>
+        <div style="font-size:11.5px;color:var(--text-3);margin-bottom:8px;font-weight:600;">最近一段训练胜率</div>
         ${renderCurveSvg(b.training_curve)}
       </div>
       <div class="card">
@@ -1980,7 +2134,9 @@ function renderCurveSvg(curve) {
 
 /* ==================== PLAY & LAUNCHER ==================== */
 function renderPlayForms() {
-  const all = [...appBots.submissions, ...appBots.builtins];
+  const entrants=appBots.submissions.filter(b=>!b.benchmark_tier);
+  const refs=[...appBots.builtins,...appBots.submissions.filter(b=>b.benchmark_tier)];
+  const all = [...entrants,...refs];
   const opts = all.map(b => `<option value="${escHtml(b.spec)}">${escHtml(b.name)} (${b.benchmark_tier || (b.kind === "submission" ? "AI成品" : "基准")})</option>`).join("");
   const p1Sel = document.getElementById("exP1Bot");
   const p2Sel = document.getElementById("exP2Bot");
@@ -2013,13 +2169,30 @@ function renderPlayForms() {
     if (prev && [...el.options].some(o => o.value === prev)) el.value = prev;
   }
 
-  document.getElementById("newTournBotChecks").innerHTML = all.map(b => `
-    <label class="check-pill">
-      <input type="checkbox" value="${escHtml(b.spec)}" ${b.kind === "submission" || b.name === "COM_Hell" || b.name === "COM_VeryHard" ? "checked" : ""} />
-      <span>${escHtml(b.name)}</span>
-      <span class="pill ${b.track === "pure_rl" ? "ok" : "neutral"}">${escHtml(b.benchmark_tier || (b.kind === "submission" ? b.arch : "基准"))}</span>
-    </label>
-  `).join("");
+  const track=document.getElementById("newTournTrack"), checks=document.getElementById("newTournBotChecks");
+  if (!startedDashboard && !appBots.strong_benchmark_ready) track.value="open";
+  function schedule(){
+    const n=checks.querySelectorAll("input:checked").length;
+    const maps=({all:8,public:2,hidden:6})[document.getElementById("newTournMaps").value]||1;
+    const count=n*Math.max(n-1,0)/2*32*maps*Number(document.getElementById("newTournSeeds").value);
+    const league=track.value==="league";
+    document.getElementById("scheduleHint").textContent=
+      (league ? (!appBots.strong_benchmark_ready ? "缺少已验证强基准。" : n<=3?"请至少加入一名已交卷的 AI。":"三基准固定参赛。每场已决 BO3 更新 Elo，强基准为 0，未决不计分。") : n<2?"当前赛道至少需要两位选手。":"")+
+      "  "+n+" 位 · "+maps+" 图 · 共 "+fmtNum(count)+" 场 BO3";
+  }
+  function roster(){
+    const league=track.value==="league";
+    const pool=all.filter(b=>league?b.benchmark_tier||b.spec.startsWith("seat:"):track.value==="pure_rl"?b.receipt_valid:true);
+    checks.innerHTML=pool.map(b=>`<label class="check-pill">
+      <input type="checkbox" value="${escHtml(b.spec)}" checked ${league&&b.benchmark_tier?"disabled":""}>
+      <span title="${escHtml(b.name)}">${escHtml(trainingName(b.name))}</span>
+      <span class="pill ${b.track==="pure_rl"?"ok":"neutral"}">${escHtml(b.benchmark_tier || b.arch)}</span></label>`).join("");
+    schedule();
+  }
+  track.onchange=roster;
+  checks.onchange=schedule;
+  for(const key of ["newTournMaps","newTournSeeds"]) document.getElementById(key).onchange=schedule;
+  roster();
 }
 
 document.getElementById("btnRandomSeed").onclick = () => {
@@ -2433,6 +2606,16 @@ document.getElementById("btnStartLiveDuel").onclick = async () => {
 let activeTournPoll = null;
 let activeTournJobId = null;
 
+async function resumeLeague(name) {
+  if(activeTournJobId) return showToast("已有赛事运行中");
+  try {attachTournamentJobPoll(await apiPost("/api/tournament/run",{name,resume:true}));}
+  catch(e){showToast(e.message);}
+}
+function jobProgress(r) {
+  return [r.total ? `已完成 ${r.completed} / ${r.total} 场 BO3` : `BO3 #${r.series_id}`,
+    trainingName(r.p1_bot)+" vs "+trainingName(r.p2_bot),r.series_score.join("–"),
+    `${r.frame} 帧`,r.last_damage_frame==null?"":`上次伤害 ${r.last_damage_frame} 帧`].filter(Boolean).join(" · ");
+}
 function attachTournamentJobPoll(job) {
   if (!job || !job.job_id) return;
   if (activeTournJobId === job.job_id && activeTournPoll) return;
@@ -2445,7 +2628,7 @@ function attachTournamentJobPoll(job) {
   stopBtn.disabled = false;
   if (job.live) {
     const r = job.live;
-    statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
+    statusEl.textContent = jobProgress(r);
   } else {
     statusEl.textContent = `正在运行锦标赛 ${job.tournament_id || ""}...`;
   }
@@ -2463,14 +2646,17 @@ function attachTournamentJobPoll(job) {
   activeTournPoll = setInterval(async () => {
     try {
       const st = await apiGet("/api/tournament/status/" + job.job_id);
+      if (st.phase && !st.live) statusEl.textContent=st.phase;
       if (st.live && st.status === "running") {
         const r = st.live;
-        statusEl.textContent = `BO3 #${r.series_id} · 第 ${r.round_number} 局 · ${r.series_score.join("–")} · ${r.frame} 帧 · 上次伤害 ${r.last_damage_frame} 帧`;
+        statusEl.textContent = jobProgress(r);
       }
       if (st.status === "done" || st.status === "aborted") {
         clearPoll();
         statusEl.textContent = `${st.status === "aborted" ? "技术中止" : "已完成"} · ${st.tournament_id}`;
         showToast(statusEl.textContent);
+        if(st.status==="aborted" && st.league){await loadAllData();return;}
+        activeExcludedBots.clear(); activeAnchorBot="";
         activeTourn = { id: st.tournament_id };
         await loadAllData();
         switchTab("tournaments");
@@ -2479,6 +2665,7 @@ function attachTournamentJobPoll(job) {
         clearPoll();
         statusEl.textContent = "失败: " + st.error;
         showToast("锦标赛失败: " + st.error);
+        await loadAllData();
       }
     } catch (e) { clearPoll(); statusEl.textContent = e.message; }
   }, 1000);
@@ -2486,7 +2673,14 @@ function attachTournamentJobPoll(job) {
 
 document.getElementById("btnStartTourn").onclick = async () => {
   const checked = [...document.querySelectorAll("#newTournBotChecks input:checked")].map(i => i.value);
-  if (checked.length < 2) { showToast("请至少勾选 2 个选手"); return; }
+  const league=document.getElementById("newTournTrack").value==="league";
+  const missing=league && (!appBots.strong_benchmark_ready || !checked.some(b=>b.startsWith("seat:")));
+  if (missing || checked.length < 2) {
+    const reason=missing?"需要三档基准和至少一名已交卷的 AI":"当前赛道请至少勾选 2 个选手";
+    document.getElementById("tournJobStatus").textContent="启动失败 · "+reason;
+    showToast(reason);
+    return;
+  }
   const btn = document.getElementById("btnStartTourn");
   const statusEl = document.getElementById("tournJobStatus");
   btn.disabled = true;

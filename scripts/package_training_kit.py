@@ -28,11 +28,11 @@ def package(target: Path) -> None:
         ("python/bvn_arena", (
             "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "bot_api.py",
             "budget.py", "cli.py", "constants.py", "dashboard_server.py", "env.py",
-            "replay.py", "scoring.py", "training_job.py",
+            "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "training_job.py",
         )),
         ("starter_kit", (
             "AGENT_PROMPT_TEMPLATE.md", "CONDITIONS_TEMPLATE.md", "NOTES_TEMPLATE.md",
-            "SPEC.md", "clock.py", "eval_candidate.py", "snapshots.py",
+            "SPEC.md", "drills.py", "probe.py", "DRILLS.md", "clock.py", "eval_candidate.py", "snapshots.py",
             "train_ppo_baseline.py", "train_strong_benchmark.py",
         )),
     ):
@@ -72,6 +72,9 @@ def package(target: Path) -> None:
             if any(token in data.lower() for token in private):
                 raise ValueError(f"Hidden map metadata in {name}")
             archive.writestr(name, data)
+        # The isolated runtime may have an older installed dashboard.
+        archive.writestr("starter_kit/coverage_stats.py", (ROOT/"python/bvn_arena/coverage_stats.py").read_bytes())
+        paths.add("starter_kit/coverage_stats.py")
     with ZipFile(buffer) as archive:
         if archive.testzip() or set(archive.namelist()) != paths:
             raise ValueError("Training archive verification failed")

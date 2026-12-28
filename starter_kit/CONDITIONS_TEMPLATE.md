@@ -13,7 +13,7 @@
   - 低级基准：`builtin:VERY_HARD`（`COM_VeryHard`）
   - 中级基准：`builtin:HELL`（`COM_Hell`）
   - 高级基准：`submissions/strong_rl_benchmark`（`Strong_RL`）
-- **赛外训练**：每人 45 分钟，首次 BVN_RULES 或执行代码开始计时。最多两人同时工作。允许自选对手与历史自博弈。全员结束后统一比赛，单次决策硬限 250 ms。
+- **赛外训练**：每次新参赛用 BVN_NEW 登记独立席位及包哈希，重连沿用原令牌且不在归档中公开。每人 45 分钟，首次 BVN_RULES 或执行代码开始计时。最多两人同时工作。允许自选对手与历史自博弈。全员结束后统一比赛，单次决策硬限 250 ms。
 - **硬件环境**：CPU / GPU / 显存 / 操作系统 / Python & PyTorch & CUDA 版本
 
 ## 2. 参赛席位表
@@ -36,3 +36,8 @@
   ```powershell
   bvn-arena rescore results/<cup_dir> --anchor COM_VeryHard --bootstrap 1000
   ```
+
+
+## 自主训练与专项诊断
+
+可发 BVN_DRILLS 查阅专项陪练、自定义动作循环、可调进攻及防守奖励与候选压力测试。你自主选择训练方法和评估依据。检查遭遇不同打法时的弱点、代价与泛化，不设招式使用配额。严禁用脚本替模型决定实战动作。 BVN_DRILLS 与 BVN_RULES 一样会启动计时。详见 [专项说明](DRILLS.md)。记录实际使用的设置、训练样本与留出样本，区分代理信号和正式胜负，未测项目写明未测。

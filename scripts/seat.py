@@ -128,16 +128,30 @@ MODEL_FILES = ("manifest.json", "policy.onnx", "training_receipt.json")
 BENCH_NAME = "strong_rl_benchmark"
 
 
-def prepare(seat):
+def kit_path(seat):
+    pinned = ROOT / (seat + ".kit.zip")
+    return pinned if pinned.is_file() else ROOT / "kit.zip"
+
+
+def prepare(seat, *, session=False):
     validate_name(seat)
     source = ROOT.parents[1] / "submissions" / BENCH_NAME
     if not all((source / f).is_file() for f in MODEL_FILES):
         raise ValueError("Missing Strong_RL reference")
+    if session:
+        if (ROOT / seat).exists() or (ROOT / (seat + ".id")).exists():
+            raise ValueError("Seat collision. Retry BVN_NEW.")
+        latest = ROOT / "session-kit.zip"
+        if latest.exists():
+            with (ROOT / (seat + ".kit.zip")).open("xb") as file:
+                file.write(latest.read_bytes())
     run(seat, ["--init"])
     target = ROOT / seat / "submissions" / BENCH_NAME
     target.mkdir(parents=True)
     for filename in MODEL_FILES:
         (target / filename).write_bytes((source / filename).read_bytes())
+    if session:
+        return
     run(seat, ["--config"])
     print(ROOT / (seat + ".mcp.json"))
 
@@ -172,7 +186,7 @@ def run(seat, args, streams=None):
         return launch(seat, args, streams, job)
 
 
-def launch(seat, args, streams=None, job=None):
+def launch(seat, args, streams=None, job=None, cancel=None):
     validate_name(seat)
     work = ROOT / seat
     ident = ROOT / (seat + ".id")
@@ -195,12 +209,13 @@ def launch(seat, args, streams=None, job=None):
         if hr:
             raise OSError(hex(hr & 0xffffffff))
         work.mkdir()
-        with ZipFile(ROOT / "kit.zip") as kit:
+        with ZipFile(kit_path(seat)) as kit:
             kit.extractall(work)
         (work / "tmp").mkdir()
         grant(RUNTIME, sid, "RX")
         grant(work, sid, "M")
         ident.write_text(name, encoding="ascii")
+        c.windll.advapi32.FreeSid(sid)
         return 0
     timer = clock(seat, start=args != ["-I", "-c", PREFLIGHT])
     if timer and remaining(timer) <= 0:
@@ -230,10 +245,10 @@ def launch(seat, args, streams=None, job=None):
     proc = Process()
     win = os.environ["SystemRoot"]
     env = dict(SystemRoot=win, WINDIR=win, PATH=f"{RUNTIME};{win}\\System32;{win}",
-               BVN_SEAT=seat, BVN_KIT_SHA256=hashlib.sha256((ROOT/"kit.zip").read_bytes()).hexdigest(),
+               BVN_SEAT=seat, BVN_KIT_SHA256=hashlib.sha256(kit_path(seat).read_bytes()).hexdigest(),
                USERNAME=seat, USERPROFILE=str(work), HOME=str(work), TEMP=str(work/"tmp"), TMP=str(work/"tmp"),
                LOCALAPPDATA=str(work/"tmp"), APPDATA=str(work/"tmp"), PYTHONUTF8="1",
-               PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="2")
+               PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="2", RAYON_NUM_THREADS="4")
     if timer:
         env.update(BVN_DEADLINE=str(timer["deadline"]), BVN_START=str(timer["start"]))
     block = c.create_unicode_buffer("".join(f"{k}={v}\0" for k,v in sorted(env.items())))
@@ -250,6 +265,10 @@ def launch(seat, args, streams=None, job=None):
     kernel.CloseHandle(P(proc.thread))
     try:
         while True:
+            if cancel and cancel.exists():
+                check(kernel.TerminateJobObject(job, 130))
+                kernel.WaitForSingleObject(P(proc.process), 5000)
+                return 130
             left = remaining(timer) if timer else None
             if left is not None and left <= 0:
                 check(kernel.TerminateJobObject(job, 124))
@@ -270,12 +289,15 @@ def execute(seat, code):
     if not isinstance(code, str) or len(code) > 1_000_000:
         raise ValueError("Expected Python source, up to one million characters")
     command = code.strip()
-    if command in ("BVN_CLOCK", "BVN_RULES"):
-        record = clock(seat, start=command == "BVN_RULES")
+    if command in ("BVN_CLOCK", "BVN_RULES", "BVN_DRILLS"):
+        record = clock(seat, start=command != "BVN_CLOCK")
         text = f"{seat} {clock_status(record)}"
-        if command == "BVN_RULES":
-            with ZipFile(ROOT / "kit.zip") as kit:
-                text += "\n" + kit.read("starter_kit/AGENT_PROMPT_TEMPLATE.md").decode("utf8")
+        if command != "BVN_CLOCK":
+            with ZipFile(kit_path(seat)) as kit:
+                page = "starter_kit/AGENT_PROMPT_TEMPLATE.md" if command == "BVN_RULES" else "starter_kit/DRILLS.md"
+                if page not in kit.namelist():
+                    return reply(text + " 该席位已锁定旧训练包，未包含此说明。", True)
+                text += "\n" + kit.read(page).decode("utf8")
         return {"isError": False, "content": [{"type": "text", "text": text}]}
     args = ["-I", "-c", PREFLIGHT] if command == "BVN_CHECK" else ["-"]
     with tempfile.TemporaryFile() as source, tempfile.TemporaryFile() as output:
@@ -291,11 +313,110 @@ def execute(seat, code):
         return {"isError": bool(rc), "content": [{"type": "text", "text": f"exit={rc}\n{text}"}]}
 
 
-def serve(seat):
-    """Minimal stdio MCP server with a host-selected, immutable seat."""
+def reply(text, error=False):
+    return {"isError": error, "content": [{"type": "text", "text": text}]}
+
+
+def new_session(harness):
+    validate_name(harness)
+    # MCP clients can multiplex conversations on the very same stdio stream.
+    # Never use a process-global "current" seat or trust a client-supplied path.
+    token = uuid4().hex
+    name = harness[:15] + "_" + token[:8]
+    prepare(name, session=True)
+    (ROOT / (name + ".session")).write_text(
+        json.dumps([harness, hashlib.sha256(token.encode()).hexdigest()]), encoding="ascii")
+    return reply(f"{name} 未计时。仅本会话使用，重连沿用。每次 code 首行必须为\n"
+                 f"BVN_USE {token}\n第二行先发 BVN_RULES。不要在报告中公开令牌。")
+
+
+def supervise(seat, jid):
+    validate_name(seat)
+    if not re.fullmatch("[a-f0-9]{32}", jid):
+        raise ValueError("Invalid job")
+    folder = ROOT / (seat + ".jobs") / jid
+    try:
+        with (folder/"source").open("rb") as src, (folder/"log").open("wb") as out, bounded_job() as job:
+            rc = launch(seat, ["-"], (src, out), job, folder/"cancel")
+        status = f"exit={rc}"
+    except Exception as exc:
+        status = f"failed: {exc}"
+    tmp = folder/"done.tmp"
+    tmp.write_text(status, encoding="utf8")
+    tmp.replace(folder/"done")
+
+
+def background(seat, code):
+    root = ROOT / (seat + ".jobs")
+    root.mkdir(exist_ok=True)
+    with (root/"lock").open("a+b") as lock:
+        lock.seek(0)
+        msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+        current = root/"current"
+        jid = current.read_text("ascii") if current.exists() else None
+        folder = root/jid if jid else None
+        active = folder and not (folder/"done").exists()
+        if code.startswith("BVN_START\n"):
+            if active:
+                return reply("作业仍在运行，先 BVN_STATUS", True)
+            record = clock(seat, True)
+            if remaining(record) <= 0:
+                return reply(clock_status(record), True)
+            jid = uuid4().hex
+            folder = root/jid
+            folder.mkdir()
+            (folder/"source").write_text(code.split("\n", 1)[1], encoding="utf8")
+            subprocess.Popen([sys.executable, "-I", str(Path(__file__).resolve()), seat, "--worker", jid],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             creationflags=subprocess.CREATE_NO_WINDOW)
+            current.write_text(jid, encoding="ascii")
+            return reply(f"{seat} started {jid} | BVN_STATUS | {clock_status(record)}")
+        if not folder:
+            return reply("无后台作业")
+        if active and code == "BVN_CANCEL":
+            (folder/"cancel").touch()
+        status = ("cancelling" if (folder/"cancel").exists() else "running") if active else (
+            folder/"done").read_text("utf8")
+        tail = ""
+        if (folder/"log").exists():
+            with (folder/"log").open("rb") as stream:
+                stream.seek(max(0, os.fstat(stream.fileno()).st_size - 8192))
+                tail = stream.read(8192).decode("utf8", "replace")
+        return reply(f"{seat} {jid} {status} | {clock_status(clock(seat))}\n{tail}",
+                     not active and status != "exit=0")
+
+
+def dispatch(harness, code, sessions_only=False):
+    if not isinstance(code, str) or len(code) > 1_000_000:
+        raise ValueError("Invalid source or over 1M characters")
+    code = code.replace("\r\n", "\n")
+    validate_name(harness)
+    if code.strip() == "BVN_NEW":
+        return new_session(harness)
+    seat = harness
+    if code.startswith("BVN_USE "):
+        header, _, code = code.partition("\n")
+        token = header[8:].strip()
+        if not re.fullmatch("[a-f0-9]{32}", token):
+            return reply("Invalid session token", True)
+        seat = harness[:15] + "_" + token[:8]
+        session = ROOT / (seat + ".session")
+        if not session.exists() or json.loads(session.read_text("ascii")) != [
+                harness, hashlib.sha256(token.encode()).hexdigest()]:
+            return reply("Invalid session token", True)
+    elif sessions_only or (ROOT / (seat + ".session")).exists() or (
+            (record := clock(seat)) and remaining(record) <= 0):
+        return reply("请先 BVN_NEW 新建独立席位。已有新席位请带 BVN_USE 令牌。", True)
+    if code.startswith("BVN_START\n") or code.strip() in ("BVN_STATUS", "BVN_CANCEL"):
+        return background(seat, code if code.startswith("BVN_START\n") else code.strip())
+    return execute(seat, code)
+
+
+def serve(seat, sessions_only=False):
+    """Route fixed seats and token-scoped sessions over a shared stdio server."""
     tool = {"name": "arena_python", "description": (
-        "Run Python in your assigned BVN seat. Each call starts fresh. Files persist. "
-        "BVN_RULES or Python starts your 45 minutes. BVN_CLOCK and BVN_CHECK are free before start. "
+        "New conversation: send BVN_NEW once. Prefix every subsequent code with BVN_USE <token> and newline. BVN_START then newline + Python for background, BVN_STATUS for tail, BVN_CANCEL kills. "
+        "BVN_DRILLS for optional curricula and diagnostic probes. BVN_RULES, BVN_DRILLS or Python starts your 45 minutes. BVN_CLOCK and BVN_CHECK are free before start. "
         "Read starter_kit/AGENT_PROMPT_TEMPLATE.md and SPEC.md first. "
         "Use sys.executable for subprocesses. BVN_SEAT and BVN_KIT_SHA256 are in os.environ."),
         "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}},
@@ -318,7 +439,7 @@ def serve(seat):
             elif method == "tools/list":
                 response["result"] = {"tools": [tool]}
             elif method == "tools/call" and params["name"] == tool["name"]:
-                response["result"] = execute(seat, params["arguments"]["code"])
+                response["result"] = dispatch(seat, params["arguments"]["code"], sessions_only)
             else:
                 response["error"] = {"code": -32601, "message": "Unknown method"}
         except Exception as exc:
@@ -357,9 +478,20 @@ def cup(names):
             raise ValueError(f"{name}: expected matching name and policy.onnx")
         subprocess.run(cli + ["validate", str(target), "--track", "pure_rl"], check=True)
         bots.append(str(target))
-    subprocess.run(cli + ["tournament", "--track", "pure_rl", "--maps", "all",
+    strong = Path(__file__).resolve().parents[1] / "submissions" / BENCH_NAME
+    (base / BENCH_NAME).mkdir()
+    for filename in MODEL_FILES:
+        (base / BENCH_NAME / filename).write_bytes((strong / filename).read_bytes())
+    strong = base / BENCH_NAME
+    subprocess.run(cli + ["validate", str(strong), "--track", "pure_rl"], check=True)
+    bots.extend(["builtin:VERY_HARD", "builtin:HELL", str(strong)])
+    subprocess.run(cli + ["tournament", "--track", "open", "--anchor", BENCH_NAME, "--maps", "all",
                           "--workers", "2", "--bots", *bots, "--out", str(base / "_matches")],
                    check=True)
+
+    if (base / "_matches/leaderboard.json").is_file():
+        subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("compare_runs.py")), str(base)],
+                       check=True)
 
 
 if __name__ == "__main__":
@@ -369,6 +501,10 @@ if __name__ == "__main__":
         prepare(sys.argv[1])
     elif sys.argv[2:] == ["--clock"]:
         print(clock_status(clock(sys.argv[1])))
+    elif len(sys.argv) == 4 and sys.argv[2] == "--worker":
+        supervise(sys.argv[1], sys.argv[3])
+    elif sys.argv[2:] == ["--sessions"]:
+        serve(sys.argv[1], True)
     elif sys.argv[2:] == ["--serve"]:
         serve(sys.argv[1])
     else:

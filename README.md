@@ -10,6 +10,8 @@
 - **三档官方基准 + 一键闯关 + 实时筛选榜单**：UI 与 `challenge` 阶梯统一精简为**低级基准 `COM_VeryHard`（`builtin:VERY_HARD`）、中级基准 `COM_Hell`（`builtin:HELL`）、高级基准 `Strong_RL`（放置于 `submissions/strong_rl_benchmark` 自动激活）**；支持固定锚点 BT-Elo、分层块 Bootstrap 95% 置信区间、统计并列分组（`T1/T2`）、实时/离线剔除或筛选任意 Bot 重算成绩（`rescore --exclude/--only` 与看板筛选标签）、4×4 角色克制热力图与 AI 战术五维画像。
 - **高吞吐并发赛场 + 真人键盘实战**：支持 `--workers N` 多进程并发开赛、`checkpoint.jsonl` 断点续跑（`--resume`）、增量合赛（`--merge`）、`--replay-mode compact` 紧凑动作流录像（省 50x 体积，观战时透明展开）及看板内 **60Hz 真人键盘单挑 AI**。
 
+**本机多 AI 参赛**见[参赛指南](docs/参赛指南.md)和[任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md)。新会话先发 BVN_NEW。支持后台训练、训练中调整计划、历史自博弈和赛后训练对照。打开根目录 EXE 查看训练中心并组织 Elo 总赛。三个基准自动入榜，强基准固定为 0 分，总赛支持断点续赛。
+
 ---
 
 [v5 插件实测和未决项](docs/竞技版实测-v5.md)。[本机验收与独立参赛席位](docs/v5本机参赛验收.md)。本版可做纯 RL 试赛，正式训练前由组织者冻结版本。[v4 审核](docs/v4启动审核.md)仅供历史复查。
@@ -23,15 +25,15 @@
 [**本机竞技版与 Arena 的完整差异报告**](docs/竞技版对照总览.md)：方向幽步、四位角色 62 招、三个额外内核错误（普通弹座位差、空中替身跳数、同时幽步朝向），以及哪些数值仍缺同版实测。 冻结版本的[真人键盘矩阵 107/107](docs/sports_v3_acceptance_evidence.json)，0 失败、0 跳过；这证明 Arena 输入链，不等于 62 招逐帧还原原作。
 
 - 原始私有基线提交：`8f7073f98f8092622a77c2e749b9c42ab873d3e0`。[初次审计](docs/机制核对.md)和[历次战斗修复](docs/mechanics-repair.md)记录当时的行为。此前版本的幽步依据见[方向幽步与版本依据](docs/幽步规则与版本依据.md)。
-- `submissions/ppo_gru_baseline` 与 `submissions/sports_v2_reference` 都是旧协议制品。新版仍读 84 维观测，但输出从 20 变为 **21**，20 是第二投。不能把旧 ONNX 补一个输出、修改收据或改版本标签冒充新模型。纯 RL 的新模型须在新版实际训练、导出并独立校验。开放赛道允许无需训练的 Python 策略；无 manifest 的脚本可能仍能返回合法整数 17，裁判无从知道作者把它理解成什么。作者必须按新动作表迁移、测试，并准确申报版本。旧模型和收据原样留作对照。
+- `tests/legacy_models/ppo_gru_baseline` 与 `tests/legacy_models/sports_v2_reference` 都是旧协议制品。新版仍读 84 维观测，但输出从 20 变为 **21**，20 是第二投。不能把旧 ONNX 补一个输出、修改收据或改版本标签冒充新模型。纯 RL 的新模型须在新版实际训练、导出并独立校验。开放赛道允许无需训练的 Python 策略；无 manifest 的脚本可能仍能返回合法整数 17，裁判无从知道作者把它理解成什么。作者必须按新动作表迁移、测试，并准确申报版本。旧模型和收据原样留作对照。
 - 原始比赛目录和录像不改。已有完整帧的历史录像可按存储帧观看；旧的紧凑动作流若要还原画面，须用原版本内核、规则和动作映射，不能用新版对旧动作 17 重新解释。不要跨规则恢复任务、合榜或比较同名 Bot 的重跑结果。新比赛新建输出目录，登记提交、内核和规则指纹。
 - [源码基线和本机媒体边界](docs/源码基线.md)：Git 仓库不分发原作图集、音频、原游戏、历史录像、训练检查点、桌面 EXE 或环境缓存；本机合法持有素材可以继续用于观战。这不影响无头竞技机制和安全测试。
 
 旧协议的验证记录：[云端综合验收](docs/云端验收-20261227.md)、[云端上午复验](docs/云端复验-20261227-上午.md)、[Windows 与 CUDA](docs/本机Windows验收-20261227.md)。这些是真实的旧版结果，不能证明新版键位、模型或安装包已经通过。
 
-历史 v3 有一份[轻量 GRU 流程基线与复现命令](submissions/sports_v3_reference/NOTES.md)：[官方训练脚本](starter_kit/train_ppo_baseline.py)、[本次训练收据](submissions/sports_v3_reference/training_receipt.json)。真实训练 16,384 步、16 次更新，0 个完整 episode；不是强度基准。首次并发验收出现单步超时；不放宽 250 ms，独立复验 720 决策通过（P99 48.470 ms，最大 238.518 ms）。模型及规则的完整指纹见[总览](docs/竞技版对照总览.md)。
+历史 v3 有一份[轻量 GRU 流程基线与复现命令](tests/legacy_models/sports_v3_reference/NOTES.md)：[官方训练脚本](starter_kit/train_ppo_baseline.py)、[本次训练收据](tests/legacy_models/sports_v3_reference/training_receipt.json)。真实训练 16,384 步、16 次更新，0 个完整 episode；不是强度基准。首次并发验收出现单步超时；不放宽 250 ms，独立复验 720 决策通过（P99 48.470 ms，最大 238.518 ms）。模型及规则的完整指纹见[总览](docs/竞技版对照总览.md)。
 
-旧版[轻量 GRU 参考模型](submissions/sports_v2_reference/NOTES.md)可以参考训练方法，但其 19 动作权重和旧收据不能参加新版比赛。
+旧版[轻量 GRU 参考模型](tests/legacy_models/sports_v2_reference/NOTES.md)可以参考训练方法，但其 19 动作权重和旧收据不能参加新版比赛。
 
 ## 快速开始
 
@@ -118,3 +120,9 @@ uv run --no-sync python -m bvn_arena.dashboard_server --host 127.0.0.1 --port 87
 ```
 
 浏览器地址为 http://127.0.0.1:8765/。用 `/api/health` 检查后端存活，并通过界面生成对战回放验证当前内核；退出桌面会停止其自行启动的后台。仅在本机回环地址使用该服务，不作为对公网开放的赛事后端。新 Rust 机制代码需先重编译 Python 扩展，不能只靠源码修改或重建外壳来证明生效。
+
+
+## 自主训练与专项诊断
+
+可发 BVN_DRILLS 查阅专项陪练、自定义动作循环、可调进攻及防守奖励与候选压力测试。你自主选择训练方法和评估依据。检查遭遇不同打法时的弱点、代价与泛化，不设招式使用配额。严禁用脚本替模型决定实战动作。 BVN_DRILLS 与 BVN_RULES 一样会启动计时。详见 [专项说明](starter_kit/DRILLS.md)。记录实际使用的设置、训练样本与留出样本，区分代理信号和正式胜负，未测项目写明未测。
+客户端在赛事的「招式与防守」页按整届已校验录像统计，首次需要逐帧复算。无签名摘要的旧局不计。旧权重保持原样。

@@ -58,6 +58,11 @@ from bvn_arena import (
     TrainingBudgetExhausted,
     load_bot_from_spec,
 )
+if __name__ == "__main__" and not __package__:
+    from drills import compile_drills, Signals
+else:
+    from starter_kit.drills import compile_drills, Signals
+
 from bvn_arena.bot_api import submission_identity
 from bvn_arena.budget import compute_file_sha256
 
@@ -114,17 +119,19 @@ class GruActorCritic(nn.Module):
         done_seq: torch.Tensor,
         h_init: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        bsz, seq_len, _ = obs_seq.shape
-        h = h_init
-        logits_steps: list[torch.Tensor] = []
-        values_steps: list[torch.Tensor] = []
-        for t in range(seq_len):
-            logits_t, val_t, h_next = self.forward(obs_seq[:, t], h)
-            logits_steps.append(logits_t)
-            values_steps.append(val_t)
-            reset_mask = (done_seq[:, t] > 0.5).view(1, bsz, 1)
-            h = h_next.masked_fill(reset_mask, 0.0)
-        return torch.stack(logits_steps, dim=1), torch.stack(values_steps, dim=1)
+        # Fuse contiguous recurrent steps. A terminal frame resets only its own
+        # row before the following frame, including inside padded TBPTT chunks.
+        x = self.encoder(obs_seq)
+        cuts = (done_seq[:, :-1] > 0.5).any(dim=0).nonzero().flatten().tolist()
+        parts, h, start = [], h_init, 0
+        for end in [i + 1 for i in cuts] + [x.shape[1]]:
+            out, h = self.gru(x[:, start:end].contiguous(), h)
+            parts.append(out)
+            if end < x.shape[1]:
+                h = h.masked_fill((done_seq[:, end-1] > 0.5)[None, :, None], 0.)
+            start = end
+        features = torch.cat(parts, dim=1)
+        return self.actor(features), self.critic(features).squeeze(-1)
 
 
 def apply_action_mask(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -213,6 +220,7 @@ def ppo_update_gru_tbptt(
     device: torch.device,
     args: argparse.Namespace,
     ent_coef: float,
+    sampling_bias: torch.Tensor | None = None,
 ) -> dict[str, float]:
     t_total, n_envs = act_buf.shape
     if not t_total:
@@ -241,6 +249,11 @@ def ppo_update_gru_tbptt(
     # Right padding must never contribute to the statistics or any PPO loss.
     valid = to_seqs(np.ones((t_total, n_envs), dtype=bool)) if t_use != t_total else None
     real_adv = s_adv if valid is None else s_adv[valid]
+    if args.decision_only:
+        decisions = s_mask.sum(-1) > 1
+        selected = s_adv[decisions if valid is None else decisions & valid]
+        if selected.numel():
+            real_adv = selected
     adv_mean = real_adv.mean()
     adv_std = real_adv.std(unbiased=False) + 1e-8
     s_adv = (s_adv - adv_mean) / adv_std
@@ -263,15 +276,19 @@ def ppo_update_gru_tbptt(
                 logits_seq, vals_seq, mask, acts, old_logp, adv_mb, targets = (
                     x[keep] for x in (logits_seq, vals_seq, mask, acts, old_logp, adv_mb, targets)
                 )
+            if sampling_bias is not None:
+                logits_seq = logits_seq + sampling_bias
             dist = Categorical(logits=apply_action_mask(logits_seq, mask))
             new_logp = dist.log_prob(acts)
-            entropy = dist.entropy().mean()
+            weights = (mask.sum(-1) > 1).float() if args.decision_only else torch.ones_like(new_logp)
+            weights = weights / weights.sum().clamp_min(1)
+            entropy = (dist.entropy() * weights).sum()
 
             log_ratio = new_logp - old_logp
             ratio = torch.exp(log_ratio)
             surr1 = ratio * adv_mb
             surr2 = torch.clamp(ratio, 1.0 - args.clip_coef, 1.0 + args.clip_coef) * adv_mb
-            pg_loss = -torch.min(surr1, surr2).mean()
+            pg_loss = -(torch.min(surr1, surr2) * weights).sum()
             v_loss = 0.5 * ((vals_seq - targets) ** 2).mean()
             loss = pg_loss + args.vf_coef * v_loss - ent_coef * entropy
 
@@ -281,8 +298,8 @@ def ppo_update_gru_tbptt(
             optimizer.step()
 
             with torch.no_grad():
-                approx_kl = ((ratio - 1.0) - log_ratio).mean().item()
-                clip_frac = ((ratio - 1.0).abs() > args.clip_coef).float().mean().item()
+                approx_kl = (((ratio - 1.0) - log_ratio) * weights).sum().item()
+                clip_frac = (((ratio - 1.0).abs() > args.clip_coef) * weights).sum().item()
             stats["pg"] += float(pg_loss.item())
             stats["vf"] += float(v_loss.item())
             stats["ent"] += float(entropy.item())
@@ -322,6 +339,7 @@ class RewardShaper:
         dones: np.ndarray,
         winners: np.ndarray,
         shape_coef: float,
+        connect: float = 1.,
     ) -> np.ndarray:
         # Core: damage exchange, KO-aligned but asymmetric so trading in our
         # favour is positive and passive survival-only play is not rewarded.
@@ -329,7 +347,7 @@ class RewardShaper:
         # Hit-confirm event bonus: reward the act of landing a move (rising edge of
         # self.move_connected, 0-frame self observation) even when damage is decayed.
         connected = (next_obs[:, OBS_INDEX["self_move_connected"]] > 0.5).astype(np.float32)
-        rew += 0.30 * connected * (1.0 - self.prev_connected)
+        rew += 0.30 * connect * connected * (1.0 - self.prev_connected)
         self.prev_connected = connected
 
         any_dmg = (dmg1 + dmg2) > 0.0
@@ -596,6 +614,7 @@ def sample_opponent(
     p1_fighter: str = "ichigo",
     progress: float = 0.0,
     stage3_late_frac: float = 0.80,
+    selfplay: float | None = None,
 ) -> tuple[str, object]:
     if stage == 1 and p1_fighter == "uryuu":
         pool = STAGE1_POOL_URYUU if progress < 0.05 else STAGE1B_POOL_URYUU
@@ -607,6 +626,10 @@ def sample_opponent(
         pool = STAGE3_LATE_POOL
     else:
         pool = STAGE3_POOL_URYUU if p1_fighter == "uryuu" else STAGE3_POOL
+    if selfplay is not None and snapshot_ids:
+        pool = {k: v for k, v in pool.items() if k != "__snaps__"}
+        scale = (1 - selfplay) / sum(pool.values())
+        pool = {**{k: v * scale for k, v in pool.items()}, "__snaps__": selfplay}
     keys = list(pool.keys())
     weights = np.array([pool[k] for k in keys], dtype=np.float64)
     if "__snaps__" in keys and not snapshot_ids:
@@ -625,10 +648,37 @@ def sample_opponent(
     return ("builtin", choice)
 
 
-def build_matchups(num_envs: int) -> list[tuple[str, str]]:
+def read_plan(raw):
+    """Validate the entire replacement before changing a running job."""
+    plan = json.loads(raw)
+    bounds = {"damage_dealt": (0,5), "connect": (0,5), "attempt": (0,5), "block": (-5,5), "avoid": (-5,5), "reserve": (-5,5), "lr": (1e-7, .01), "entropy": (0, .5), "shape": (0, 3),
+              "selfplay": (0, 1), "damage_taken": (0, 5), "ko": (0, 5)}
+    if not isinstance(plan, dict) or plan.keys() - (bounds.keys() | {"reason", "stop", "drills", "explore"}):
+        raise ValueError("Unknown plan field")
+    if not isinstance(plan.get("reason"), str) or not plan["reason"].strip():
+        raise ValueError("Provide a nonempty reason")
+    if type(plan.get("stop", False)) is not bool:
+        raise ValueError("stop must be boolean")
+    for key, (lo, hi) in bounds.items():
+        if key in plan and (type(plan[key]) not in (float, int) or not lo <= plan[key] <= hi):
+            raise ValueError(f"{key} outside [{lo}, {hi}]")
+    explore = plan.get("explore", {})
+    if not isinstance(explore, dict) or any(
+        k not in {str(i) for i in range(NUM_ACTIONS)} or type(v) not in (int, float) or not -5 <= v <= 5
+        for k,v in explore.items()
+    ):
+        raise ValueError("explore must map action IDs to logit offsets in [-5,5]")
+    compile_drills(plan.get("drills", []))
+    return plan
+
+
+def build_matchups(num_envs: int, fighter_weights=None) -> list[tuple[str, str]]:
     """All 16 ordered pairs; uryuu as P1 gets 3x weight to close the zoner skill gap."""
     base = [(a, b) for a in ROSTER for b in ROSTER]
-    weights = [3.0 if a == "uryuu" else 1.0 for a, b in base]
+    values = fighter_weights or [3.0 if a == "uryuu" else 1.0 for a in ROSTER]
+    if any(not math.isfinite(v) or v <= 0 for v in values):
+        raise ValueError("Expected positive fighter weights")
+    weights = [values[ROSTER.index(a)] for a, b in base]
     total_w = sum(weights)
     exact = [num_envs * w / total_w for w in weights]
     counts = [int(x) for x in exact]
@@ -673,7 +723,23 @@ def train(args: argparse.Namespace) -> Path:
     metrics_path = artifacts_dir / "train_metrics.jsonl"
     eval_history_path = artifacts_dir / "eval_history.jsonl"
 
-    matchups = build_matchups(args.num_envs)
+    if metrics_path.exists():
+        raise FileExistsError("Choose fresh --artifacts-dir to keep runs separate")
+    matchups = build_matchups(args.num_envs, args.fighter_weights)
+    if args.opponent_fighter:
+        matchups = [(a, args.opponent_fighter) for a, _ in matchups]
+    pools = compile_drills([])
+    tapes = {}
+    signals = Signals(args.num_envs)
+    plan_path = artifacts_dir / "plan.json"
+    latest = artifacts_dir / "latest.json"
+    plan, changes, last_raw = {}, [], None
+    outcomes = {}
+    actions = np.zeros((len(ROSTER), NUM_ACTIONS), dtype=np.int64)
+    fighter_idx = np.array([ROSTER.index(a) for a, b in matchups])
+    profile = dict(policy=0., opponents=0., environment=0., optimizer=0.)
+    init_sha = None
+    prior_steps = prior_wall = 0
 
     print(
         f"[StrongPPO] Training '{args.name}' (gru hidden={args.hidden}, seq_len={args.seq_len}) on {device} | "
@@ -697,6 +763,16 @@ def train(args: argparse.Namespace) -> Path:
     mask_p1, mask_p2 = env.action_masks_all()
 
     model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+    if args.init_policy:
+        init_sha = compute_file_sha256(Path(args.init_policy))
+        parent = Path(args.init_policy).with_name("training_receipt.json")
+        if parent.is_file():
+            receipt = json.loads(parent.read_text(encoding="utf8"))
+            meta = receipt["meta"]
+            if meta.get("policy_pt_sha256") == init_sha:
+                prior_steps = meta.get("cumulative_env_steps", 0)
+                prior_wall = meta.get("cumulative_wall_seconds", receipt["wall_seconds"])
+        model.load_state_dict(torch.load(args.init_policy, weights_only=True, map_location=device))
     optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
 
     last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -764,11 +840,23 @@ def train(args: argparse.Namespace) -> Path:
     shaper = RewardShaper(args.num_envs)
 
     def assign_opponent(idx: int, stage: int, current_update: int) -> None:
-        p1_fighter = env.matchups[idx][0]
+        p1_fighter, f2 = env.matchups[idx]
+        options = pools[f2]
+        if options:
+            draw = rng.random()
+            for weight, name, tape, jitter in options:
+                draw -= weight
+                if draw < 0:
+                    opp_assign[idx] = ("drill", name)
+                    tapes[idx] = (tape, int(rng.integers(jitter+1)))
+                    opponent_draws[name] = opponent_draws.get(name, 0) + 1
+                    shaper.reset_envs(np.array([idx]))
+                    return
         kind, val = sample_opponent(stage, rng, snap_pool_ids, snap_wr_ema, p1_fighter=p1_fighter,
-                                    progress=progress_ref[0], stage3_late_frac=args.stage3_late_frac)
+                                    progress=progress_ref[0], stage3_late_frac=args.stage3_late_frac,
+                                    selfplay=plan.get("selfplay"))
         opp_assign[idx] = (kind, val)
-        key = str(val) if kind == "builtin" else f"snap:{val}"
+        key = str(val) if kind != "snap" else f"snap:{val}"
         opponent_draws[key] = opponent_draws.get(key, 0) + 1
         if kind == "builtin":
             cache_key = (idx, val)
@@ -786,20 +874,20 @@ def train(args: argparse.Namespace) -> Path:
             snap_hidden[sid][:, idx, :] = 0.0
         shaper.reset_envs(np.array([idx]))
 
-    # Initial uniform-ish assignment across stages (stage 1 pool).
+    # Draw opponents after reading the first plan.
     progress_ref = [0.0]
-    for idx in range(args.num_envs):
-        assign_opponent(idx, 1, 0)
+
 
     # Determine total updates for schedules.
     if max_steps is not None:
         total_updates = math.ceil(max_steps / (args.num_envs * args.rollout_len))
     elif args.max_wall_sec is not None:
-        total_updates = max(1, int(args.max_wall_sec / 0.05))
+        total_updates = sys.maxsize
     else:
-        total_updates = 10_000
+        total_updates = sys.maxsize
     total_updates = max(1, total_updates)
-    print(f"[StrongPPO] Planned full rollouts: {total_updates} | stages: "
+    goal = total_updates if max_steps else "open"
+    print(f"[StrongPPO] Planned full rollouts: {goal} | stages: "
           f"S1 [0,{args.stage1_frac:.0%}) S2 [{args.stage1_frac:.0%},{args.stage2_frac:.0%}) "
           f"S3 [{args.stage2_frac:.0%},100%]", flush=True)
 
@@ -817,21 +905,52 @@ def train(args: argparse.Namespace) -> Path:
     try:
         while update < total_updates and env.remaining_steps >= args.num_envs and not env.budget_exhausted:
             update += 1
-            progress = (update - 1) / total_updates
+            if plan_path.exists():
+                raw = plan_path.read_bytes()
+                if raw != last_raw:
+                    last_raw = raw
+                    try:
+                        new_plan = read_plan(raw)
+                        for fid, options in compile_drills(new_plan.get("drills", [])).items():
+                            if options and not any(pair[1] == fid for pair in matchups):
+                                raise ValueError(f"No training environments for opponent {fid}")
+                        if new_plan.get("selfplay") and not args.max_snapshots:
+                            raise ValueError("Self-play needs --max-snapshots > 0")
+                    except (ValueError, UnicodeError, RecursionError) as exc:
+                        print(f"Rejected plan: {exc}", flush=True)
+                    else:
+                        plan = new_plan
+                        pools = compile_drills(plan.get("drills", []))
+                        change = dict(update=update, steps=env.total_env_steps, plan=plan)
+                        changes.append(change)
+                        with (artifacts_dir/"changes.jsonl").open("a", encoding="utf8") as log:
+                            print(json.dumps(change, ensure_ascii=False), file=log)
+                        print("Applied", change, flush=True)
+            if plan.get("stop") and completed_updates:
+                stop_reason = "agent_stop"
+                break
+            progress = max((update - 1) / total_updates,
+                           env.wall_seconds / args.max_wall_sec if args.max_wall_sec else 0.)
+            progress = min(1., progress)
             progress_ref[0] = progress
             stage = stage_index(progress, args.stage1_frac, args.stage2_frac)
 
             # Snapshot management at stage 2 entry and periodically thereafter.
-            if stage >= 2 and not snap_added_stage2:
+            if args.max_snapshots and stage >= 2 and not snap_added_stage2:
                 add_snapshot(last_complete_state, update - 1)
                 snap_added_stage2 = True
                 print(f"[StrongPPO] Update {update}: entered stage 2, added snapshot "
                       f"u{update-1} (pool={snap_pool_ids})", flush=True)
-            if stage >= 2 and args.snapshot_every > 0 and update >= args.snapshot_start_update:
+            if args.max_snapshots and stage >= 2 and args.snapshot_every > 0 and update >= args.snapshot_start_update:
                 if (update - args.snapshot_start_update) % args.snapshot_every == 0:
                     sid = add_snapshot(last_complete_state, update - 1)
                     print(f"[StrongPPO] Update {update}: added snapshot {sid} (pool={snap_pool_ids})", flush=True)
 
+            if plan.get("selfplay", 0) and not snap_pool_ids and args.max_snapshots:
+                add_snapshot(last_complete_state, update - 1)
+            if update == 1:
+                for idx in range(args.num_envs):
+                    assign_opponent(idx, stage, update)
             # Evicted opponents may still be playing. Release them after their last game.
             active_ids = {val for kind, val in opp_assign if kind == "snap"}
             for sid in set(snap_models).difference(snap_pool_ids, active_ids):
@@ -842,11 +961,19 @@ def train(args: argparse.Namespace) -> Path:
 
             # Schedules.
             lr = args.lr_end + 0.5 * (args.lr - args.lr_end) * (1.0 + math.cos(math.pi * progress))
+            lr = plan.get("lr", lr)
             for pg in optimizer.param_groups:
                 pg["lr"] = lr
             ent_coef = args.ent_start + (args.ent_end - args.ent_start) * progress
             shape_coef = max(args.shape_min, 1.0 - progress * (1.0 - args.shape_min))
 
+            ent_coef = plan.get("entropy", ent_coef)
+            shape_coef = plan.get("shape", shape_coef)
+            # Constant across this rollout and its PPO recomputation only.
+            explore = plan.get("explore")
+            sampling_bias = torch.tensor(
+                [explore.get(str(i), 0.) for i in range(NUM_ACTIONS)], device=device, dtype=torch.float32
+            ) if explore else None
             obs_buf = np.zeros((steps_this_rollout, args.num_envs, OBS_DIM), dtype=np.float32)
             mask_buf = np.zeros((steps_this_rollout, args.num_envs, NUM_ACTIONS), dtype=bool)
             act_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.int64)
@@ -866,6 +993,7 @@ def train(args: argparse.Namespace) -> Path:
                     stop_reason = "wall_or_step_budget_reached"
                     break
 
+                tick = time.perf_counter()
                 obs_buf[t] = obs_p1
                 mask_buf[t] = mask_p1
                 h_buf[t] = h_p1.squeeze(0).detach().cpu().numpy()
@@ -874,15 +1002,26 @@ def train(args: argparse.Namespace) -> Path:
                     o1_t = torch.from_numpy(obs_p1).to(device)
                     m1_t = torch.from_numpy(mask_p1).to(device)
                     logits1, vals1, h_p1_next = model(o1_t, h_p1)
+                    if sampling_bias is not None:
+                        logits1 = logits1 + sampling_bias
                     dist1 = Categorical(logits=apply_action_mask(logits1, m1_t))
                     a1_t = dist1.sample()
                     logp1_t = dist1.log_prob(a1_t)
 
+                    a1_np = a1_t.cpu().numpy()
+                    act_buf[t] = a1_np
+                    logp_buf[t] = logp1_t.cpu().numpy()
+                    val_buf[t] = vals1.cpu().numpy()
+                    profile["policy"] += time.perf_counter() - tick
+                    tick = time.perf_counter()
                     a2 = np.zeros(args.num_envs, dtype=np.uint8)
                     # Builtin opponents per env.
                     for idx in range(args.num_envs):
                         kind, val = opp_assign[idx]
-                        if kind == "builtin":
+                        if kind == "drill":
+                            tape, offset = tapes[idx]
+                            a2[idx] = tape[(int(shaper.episode_frames[idx])+offset) % len(tape)]
+                        elif kind == "builtin":
                             bot = opponent_cache[(idx, val)]
                             a2[idx] = bot.act(obs_p2[idx], mask_p2[idx])
                             if bot.disqualified:
@@ -896,20 +1035,16 @@ def train(args: argparse.Namespace) -> Path:
                                 groups.setdefault(int(val), []).append(idx)
                         for sid, idxs in groups.items():
                             sm = snap_models[sid]
-                            idx_t = torch.tensor(idxs, dtype=torch.long, device=device)
                             o2_t = torch.from_numpy(obs_p2[idxs]).to(device)
                             m2_t = torch.from_numpy(mask_p2[idxs]).to(device)
                             h_sub = snap_hidden[sid][:, idxs, :].contiguous()
                             logits2, _, h2_next = sm(o2_t, h_sub)
                             a2_sp = Categorical(logits=apply_action_mask(logits2, m2_t)).sample().cpu().numpy()
-                            for j, idx in enumerate(idxs):
-                                a2[idx] = a2_sp[j]
+                            a2[idxs] = a2_sp
                             snap_hidden[sid][:, idxs, :] = h2_next
 
-                a1_np = a1_t.cpu().numpy()
-                act_buf[t] = a1_np
-                logp_buf[t] = logp1_t.cpu().numpy()
-                val_buf[t] = vals1.cpu().numpy()
+                profile["opponents"] += time.perf_counter() - tick
+                tick = time.perf_counter()
 
                 try:
                     next_o1, next_o2, dones, winners, dmg1, dmg2 = env.step_batch(a1_np, a2)
@@ -918,11 +1053,18 @@ def train(args: argparse.Namespace) -> Path:
                     stop_reason = f"budget_exhausted({exc})"
                     break
                 next_m1, next_m2 = env.action_masks_all()
-                rew_step = shaper.compute(next_o1, dmg1, dmg2, dones, winners, shape_coef)
+                profile["environment"] += time.perf_counter() - tick
+                rew_step = shaper.compute(next_o1, dmg1, dmg2, dones, winners, shape_coef, plan.get("connect",1.))
+                rew_step += (plan.get("damage_dealt",1.)-1.) * dmg1 / 100.
+                rew_step += signals.step(obs_p1, next_o1, dmg2, dones, plan)
+                if "damage_taken" in plan:
+                    rew_step -= (plan["damage_taken"] - 1.) * dmg2 / 250.
+                if "ko" in plan:
+                    rew_step += (plan["ko"] - 1.) * 8 * np.where(dones, (winners == 1).astype(int) - (winners == 2), 0)
                 # Early exploration bonus: reward triggering new offensive moves
                 # (strong for uryuu, whose slow zoner kit otherwise never gets
                 # sampled enough to discover its first hit). Annealed to zero.
-                if args.attempt_bonus_start > 0.0:
+                if args.attempt_bonus_start > 0.0 and plan.get("attempt",1.):
                     bonus_coef = args.attempt_bonus_start * max(0.0, 1.0 - progress / args.attempt_bonus_frac)
                     is_off = np.isin(a1_np, OFFENSIVE_ACTIONS)
                     is_uryuu = obs_p1[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
@@ -930,7 +1072,7 @@ def train(args: argparse.Namespace) -> Path:
                     # Uryuu keeps a tiny permanent exploration floor so its attack
                     # logits never vanish back into pure movement/NOOP behaviour.
                     coef = np.where(is_uryuu, bonus_coef + 0.05, bonus_coef * 0.15)
-                    rew_step = rew_step + coef * new_attempt
+                    rew_step = rew_step + plan.get("attempt",1.) * coef * new_attempt
                 prev_decision_action[:] = a1_np
                 rew_buf[t] = rew_step
                 done_buf[t] = dones.astype(np.float32)
@@ -943,11 +1085,19 @@ def train(args: argparse.Namespace) -> Path:
                     done_idxs = np.nonzero(dones)[0]
                     for idx in done_idxs:
                         kind, val = opp_assign[idx]
-                        key = str(val) if kind == "builtin" else f"snap:{val}"
+                        key = str(val) if kind != "snap" else f"snap:{val}"
                         won = int(winners[idx])
                         frames = float(shaper.episode_frames[idx])
                         record_outcome(key, won, int(frames), float(shaper.episode_dmg1[idx]),
                                        float(shaper.episode_dmg2[idx]))
+                        group = "/".join((*env.matchups[idx], env.map_ids[idx], "self" if kind == "snap" else key))
+                        row = outcomes.setdefault(group, dict(games=0, wins=0, losses=0, unresolved=0,
+                                                               frames=0, damage=0., received=0.))
+                        row["games"] += 1
+                        row[{1:"wins", 2:"losses"}.get(won, "unresolved")] += 1
+                        row["frames"] += int(frames)
+                        row["damage"] += float(shaper.episode_dmg1[idx])
+                        row["received"] += float(shaper.episode_dmg2[idx])
                         recent_ep_window.append((stage, won, int(frames), key, str(env.matchups[idx][0])))
                         shaper.reset_envs(np.array([idx]))
                         prev_decision_action[idx] = -1
@@ -960,6 +1110,9 @@ def train(args: argparse.Namespace) -> Path:
             if collected_t == 0:
                 break
 
+            ts, ids = np.nonzero(mask_buf[:collected_t].sum(-1) > 1)
+            np.add.at(actions, (fighter_idx[ids], act_buf[ts, ids]), 1)
+            tick = time.perf_counter()
             # PPO update (skip if budget just exhausted).
             upd_stats = {"pg": 0.0, "vf": 0.0, "ent": 0.0, "kl": 0.0, "clip": 0.0}
             if not hit_budget_mid_rollout and (args.max_wall_sec is None or env.wall_seconds < args.max_wall_sec):
@@ -994,12 +1147,15 @@ def train(args: argparse.Namespace) -> Path:
                     ret,
                     device,
                     args,
-                    ent_coef=ent_coef,
+                    ent_coef=ent_coef, sampling_bias=sampling_bias,
                 )
                 completed_updates += 1
                 last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
                 if args.checkpoint_interval > 0 and completed_updates % args.checkpoint_interval == 0:
-                    torch.save(last_complete_state, artifacts_dir / "checkpoint_latest.pt")
+                    checkpoint = artifacts_dir / "checkpoint_latest.pt"
+                    torch.save(last_complete_state, checkpoint.with_suffix(".tmp"))
+                    checkpoint.with_suffix(".tmp").replace(checkpoint)
+            profile["optimizer"] += time.perf_counter() - tick
 
             # Periodic logging.
             if update % args.log_every == 0 or update == 1 or hit_budget_mid_rollout or update == total_updates:
@@ -1018,7 +1174,7 @@ def train(args: argparse.Namespace) -> Path:
                     for f in ROSTER
                 }
                 print(
-                    f"  U{update:4d}/{total_updates} S{stage} done={completed_updates:4d} | "
+                    f"  U{update:4d}/{goal} S{stage} done={completed_updates:4d} | "
                     f"steps={env.total_env_steps:10,d} | SPS={sps:8,.0f} | recWR={wr:5.1f}% unres={unres:4.1f}% "
                     f"frm={avg_fr:6.0f} | lr={lr:.1e} ent={ent_coef:.3f} shape={shape_coef:.2f} | "
                     f"pg={upd_stats.get('pg', 0.0):.3f} vf={upd_stats.get('vf', 0.0):.2f} "
@@ -1036,9 +1192,19 @@ def train(args: argparse.Namespace) -> Path:
                     "p2_wins": env.p2_wins, "draws": env.draws,
                     "opponent_ema": {k: round(v, 3) for k, v in sorted(opp_ema.items())},
                     "snapshot_pool": list(snap_pool_ids),
+                    "plan": plan, "seconds": profile, "decision_frames": int(actions.sum()),
+                    "signals": signals.counts, "decision_actions": dict(zip(ROSTER, actions.tolist())), "breakdown": outcomes,
                 }
+                data = json.dumps(log_rec, ensure_ascii=False)
                 with metrics_path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(log_rec, ensure_ascii=False) + "\n")
+                    print(data, file=f)
+                # A simultaneous Windows reader may briefly deny rename.
+                tmp = latest.with_suffix(".tmp")
+                tmp.write_text(data, encoding="utf8")
+                try:
+                    tmp.replace(latest)
+                except PermissionError:
+                    pass
 
             # Periodic in-process deterministic evaluation.
             if args.eval_every > 0 and (update % args.eval_every == 0 or update == total_updates) and not hit_budget_mid_rollout:
@@ -1091,8 +1257,9 @@ def train(args: argparse.Namespace) -> Path:
         deterministic=args.deterministic_eval,
     )
     # Final in-process eval of the frozen final weights (argmax).
-    final_eval = evaluate_policy(model, device, ALL_OPPONENT_SPECS, seeds_per_pair=1, use_argmax=True)
-    print("[StrongPPO] Final in-process eval (argmax, 16 matchups x 1 seed):", flush=True)
+    final_eval = {} if args.skip_final_eval else evaluate_policy(model, device, ALL_OPPONENT_SPECS, seeds_per_pair=1, use_argmax=True)
+    if not args.skip_final_eval:
+        print("[StrongPPO] Final in-process eval (argmax, 16 matchups x 1 seed):", flush=True)
     for k, v in final_eval.items():
         print(f"    {k}: wr={v['win_rate']:.1f}% decided={v['decided_win_rate']:.1f}% "
               f"unres={v['unresolved']} avg_frames={v['avg_frames']:.0f} "
@@ -1119,6 +1286,13 @@ def train(args: argparse.Namespace) -> Path:
             "completed_updates": completed_updates,
             "policy_changed": policy_changed,
             "training_args": vars(args),
+            "policy_pt_sha256": compute_file_sha256(out_dir / "policy.pt"),
+            **({"cumulative_env_steps": prior_steps + env.total_env_steps,
+                "cumulative_wall_seconds": prior_wall + env.wall_seconds}
+               if not init_sha or prior_steps else {}),
+            "init_checkpoint_sha256": init_sha, "changes": changes,
+            "signals": signals.counts, "decision_actions": dict(zip(ROSTER, actions.tolist())),
+            "breakdown": outcomes, "profile_seconds": profile, "map_ids_by_env": env.map_ids,
             "opponent_pool": {
                 "stage1": STAGE1_POOL,
                 "stage1_uryuu_early": STAGE1_POOL_URYUU,
@@ -1136,6 +1310,9 @@ def train(args: argparse.Namespace) -> Path:
             "snapshot_pool_final": snap_pool_ids,
             "snapshot_ids_created": sorted(snap_created),
             "final_eval_argmax": final_eval,
+            "drills_sha256": hashlib.sha256(
+                Path(sys.modules[compile_drills.__module__].__file__).read_bytes().replace(b"\r\n", b"\n")
+            ).hexdigest(),
             "trainer_sha256": hashlib.sha256(
                 Path(__file__).read_bytes().replace(b"\r\n", b"\n")
             ).hexdigest(),
@@ -1171,7 +1348,12 @@ def main() -> None:
     p.add_argument("--seq-len", type=int, default=32)
     p.add_argument("--num-envs", type=int, default=64)
     p.add_argument("--rollout-len", type=int, default=256)
-    p.add_argument("--total-steps", type=int, default=10_485_760)
+    p.add_argument("--total-steps", type=int)
+    p.add_argument("--decision-only", action="store_true")
+    p.add_argument("--skip-final-eval", action="store_true")
+    p.add_argument("--init-policy", help="Own policy.pt or checkpoint (new optimizer, same hidden size)")
+    p.add_argument("--opponent-fighter", choices=ROSTER)
+    p.add_argument("--fighter-weights", nargs=4, type=float, help="P1 weights in order " + str(ROSTER))
     p.add_argument("--max-wall-sec", type=float, default=None)
     p.add_argument("--until-interrupt", action="store_true")
     p.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
@@ -1203,6 +1385,8 @@ def main() -> None:
     p.add_argument("--reexport-only", action="store_true",
                    help="Only export policy.pt from --artifacts-dir as ONNX+manifest into --out-dir/--name")
     args = p.parse_args()
+    if args.total_steps is None and args.max_wall_sec is None and not args.until_interrupt:
+        args.total_steps = 10_485_760
 
     if args.reexport_only:
         src = Path(args.artifacts_dir) / "policy_final.pt"

@@ -19,7 +19,7 @@ def run(root):
     (root / "viewer").mkdir()
     for page in ("dashboard.html", "index.html"):
         shutil.copyfile(source / "viewer" / page, root / "viewer" / page)
-    shutil.copytree(source / "submissions" / "ppo_gru_baseline", root / "submissions" / "ppo_gru_baseline")
+    shutil.copytree(source / "tests/legacy_models" / "ppo_gru_baseline", root / "submissions" / "ppo_gru_baseline")
     svc = ArenaHubService(root)
     cup = svc.results_dir / "browser-fixture"
     res = TournamentRunner(
@@ -68,6 +68,11 @@ def run(root):
             expect(page.locator("#lbTableHost")).to_contain_text(
                 f"小局 {leader['round_wins']}胜 / {leader['round_losses']}负 / {leader['round_draws']}平 · "
                 f"未决 {leader.get('unresolved_rounds','未记录')}")
+            page.locator("[data-tsub=coverage]").click()
+            expect(page.locator("#coverageHost")).to_contain_text("局核验通过", timeout=30000)
+            page.locator("#coverageHost button").first.click()
+            expect(page.locator("#move0")).to_contain_text("GUARD")
+            page.locator("[data-tsub=overview]").click()
             # Test interactive bot subset filtering chip + fixed BT anchor rescoring
             expect(page.locator("#tournFilterBar")).to_be_visible()
             expect(page.locator("#tournFilterChips .bot-chip")).to_have_count(3)
@@ -190,7 +195,8 @@ def run(root):
             page.locator("#newTournName").fill("browser-invalid-track")
             page.locator("#newTournTrack").select_option("pure_rl")
             page.locator("#btnStartTourn").click()
-            expect(page.locator("#tournJobStatus")).to_contain_text("失败", timeout=30000)
+            expect(page.locator("#tournJobStatus")).to_contain_text("启动失败 · 当前赛道请至少勾选 2 个选手")
+            expect(page.locator("#scheduleHint")).to_contain_text("共 0 场 BO3")
             page.locator("#newTournName").fill("browser-stop")
             page.locator("#newTournTrack").select_option("open")
             page.locator("#newTournWorkers").select_option("1")

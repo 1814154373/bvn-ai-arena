@@ -21,6 +21,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from .seat_catalog import catalog, seats, freeze, directory
 from .arena import TournamentRunner, _fighter_max_hp_map, play_match
 from .bot_api import historical_submission_reason, load_bot_from_spec, validate_strict_action
 from .budget import verify_training_receipt
@@ -36,7 +37,10 @@ from .constants import (
 )
 from .env import BvnDualEnv
 from .replay import expand_replay
+from .coverage_stats import measure
+from collections import Counter
 from .scoring import (
+    STRONG,
     compute_4x4_fighter_matrix,
     compute_tactical_profiles,
     rescore_tournament_payload,
@@ -97,6 +101,8 @@ class ArenaHubService:
             self.root = Path(os.environ.get("BVN_ARENA_HOME", default_home)).expanduser().resolve()
         self.submissions_dir = self.root / "submissions"
         self.results_dir = self.root / "results"
+        self._analysis_lock = threading.Lock()
+        self._analysis = {}
         self.rules = competition_rules(self.data_dir)
         self.max_hp_map = _fighter_max_hp_map(self.data_dir)
 
@@ -131,6 +137,7 @@ class ArenaHubService:
             if ent.get("name") and ent.get("spec"):
                 spec_map[str(ent["name"])] = str(ent["spec"])
 
+        replay_root = self._board(self.results_dir / t_id).parent.relative_to(self.root)
         matches = raw.get("matches", [])
         norm_matches: list[dict[str, Any]] = []
         agg_extra: dict[str, dict[str, Any]] = {}
@@ -158,7 +165,7 @@ class ArenaHubService:
             mm = dict(m)
             mm["match_index"] = idx
             if raw.get("series") is not None and mm.get("replay_path"):
-                mm["replay_path"] = (Path("results") / t_id / mm["replay_path"]).as_posix()
+                mm["replay_path"] = (replay_root / mm["replay_path"]).as_posix()
 
             f1 = str(mm.get("p1_fighter", "ichigo"))
             f2 = str(mm.get("p2_fighter", "naruto"))
@@ -272,13 +279,24 @@ class ArenaHubService:
         )
         return out
 
+    def _board(self, child):
+        direct = child/"leaderboard.json"
+        if direct.is_file() or not child.name.startswith(("cup_", "h2h_")):
+            return direct
+        nested = child/"_matches"
+        return nested/"leaderboard.json" if directory(nested) else direct
+
     def list_tournaments(self) -> dict[str, Any]:
         tournaments: list[dict[str, Any]] = []
+        unfinished = []
         if self.results_dir.is_dir():
             for child in self.results_dir.iterdir():
                 if not child.is_dir():
                     continue
-                lb_file = child / "leaderboard.json"
+                lb_file = self._board(child)
+                if directory(child) and (child/"league.pending").is_file():
+                    unfinished.append(child.name)
+                    continue
                 if not lb_file.is_file():
                     continue
                 try:
@@ -321,7 +339,7 @@ class ArenaHubService:
                         "updated_at": datetime.fromtimestamp(rp.stat().st_mtime).strftime("%Y-%m-%d %H:%M"),
                     }
                 )
-        return {"tournaments": tournaments, "standalone_replays": standalone_replays}
+        return {"tournaments": tournaments, "standalone_replays": standalone_replays, "unfinished": sorted(unfinished)}
 
     def get_tournament(
         self,
@@ -332,9 +350,9 @@ class ArenaHubService:
         anchor: str | None = None,
         bootstrap: int = 300,
     ) -> dict[str, Any]:
-        if not t_id or "/" in t_id or "\\" in t_id or Path(t_id).name != t_id or t_id in (".", ".."):
+        if not t_id or ":" in t_id or "/" in t_id or "\\" in t_id or Path(t_id).name != t_id or t_id in (".", ".."):
             raise FileNotFoundError(f"Tournament '{t_id}' not found")
-        lb_file = self.results_dir / t_id / "leaderboard.json"
+        lb_file = self._board(self.results_dir / t_id)
         if not lb_file.is_file():
             raise FileNotFoundError(f"Tournament '{t_id}' not found")
         raw = json.loads(lb_file.read_text(encoding="utf-8"))
@@ -350,6 +368,58 @@ class ArenaHubService:
             rescored["id"] = t_id
             return rescored
         return norm
+
+    def _read_archive(self, rp, expected_digest):
+        candidate = (self.root / str(rp)).resolve()
+        if not candidate.is_relative_to(self.results_dir.resolve()) or not candidate.name.endswith(
+            (".replay.json", ".replay.json.gz")
+        ):
+            raise ValueError("Invalid replay path")
+        if not candidate.is_file():
+            raise ValueError("Original replay unavailable")
+        blob = candidate.read_bytes()
+        if expected_digest and hashlib.sha256(blob).hexdigest() != expected_digest:
+            raise ValueError("Official replay digest mismatch")
+        text = (gzip.decompress(blob) if candidate.suffix == ".gz" else blob).decode("utf-8")
+        return text
+
+    def coverage(self, t_id):
+        matches = self.get_tournament(t_id)["matches"]
+        groups = {}
+        skipped = 0
+        enabled = {f: sorted(k for k, v in json.loads(
+            (self.data_dir/"fighters"/(f+".json")).read_text("utf8"))["moves"].items()
+            if v.get("enabled", True)) for f in ROSTER}
+        for m in matches:
+            digest = m.get("replay_sha256")
+            if not digest or not m.get("replay_path"):
+                skipped += 1
+                continue
+            replay = json.loads(self._read_archive(m["replay_path"], digest))
+            with self._analysis_lock:
+                if digest not in self._analysis:
+                    legal = [[0]*NUM_ACTIONS for _ in range(2)]
+                    replay.pop("frames", None)
+                    full = expand_replay(replay, data_dir=self.data_dir, legal_counts=legal)
+                    if len(full["frames"]) != len(full["actions"])+1:
+                        raise ValueError("Incomplete replay")
+                    rows = []
+                    for i in range(2):
+                        player = full[f"p{i+1}"]
+                        row = measure(full["frames"],full["stats"],i,full["actions"])
+                        row["legal"] = dict(enumerate(legal[i]))
+                        rows.append((player["bot_name"], player["fighter_id"], row))
+                    if len(self._analysis)>=8192:
+                        self._analysis.pop(next(iter(self._analysis)))
+                    self._analysis[digest] = rows
+                for bot, fighter, info in self._analysis[digest]:
+                    group = groups.setdefault((bot,fighter), {k:Counter() for k in info})
+                    peak = max(group["stats"]["peak"], info["stats"]["peak"])
+                    for key, values in info.items():
+                        group[key].update(values)
+                    group["stats"]["peak"] = peak
+        return dict(games=len(matches)-skipped, skipped=skipped, enabled=enabled,
+                    rows=[dict(bot=b,fighter=f,**v) for (b,f),v in sorted(groups.items())])
 
     def list_maps(self) -> dict[str, Any]:
         return {"maps": list_available_maps(self.data_dir, include_hidden=True)}
@@ -383,8 +453,8 @@ class ArenaHubService:
 
         if self.results_dir.is_dir():
             for child in sorted(self.results_dir.iterdir()):
-                lb_file = child / "leaderboard.json"
-                if not lb_file.is_file():
+                lb_file = self._board(child)
+                if (child/"league.pending").is_file() or not lb_file.is_file():
                     continue
                 try:
                     t_data = self._normalize_tournament_payload(
@@ -558,6 +628,17 @@ class ArenaHubService:
                     }
                 )
 
+        training = list(catalog(self.root, self.data_dir))
+        for t in training:
+            if not t["ready"]:
+                continue
+            name = t["name"]
+            submissions.append(dict(id=name, name=name, spec="seat:"+name, kind="submission",
+                benchmark_tier=None, track="pure_rl", arch=str(t.get("arch","onnx")),
+                receipt_valid=True, receipt_message="已冻结，收据和权重校验通过",
+                training_env_steps=t.get("steps"), training_wall_sec=t.get("seconds"),
+                training_curve=t["history"][-1]["curve"] if t["history"] else [],
+                training_meta=t["meta"], evolution_curve=[], notes_md=t["notes"], career=pack_career(name)))
         builtins: list[dict[str, Any]] = []
         has_strong_rl = any(s["benchmark_tier"] for s in submissions)
         for bname, spec, desc in BUILTIN_SPECS:
@@ -584,6 +665,7 @@ class ArenaHubService:
             )
 
         return {
+            "training": training,
             "submissions": submissions,
             "builtins": builtins,
             "strong_benchmark_ready": has_strong_rl,
@@ -605,17 +687,7 @@ class ArenaHubService:
             if "series" in tournament and not expected_digest:
                 raise ValueError("Missing official replay digest")
         if rp:
-            candidate = (self.root / str(rp)).resolve()
-            if not candidate.is_relative_to(self.results_dir.resolve()) or not candidate.name.endswith(
-                (".replay.json", ".replay.json.gz")
-            ):
-                raise ValueError("Invalid replay path")
-            if not candidate.is_file():
-                raise ValueError("Original replay unavailable")
-            blob = candidate.read_bytes()
-            if expected_digest and hashlib.sha256(blob).hexdigest() != expected_digest:
-                raise ValueError("Official replay digest mismatch")
-            text = (gzip.decompress(blob) if candidate.suffix == ".gz" else blob).decode("utf-8")
+            text = self._read_archive(rp, expected_digest)
             parsed_rep = json.loads(text)
             if parsed_rep.get("format_version") == "bvn_replay_compact_v1" and "frames" not in parsed_rep:
                 parsed_rep = expand_replay(parsed_rep, data_dir=self.data_dir)
@@ -646,6 +718,12 @@ class ArenaHubService:
     def _resolve_spec_pair(self, spec: str) -> tuple[str, str]:
         if spec in _ALL_ALLOWED_BUILTIN_SPECS:
             return spec, spec
+        if spec.startswith("seat:"):
+            for work, left in seats(self.root):
+                if spec == "seat:"+work.name and not left:
+                    target, _, _ = freeze(self.root, work, self.data_dir)
+                    return str(target), spec
+            raise ValueError("席位尚未截止或不存在")
         p = (self.root / spec).resolve()
         if p.parent != self.submissions_dir.resolve() or not p.is_dir():
             raise ValueError("Choose an installed submission or listed built-in bot")
@@ -657,11 +735,31 @@ class ArenaHubService:
         return self._resolve_spec_pair(spec)[0]
 
     def start_tournament_job(self, req: dict[str, Any]) -> dict[str, Any]:
+        resume = req.get("resume", False)
+        if resume:
+            name = str(req.get("name", ""))
+            if not re.fullmatch(r"[a-zA-Z0-9_\-一-鿿]+", name) or name.startswith("_") or name.endswith("_"):
+                raise ValueError("无效赛事名称")
+            saved = self.results_dir/name
+            if not directory(saved) or not (saved/"league.pending").is_file():
+                raise ValueError("找不到未完成总赛")
+            req = json.loads((saved/"league.pending").read_text("utf8"))
+            if req.get("name") != name or req.get("track") != "league":
+                raise ValueError("无效总赛配置")
         unknown = set(req) - {"name", "bots", "track", "seeds", "fighters", "maps", "workers", "replay_mode", "anchor"}
         if unknown:
             raise ValueError("Unsupported tournament option(s); official rules are fixed: "
                              + ", ".join(sorted(unknown)))
         bots = [str(b) for b in req.get("bots", [])]
+        league = req.get("track") == "league"
+        if league:
+            refs = [spec for _,spec,_ in BUILTIN_SPECS] + ["submissions/"+STRONG]
+            entrants = [b for b in bots if b not in refs]
+            if not entrants or not all(b.startswith("seat:") for b in entrants):
+                raise ValueError("总榜至少需要一名已截止并通过收据校验的参赛 AI")
+            bots = entrants + refs
+        if len(set(bots)) != len(bots):
+            raise ValueError("参赛名单重复")
         if len(bots) < 2:
             raise ValueError("请至少选择 2 个参赛 Bot")
         name_raw = str(req.get("name") or f"cup_{datetime.now().strftime('%Y%m%d_%H%M%S')}")
@@ -677,26 +775,36 @@ class ArenaHubService:
             raise ValueError("Invalid replay_mode")
         anchor = str(req["anchor"]).strip() if req.get("anchor") else None
 
+        if league:
+            track, anchor = "open", STRONG
+            resolved_maps = resolved_maps or resolve_map_pool("all", data_dir=self.data_dir)
         if track not in {"open", "pure_rl"} or not fighters or any(f not in ROSTER for f in fighters):
             raise ValueError("Invalid track or fighters")
         if len(set(fighters)) != len(fighters):
             raise ValueError("Roster contains duplicate fighters")
         out_dir = self.results_dir / safe_name
-        if out_dir.exists() and any(out_dir.iterdir()):
+        if not resume and out_dir.exists() and any(out_dir.iterdir()):
             raise ValueError("Tournament output directory must be empty")
         resolved_pairs = [self._resolve_spec_pair(b) for b in bots]
         resolved_bots = [r for r, _ in resolved_pairs]
+        if league:
+            for resolved, public in resolved_pairs:
+                if not public.startswith("builtin:"):
+                    verify_training_receipt(resolved, data_dir=self.data_dir)
         spec_labels = {r: pub for r, pub in resolved_pairs}
         job_id = uuid.uuid4().hex[:10]
         job = {
             "job_id": job_id,
             "tournament_id": safe_name,
+            "league": league,
             "status": "running",
             "started_at": time.time(),
             "error": None,
         }
         stop = threading.Event()
         with self._jobs_lock:
+            if any(j["status"] == "running" for j in self._jobs.values()):
+                raise ValueError("已有赛事在运行，请等待结束")
             self._jobs[job_id] = job
             self._stops[job_id] = stop
 
@@ -706,7 +814,30 @@ class ArenaHubService:
 
         def _worker() -> None:
             try:
+                if league:
+                    import subprocess
+                    import sys
+                    for resolved, public in resolved_pairs:
+                        if public.startswith("builtin:"):
+                            continue
+                        if stop.is_set():
+                            with self._jobs_lock:
+                                job["status"] = "aborted"
+                            return
+                        job["phase"] = "验收 " + public
+                        check = subprocess.run([sys.executable, "-I", "-m", "bvn_arena.cli", "validate",
+                                                resolved, "--track", "pure_rl"], capture_output=True,
+                                               timeout=120, encoding="utf8", errors="replace",
+                                               creationflags=getattr(subprocess,"CREATE_NO_WINDOW",0))
+                        if check.returncode:
+                            raise ValueError(f"{public} 验收失败 {(check.stderr or check.stdout)[-400:]}")
+                if league and not resume:
+                    out_dir.mkdir(parents=True, exist_ok=True)
+                    with (out_dir/"league.pending").open("x", encoding="utf8") as handle:
+                        json.dump(dict(req, name=safe_name), handle, ensure_ascii=False)
+                job["phase"] = "恢复已完成对局" if resume else "启动裁判"
                 runner = TournamentRunner(
+                    resume=bool(resume),
                     bots=resolved_bots,
                     fighters=fighters,
                     seeds_per_pair=seeds,
@@ -722,6 +853,8 @@ class ArenaHubService:
                     anchor=anchor,
                 )
                 result = runner.run(progress=progress, abort=stop.is_set)
+                if league and result["status"] == "finished":
+                    (out_dir/"league.pending").unlink(missing_ok=True)
                 with self._jobs_lock:
                     self._jobs[job_id]["status"] = "aborted" if result["status"] == "aborted" else "done"
                     self._jobs[job_id]["finished_at"] = time.time()
@@ -1087,11 +1220,17 @@ def make_handler(service: ArenaHubService):
                         {"ok": True, "project_root": str(service.root), "roster": list(ROSTER)},
                     )
                     return
+                if path == "/api/training":
+                    self._send_json(HTTPStatus.OK, {"training": list(catalog(service.root, service.data_dir))})
+                    return
                 if path == "/api/bots":
                     self._send_json(HTTPStatus.OK, service.list_bots())
                     return
                 if path == "/api/maps":
                     self._send_json(HTTPStatus.OK, service.list_maps())
+                    return
+                if path.startswith("/api/coverage/"):
+                    self._send_json(HTTPStatus.OK, service.coverage(urllib.parse.unquote(path[14:])))
                     return
                 if path == "/api/tournaments":
                     self._send_json(HTTPStatus.OK, service.list_tournaments())

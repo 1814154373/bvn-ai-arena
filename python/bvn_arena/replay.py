@@ -28,7 +28,7 @@ def _reset_from_archive(env: BvnDualEnv, replay: dict, data_dir) -> None:
     env.reset(replay["seed"], *qi)
 
 
-def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
+def expand_replay(replay: dict[str, Any], data_dir=None, *, legal_counts=None) -> dict[str, Any]:
     """Deterministically reconstruct full per-frame snapshots from a compact replay."""
     if "frames" in replay and isinstance(replay["frames"], list) and replay["frames"]:
         return replay
@@ -61,6 +61,10 @@ def expand_replay(replay: dict[str, Any], data_dir=None) -> dict[str, Any]:
             type(a) is not int or not 0 <= a < NUM_ACTIONS for a in pair
         ):
             raise ValueError("Invalid input sequence or input after terminal frame")
+        if legal_counts is not None:
+            for counts, mask in zip(legal_counts, env._core.current_action_masks()):
+                for k, enabled in enumerate(mask):
+                    counts[k] += enabled
         _, _, _, _, done, _ = env.step(*pair)
     rebuilt = json.loads(env.export_replay_json(replay["p1"]["bot_name"], replay["p2"]["bot_name"]))
     expanded = dict(replay)

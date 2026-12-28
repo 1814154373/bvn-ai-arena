@@ -381,6 +381,45 @@ def compute_tactical_profiles(
     return raw
 
 
+STRONG = "strong_rl_benchmark"
+
+
+def rank_final_elo(rows, series):
+    """Replay a stable mixed schedule so execution order and worker count do not affect Elo."""
+    import random
+    ratings = {row["bot"]: 0.0 for row in rows}
+    if STRONG not in ratings:
+        raise ValueError("总榜必须保留强基准")
+    # Resume may allocate new series IDs. Fixture identity remains stable.
+    games = sorted(series, key=lambda g: tuple(g.get(k, "") for k in
+                   ("map_id", "seed", "p1_bot", "p2_bot", "p1_fighter", "p2_fighter")))
+    random.Random(42).shuffle(games)
+    edges = {name: set() for name in ratings}
+    for game in games:
+        if game["winner"] not in (1, 2):
+            continue
+        a, b = game["p1_bot"], game["p2_bot"]
+        edges[a].add(b)
+        edges[b].add(a)
+        expected = 1 / (1 + 10 ** ((ratings[b] - ratings[a]) / 400))
+        delta = 16 * (float(game["winner"] == 1) - expected)
+        ratings[a] += delta
+        ratings[b] -= delta
+    connected, pending = {STRONG}, [STRONG]
+    while pending:
+        for name in edges[pending.pop()] - connected:
+            connected.add(name)
+            pending.append(name)
+    for row in rows:
+        bot = row["bot"]
+        row["elo"] = round(ratings[bot] - ratings[STRONG], 1) if bot in connected else None
+        row["elo_anchor"] = STRONG
+    rows.sort(key=lambda r: (r["elo"] is None, -(r["elo"] or 0), r["bot"]))
+    for i, row in enumerate(rows):
+        row["rank"] = (None if row["elo"] is None or not edges[STRONG] else
+                       rows[i-1]["rank"] if i and rows[i-1]["elo"] == row["elo"] else i+1)
+
+
 def rank_leaderboard(rows: list[dict[str, Any]]) -> None:
     """Rank all scheduled results. An unresolved BO3 cannot erase a loss from the denominator."""
     def key(row):
@@ -425,6 +464,8 @@ def rescore_tournament_payload(
         for m in orig_matches
         if str(m.get("p1_bot", "")) in kept_set and str(m.get("p2_bot", "")) in kept_set
     ]
+    if raw.get("rating_system") == "elo":
+        anchor = STRONG
     orig_series = raw.get("series")
     has_series = isinstance(orig_series, list)
     filtered_series = (
@@ -696,7 +737,10 @@ def rescore_tournament_payload(
         )
         new_lb.append(new_row)
 
-    rank_leaderboard(new_lb)
+    if raw.get("rating_system") == "elo":
+        rank_final_elo(new_lb, filtered_series)
+    else:
+        rank_leaderboard(new_lb)
 
     h2h_matrix: dict[str, dict[str, float]] = {}
     for a in kept_bots:

@@ -94,6 +94,7 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
         opp_bot = SandboxedBotWrapper(load_bot_from_spec(opp_spec), timeout_ms=float("inf"))
         per_f = {f: {"games": 0, "wins": 0, "losses": 0, "draws": 0, "unresolved": 0,
                      "series": 0, "series_wins": 0, "frames": 0.0} for f in ROSTER}
+        series_rows = []
         sw = sl = su = 0
         gw = gl = gd = gu = 0
         frames_sum = 0.0
@@ -106,10 +107,12 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                     game_seed = pair_seed
                     our_wins = opp_wins = 0
                     carry = (None, None)
+                    events = []
                     for g in range(3):
                         side = (first_side + g) % 2
                         game_seed += 1
                         res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry, PUBLIC_MAPS[map_index])
+                        events.append(dict(side=side, result=res, frames=frames, dealt=float(df), received=float(da)))
                         frames_sum += frames
                         dmg_for_sum += df
                         dmg_against_sum += da
@@ -133,6 +136,9 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                             break  # technical abort ends the series
                         if our_wins >= 2 or opp_wins >= 2 or g == 2:
                             break
+                    series_rows.append(dict(seed=seed, map=PUBLIC_MAPS[map_index], first_side=first_side,
+                                            us=f1, them=f2, games=events,
+                                            outcome="win" if our_wins >= 2 else "loss" if opp_wins >= 2 else "unresolved"))
                     per_f[f1]["series"] += 1
                     if our_wins >= 2:
                         sw += 1
@@ -144,6 +150,7 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
         total_games = gw + gl + gd + gu
         total_series = sw + sl + su
         report["opponents"][opp_spec] = {
+            "series_rows": series_rows,
             "series": total_series, "series_wins": sw, "series_losses": sl,
             "series_unresolved": su,
             "series_win_rate": round(sw / max(1, total_series) * 100.0, 2),

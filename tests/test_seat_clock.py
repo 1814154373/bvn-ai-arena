@@ -62,9 +62,11 @@ def test_roster_and_rules(tmp_path, monkeypatch):
     assert not calls
     monkeypatch.setattr(time, "time", lambda: 9000)
     seat.cup(names)
-    assert len(calls) == 4 and "tournament" in calls[-1]
+    assert len(calls) == 5 and "tournament" in calls[-1]
     bots = calls[-1][calls[-1].index("--bots")+1:calls[-1].index("--out")]
-    assert [Path(b).name for b in bots] == names
+    assert bots[-3:-1] == ["builtin:VERY_HARD", "builtin:HELL"]
+    assert Path(bots[-1]).name == calls[-1][calls[-1].index("--anchor")+1] == seat.BENCH_NAME
+    assert [Path(b).name for b in bots[:-3]] == names
     assert all(not (Path(b)/"bot.py").exists() for b in bots)
 
 
@@ -90,3 +92,24 @@ time.sleep(20)"""
         assert (seat.ROOT/"trial"/(name+".started")).exists()
         assert not (seat.ROOT/"trial"/(name+".late")).exists()
         print("deadline, child termination and lockout passed")
+
+
+def test_shared_transport_requires_correct_token(tmp_path, monkeypatch):
+    monkeypatch.setattr(seat, "ROOT", tmp_path)
+    monkeypatch.setattr(seat, "CLOCK_DIR", tmp_path)
+
+    def prepare(name, session):
+        assert session
+        (tmp_path/(name+".id")).touch()
+
+    monkeypatch.setattr(seat, "prepare", prepare)
+    def issue():
+        return seat.dispatch("harness", "BVN_NEW", True)["content"][0]["text"].splitlines()[1]
+    first, second = issue(), issue()
+    assert first != second
+    assert seat.dispatch("harness", "BVN_CLOCK", True)["isError"]
+    assert seat.dispatch("other", first+"\nBVN_CLOCK", True)["isError"]
+    assert seat.dispatch("harness", first[:-2]+"zz\nBVN_CLOCK", True)["isError"]
+    for header in (first, second):
+        text = seat.dispatch("harness", header+"\nBVN_CLOCK", True)["content"][0]["text"]
+        assert text.startswith("harness_"+header[8:16]) and "尚未开始" in text
