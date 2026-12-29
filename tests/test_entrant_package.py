@@ -15,6 +15,8 @@ def test_source_kit_excludes_local_files_and_rejects_private_labels(tmp_path):
     with pytest.raises(FileExistsError):
         pack.package(archive)
     with ZipFile(archive) as kit:
+        for name in ("LICENSE", "NOTICE"):
+            assert kit.read(name) == (root / name).read_bytes()
         kit.extractall(tmp_path / "tree")
         expected = set(kit.namelist())
         assert {p for p in expected if p.startswith("data/maps/")} == {

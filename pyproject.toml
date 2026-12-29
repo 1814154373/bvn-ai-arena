@@ -6,6 +6,8 @@ build-backend = "maturin"
 name = "bvn-ai-arena"
 version = "0.1.0"
 description = "BVN-inspired deterministic 2D fighting game benchmark & AI Agent RL tournament arena"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.11"
 dependencies = [
     "numpy>=1.26",

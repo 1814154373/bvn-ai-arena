@@ -23,7 +23,7 @@ def make_checkout(dest, *, variant):
     # Allow-list sources; do not copy the user's optional viewer assets, models,
     # credentials, build tree, .git directory or installed native modules.
     manifest = [
-        ".cargo/config.toml", "pyproject.toml", "README.md",
+        ".cargo/config.toml", "pyproject.toml", "README.md", "LICENSE", "NOTICE",
         "crates/bvn-core/Cargo.toml", "crates/bvn-core/Cargo.lock", "crates/bvn-core/build.rs",
         "viewer/dashboard.html", "viewer/index.html",
     ]
@@ -71,6 +71,10 @@ def main():
             wheels = list(out.glob("*.whl"))
             assert len(wheels) == 1, wheels
             with zipfile.ZipFile(wheels[0]) as z:
+                info = next(p.rsplit("/", 1)[0] for p in z.namelist() if p.endswith(".dist-info/METADATA"))
+                assert b"License-Expression: Apache-2.0" in z.read(f"{info}/METADATA").splitlines()
+                for filename in ("LICENSE", "NOTICE"):
+                    assert z.read(f"{info}/licenses/{filename}") == (root/filename).read_bytes()
                 expected = {p.relative_to(root).as_posix(): p.read_bytes()
                             for p in list((root/"data").rglob("*.json")) +
                             [root/"viewer/index.html", root/"viewer/dashboard.html"]}

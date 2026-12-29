@@ -4,7 +4,7 @@
 
 项目参考《死神 vs 火影》竞技版的格斗机制。Rust 内核负责 60 Hz 仿真，Python 提供向量化训练环境、ONNX 推理和比赛裁判。浏览器看板与 Windows 桌面客户端共用本机服务。训练和比赛可以无界面运行。
 
-[参赛指南](docs/参赛指南.md) · [AI 任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md) · [技术规格](starter_kit/SPEC.md) · [训练诊断](starter_kit/DIAGNOSTICS.md) · [持续集成](https://github.com/1814154373/bvn-ai-arena/actions/workflows/ci.yml)
+[参赛指南](docs/参赛指南.md) · [AI 任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md) · [技术规格](starter_kit/SPEC.md) · [训练诊断](starter_kit/DIAGNOSTICS.md) · [持续集成](https://github.com/1814154373/bvn-ai-arena/actions/workflows/ci.yml) · [Apache-2.0](LICENSE)
 
 | 想做什么 | 从哪里开始 |
 | --- | --- |
@@ -177,3 +177,9 @@ uv run --no-sync bvn-arena bench --maps public --num-envs 64 --steps 2000
 | [源码与本地媒体](docs/源码基线.md) · [安装包验收](docs/安装包验收.md) | 仓库内容、可选资源与构建检查 |
 
 仓库不分发原游戏、图集、音频、桌面 EXE、个人席位或赛季成绩。缺少本地媒体时使用简化画面，仿真和比赛可独立运行。`audit/` 保存机制核对样本，[旧模型](tests/legacy_models/)用于兼容性测试。19 或 20 动作的历史权重不能直接用于现行 21 动作比赛，跨协议录像与成绩请按原版本复核。
+
+## 开源许可
+
+项目采用 [Apache License 2.0](LICENSE)，适用于贡献者有权授权的原创代码、文档、配置和模型权重。你可以在遵守许可条款的前提下研究、修改、商用和再分发。再分发时请附上许可证，保留适用的署名及 [NOTICE](NOTICE) 声明，并在修改过的文件中标明改动。
+
+第三方依赖与素材遵循各自的许可。游戏名称、角色、商标、美术、音频等第三方权利仍归各自权利人所有。本项目的许可不授予这些权利。

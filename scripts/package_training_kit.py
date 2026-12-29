@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def package(target: Path) -> None:
     paths = {
-        ".cargo/config.toml", "pyproject.toml", "uv.lock",
+        ".cargo/config.toml", "pyproject.toml", "uv.lock", "LICENSE", "NOTICE",
         "scripts/build_core.ps1", "scripts/Enter-BvnMsvc.ps1",
         "crates/bvn-core/Cargo.lock", "crates/bvn-core/Cargo.toml",
         "crates/bvn-core/build.rs", "viewer/index.html", "viewer/dashboard.html",
