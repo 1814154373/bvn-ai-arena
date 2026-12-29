@@ -659,7 +659,9 @@ def test_training_3s_wall_timeout_gracefully_saves_valid_pure_rl_bot(tmp_path: P
 
 def test_dashboard_hub_service_telemetry_and_on_demand_replay(tmp_path: Path) -> None:
     """Verify enriched KO kill / HP lost telemetry and deterministic on-demand replay generation."""
+    import shutil
     from bvn_arena.dashboard_server import ArenaHubService
+    from bvn_arena.event_registry import MODEL_FILES
 
     out_cup = tmp_path / "results" / "test_cup"
     runner = TournamentRunner(
@@ -677,11 +679,20 @@ def test_dashboard_hub_service_telemetry_and_on_demand_replay(tmp_path: Path) ->
         assert "total_damage_dealt" in row and "total_hp_lost" in row
         assert "net_hp_diff" in row
 
-    # Point ArenaHubService at project root, test real /api logic + on-demand replay!
-    svc = ArenaHubService()
+    # Use the shipped references without reading the organizer's active season or seats.
+    shutil.copytree(default_data_dir(), tmp_path / "data")
+    project = Path(__file__).resolve().parents[1]
+    refs = ["submissions/medium_rl_benchmark", "submissions/strong_rl_benchmark"]
+    for ref in refs:
+        (tmp_path / ref).mkdir(parents=True)
+        for filename in MODEL_FILES:
+            shutil.copyfile(project / ref / filename, tmp_path / ref / filename)
+    svc = ArenaHubService(tmp_path)
     bots_payload = svc.list_bots()
-    assert [b["spec"] for b in bots_payload["builtins"]] == ["builtin:VERY_HARD", "builtin:HELL"]
-    assert "strong_benchmark_ready" in bots_payload
+    assert bots_payload["event_id"] is None
+    assert [b["spec"] for b in bots_payload["builtins"]] == ["builtin:HELL"]
+    assert [b["spec"] for b in bots_payload["submissions"] if b["receipt_valid"]] == refs
+    assert bots_payload["benchmarks_ready"] and bots_payload["strong_benchmark_ready"]
     replay_str = svc.get_or_generate_replay(
         {
             "p1_spec": "builtin:L3",
