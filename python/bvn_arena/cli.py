@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import benchmarks
 from .arena import TournamentRunner, play_match
 from .bot_api import SubprocessBotRunner, historical_submission_reason
 from .budget import verify_training_receipt
@@ -22,17 +23,32 @@ from .replay import verify_replay
 from .scoring import rescore_tournament_payload
 
 
+def _benchmark_spec(name: str) -> str | None:
+    folder = Path("submissions") / name
+    if not folder.is_dir() or historical_submission_reason(folder):
+        return None
+    try:
+        benchmarks.verify_names(folder, name)
+        verify_training_receipt(str(folder))
+    except (OSError, ValueError):
+        return None
+    return folder.as_posix()
+
+
 def _strong_benchmark_spec() -> str | None:
-    """Resolve the trained Strong RL benchmark directory when available."""
-    cand = Path("submissions") / "strong_rl_benchmark"
-    if (cand / "manifest.json").is_file() and (cand / "policy.onnx").is_file():
-        if historical_submission_reason(cand) is None:
-            try:
-                verify_training_receipt(str(cand))
-            except (OSError, ValueError):
-                return None
-            return str(cand)
-    return None
+    return _benchmark_spec(benchmarks.STRONG)
+
+
+def _challenge_pool(challenger: str):
+    refs = [b for b in benchmarks.CURRENT if not b.learned or _benchmark_spec(b.name)]
+    def same(ref):
+        return ref.spec == challenger or (ref.learned and not challenger.startswith("builtin:")
+                                          and Path(ref.spec).resolve() == Path(challenger).resolve())
+    opponents = [ref.spec for ref in refs if not same(ref)]
+    if not opponents:
+        raise SystemExit("没有其他可用基准，请先安装本届学习型基准。")
+    anchor = benchmarks.STRONG if any(ref.name == benchmarks.STRONG for ref in refs) else "COM_Hell"
+    return refs, [challenger, *opponents], anchor
 
 
 def cmd_bench(args: argparse.Namespace) -> None:
@@ -165,103 +181,53 @@ def _series_scores(result, name):
 
 
 def cmd_challenge(args: argparse.Namespace) -> None:
-    """One-command validation + 3-tier benchmark gauntlet (COM_VeryHard / COM_Hell / Strong_RL)."""
-    # 1. Validate first
-    val_ns = argparse.Namespace(bot=args.bot, track=args.track, timeout_ms=args.timeout_ms)
-    cmd_validate(val_ns)
-
-    # 2. Build 3-tier benchmark ladder (avoid duplicating the challenger itself)
-    ladder: list[str] = []
-    for spec in ("builtin:VERY_HARD", "builtin:HELL"):
-        if args.bot != spec:
-            ladder.append(spec)
-    strong = _strong_benchmark_spec()
-    if strong:
-        same_as_strong = (
-            not args.bot.startswith("builtin:")
-            and Path(args.bot).exists()
-            and Path(strong).resolve() == Path(args.bot).resolve()
-        )
-        if not same_as_strong:
-            ladder.append(strong)
+    """Validate and play the available public benchmarks, retaining unresolved BO3s."""
+    cmd_validate(argparse.Namespace(bot=args.bot, track=args.track, timeout_ms=args.timeout_ms))
+    refs, bots, anchor = _challenge_pool(args.bot)
     if args.include_spam and args.bot != "builtin:L1_SPAM_ATTACK":
-        ladder.append("builtin:L1_SPAM_ATTACK")
-
-    bots = [args.bot] + ladder
-    out_dir = Path(args.out) if args.out else None
-    runner = TournamentRunner(
-        bots=bots,
-        fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
-        seeds_per_pair=args.seeds,
-        track="open",  # Built-in COM benchmarks are scripted; candidate was already validated above.
-        isolated=not args.in_process,
-        output_dir=out_dir,
-        maps=args.maps,
-        workers=args.workers,
-        replay_mode=args.replay_mode,
-        anchor="COM_VeryHard",
-        bootstrap=args.bootstrap,
-    )
-    res = runner.run()
-    print("\n" + TournamentRunner.format_markdown(res["leaderboard"], res.get("h2h_matrix")))
-
-    # Print clear tier certification summary for the challenger
-    challenger_name = res["entrants"][0]["name"]
-    h2h = _series_scores(res, challenger_name)
-    row = next(r for r in res["leaderboard"] if r["bot"] == challenger_name)
-    raw_vh = h2h.get("COM_VeryHard")
-    raw_hell = h2h.get("COM_Hell")
-    has_vh = raw_vh is not None and float(raw_vh) >= 0.0
-    has_hell = raw_hell is not None and float(raw_hell) >= 0.0
-    wr_vh = float(raw_vh) if has_vh else -1.0
-    wr_hell = float(raw_hell) if has_hell else -1.0
-    strong_name = None
-    if strong:
-        strong_resolved = str(Path(strong).resolve())
-        for ent in res["entrants"][1:]:
-            if ent.get("spec") and not str(ent["spec"]).startswith("builtin:") and Path(ent["spec"]).exists():
-                if Path(ent["spec"]).resolve() == Path(strong_resolved):
-                    strong_name = ent["name"]
-                    break
-    raw_strong = h2h.get(strong_name) if strong_name else None
-    has_strong = raw_strong is not None and float(raw_strong) >= 0.0
-    wr_strong = float(raw_strong) if has_strong else -1.0
-
-    if args.bot == "builtin:HELL":
-        tier = "中级基准自身 (B / COM_Hell)"
-    elif args.bot == "builtin:VERY_HARD":
-        tier = "低级基准自身 (C / COM_VeryHard)"
-    elif wr_strong >= 55.0:
-        tier = "超越高级基准 (S+)"
-    elif wr_hell >= 65.0 and (row.get("weakest_fighter_wr") or 0.0) >= 45.0:
-        tier = "达到高级基准门槛 (A / Strong)"
-    elif wr_hell >= 50.0:
-        tier = "达到中级基准 (B / Hell-level)"
-    elif wr_vh >= 50.0:
-        tier = "达到低级基准 (C / VeryHard-level)"
+        bots.append("builtin:L1_SPAM_ATTACK")
+    res = TournamentRunner(
+        bots=bots, fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
+        seeds_per_pair=args.seeds, track="open", isolated=not args.in_process,
+        output_dir=Path(args.out) if args.out else None, maps=args.maps, workers=args.workers,
+        replay_mode=args.replay_mode, anchor=anchor, bootstrap=args.bootstrap,
+    ).run()
+    print(TournamentRunner.format_markdown(res["leaderboard"], res.get("h2h_matrix")))
+    name = res["entrants"][0]["name"]
+    scores = _series_scores(res, name)
+    row = next(r for r in res["leaderboard"] if r["bot"] == name)
+    print(f"=== CHALLENGE VERDICT: {name} ===")
+    own, rates = None, {}
+    for ref in benchmarks.CURRENT:
+        if ref not in refs:
+            score = "未安装或校验未通过"
+        elif ref.spec not in bots[1:]:
+            own = ref.tier
+            score = "自身，跳过"
+        else:
+            rival = res["entrants"][bots.index(ref.spec)]["name"]
+            rates[ref.name] = scores[rival]
+            score = f"{scores[rival]:.2f}%"
+        print(f"  {ref.tier} · {ref.name}  {score}")
+    if own:
+        verdict = own + "自身"
+    elif rates.get(benchmarks.STRONG, -1) >= 55:
+        verdict = "超越强基准 (S+)"
+    elif rates.get(benchmarks.MEDIUM, -1) >= 65 and (row.get("weakest_fighter_wr") or 0) >= 45:
+        verdict = "达到高级门槛 (A)"
+    elif rates.get(benchmarks.MEDIUM, -1) >= 50:
+        verdict = "达到中级 (B)"
+    elif rates.get("COM_Hell", -1) >= 50:
+        verdict = "达到初级 (C)"
     else:
-        tier = "未达低级基准 (D)"
-
-    vh_str = f"{wr_vh:.1f}%" if has_vh else "N/A (self)"
-    hell_str = f"{wr_hell:.1f}%" if has_hell else "N/A (self)"
-    strong_line = f"  vs {strong_name} (高级基准): {wr_strong:.1f}%\n" if strong_name and has_strong else ""
-
-    if not strong:
-        print("Strong_RL unavailable: no verified current benchmark. Testing scripted opponents only.")
-    print(
-        f"=== CHALLENGE VERDICT: {challenger_name} ===\n"
-        f"  Tier: {tier}\n"
-        f"  Anchored Rating (COM_VeryHard = 0): {row['bt_elo']:+.1f} "
-        f"(95% CI: [{row.get('bt_ci_low')}, {row.get('bt_ci_high')}])\n"
-        f"  vs COM_VeryHard (低级基准): {vh_str}\n"
-        f"  vs COM_Hell     (中级基准): {hell_str}\n"
-        + strong_line
-        + f"  Unresolved BO3: {row['unresolved_series']} | Weakest Fighter: {row['weakest_fighter_wr']}%"
-    )
+        verdict = "未达初级 (D)"
+    print("  挑战评级  " + verdict)
+    print(f"  BT ({anchor} = 0) {row['bt_elo']:+.1f}  |  未决 BO3 {row['unresolved_series']}  "
+          f"|  最弱角色 {row['weakest_fighter_wr']}%")
 
 
 def cmd_eval_snapshots(args: argparse.Namespace) -> None:
-    """Evaluate a folder of training snapshots against COM_VeryHard & COM_Hell to build an evolution curve."""
+    """Evaluate training snapshots against the public ladder."""
     snap_root = Path(args.snapshots_dir)
     if not snap_root.is_dir():
         raise SystemExit(f"EVAL-SNAPSHOTS FAILED: directory not found: {snap_root}")
@@ -281,8 +247,9 @@ def cmd_eval_snapshots(args: argparse.Namespace) -> None:
                 meta = json.loads(meta_file.read_text(encoding="utf-8"))
             except Exception:
                 pass
+        refs, bots, anchor = _challenge_pool(str(snap))
         runner = TournamentRunner(
-            bots=[str(snap), "builtin:VERY_HARD", "builtin:HELL"],
+            bots=bots,
             fighters=tuple(args.fighters.split(",")) if args.fighters else ROSTER,
             seeds_per_pair=args.seeds,
             track="open",
@@ -290,13 +257,15 @@ def cmd_eval_snapshots(args: argparse.Namespace) -> None:
             maps=args.maps,
             workers=args.workers,
             replay_mode="none",
-            anchor="COM_VeryHard",
+            anchor=anchor,
             bootstrap=200,
         )
         res = runner.run()
         cname = res["entrants"][0]["name"]
         row = next(r for r in res["leaderboard"] if r["bot"] == cname)
         h2h = _series_scores(res, cname)
+        rates = {ref.name: h2h.get(res["entrants"][bots.index(ref.spec)]["name"])
+                 for ref in refs if ref.spec in bots[1:]}
         point = {
             "snapshot": snap.name,
             "env_steps": meta.get("env_steps"),
@@ -304,16 +273,18 @@ def cmd_eval_snapshots(args: argparse.Namespace) -> None:
             "anchored_elo": row["bt_elo"],
             "ci_low": row.get("bt_ci_low"),
             "ci_high": row.get("bt_ci_high"),
-            "wr_vs_very_hard": h2h.get("COM_VeryHard"),
-            "wr_vs_hell": h2h.get("COM_Hell"),
+            "anchor_bot": anchor,
+            "wr_vs_hell": rates.get("COM_Hell"),
+            "wr_vs_medium": rates.get(benchmarks.MEDIUM),
+            "wr_vs_strong": rates.get(benchmarks.STRONG),
             "weakest_fighter_wr": row.get("weakest_fighter_wr"),
             "unresolved_series": row.get("unresolved_series", 0),
         }
         curve.append(point)
         print(
             f"  {snap.name:20s} | steps={str(point['env_steps']):>10s} | "
-            f"rating={point['anchored_elo']:+6.1f} | vs VH={point['wr_vs_very_hard']}% | "
-            f"vs HELL={point['wr_vs_hell']}% | unres={point['unresolved_series']}"
+            f"rating={point['anchored_elo']:+6.1f} | Hell={point['wr_vs_hell']} | "
+            f"Medium={point['wr_vs_medium']} | Strong={point['wr_vs_strong']} | unres={point['unresolved_series']}"
         )
 
     out_path = Path(args.out) if args.out else (snap_root / "evolution_curve.json")

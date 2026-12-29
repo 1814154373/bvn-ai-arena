@@ -41,6 +41,7 @@ from .env import BvnDualEnv
 from .replay import expand_replay
 from .coverage_stats import measure
 from .season_review import review, input_summary
+from . import benchmarks
 from collections import Counter
 from .scoring import (
     STRONG,
@@ -53,13 +54,10 @@ from .scoring import (
 LIVE_READY_COUNTDOWN_MS = 3000
 LIVE_ROUND_TRANSITION_MS = 1800
 
-# Official 3-tier benchmark lineup shown in UI & challenge ladder:
-#   Low  = COM_VeryHard (builtin:VERY_HARD)
-#   Mid  = COM_Hell     (builtin:HELL)
-#   High = Strong_RL    (auto-activated once submissions/strong_rl_benchmark is trained)
+# The built-in catalog is a superset of the scripts in any individual season.
 BUILTIN_SPECS = [
-    ("COM_VeryHard", "builtin:VERY_HARD", "低级基准 · 原版非常困难改造（15帧合规延迟 + 通用规则状态机）"),
-    ("COM_Hell", "builtin:HELL", "中级基准 · 原版地狱难度改造（15帧合规延迟 + 四角色专属战术）"),
+    ("COM_VeryHard", "builtin:VERY_HARD", "原版非常困难改造（15帧合规延迟 + 通用规则状态机）"),
+    ("COM_Hell", "builtin:HELL", "原版地狱难度改造（15帧合规延迟 + 四角色专属战术）"),
 ]
 
 # Legacy internal built-in specs kept strictly for backward-compatible API/tests & archived replays.
@@ -476,6 +474,11 @@ class ArenaHubService:
     def list_maps(self) -> dict[str, Any]:
         return {"maps": list_available_maps(self.data_dir, include_hidden=True)}
 
+    def _lineup(self, event):
+        if event is not None:
+            return benchmarks.lineup(event)
+        return benchmarks.CURRENT if (self.submissions_dir / benchmarks.MEDIUM).exists() else benchmarks.LEGACY
+
     def list_bots(self, event_id=None) -> dict[str, Any]:
         event = events.resolve_event(self.root,event_id)
         event_id = event["event_id"] if event else None
@@ -615,9 +618,13 @@ class ArenaHubService:
                 "per_fighter_wr": per_f,
             }
 
+        lineup = self._lineup(event)
+        tiers = {ref.name: ref.tier for ref in lineup}
+        learned = [ref.name for ref in lineup if ref.learned]
         submissions: list[dict[str, Any]] = []
         if event or self.submissions_dir.is_dir():
-            candidates = [events._root(self.root)/event_id/STRONG] if event else sorted(self.submissions_dir.iterdir())
+            candidates = ([events._root(self.root)/event_id/name for name in learned]
+                          if event else sorted(self.submissions_dir.iterdir()))
             for child in candidates:
                 if not child.is_dir():
                     continue
@@ -653,6 +660,10 @@ class ArenaHubService:
                             str(child),
                             data_dir=self.data_dir,
                         )
+                        if child.name in learned:
+                            benchmarks.verify_names(child, child.name)
+                            if event and events._model_hashes(child) != benchmarks.frozen_models(event)[child.name]:
+                                raise ValueError("该基准与本届冻结版本不符")
                         receipt_valid = True
                         receipt_msg = "纯 RL 凭证 & SHA-256 校验通过"
                     except ValueError as exc:
@@ -667,14 +678,15 @@ class ArenaHubService:
                         pass
 
                 bot_name = str(manifest.get("name") or child.name)
-                is_strong_bench = child.name == "strong_rl_benchmark" and receipt_valid
+                if child.name in learned and not receipt_valid:
+                    continue
                 submissions.append(
                     {
                         "id": child.name,
                         "name": bot_name,
                         "spec": rel_spec,
                         "kind": "submission",
-                        "benchmark_tier": "高级基准" if is_strong_bench else None,
+                        "benchmark_tier": tiers.get(child.name) if child.name in learned else None,
                         "track": "pure_rl" if receipt_valid else "open",
                         "arch": str(manifest.get("arch") or ("onnx" if is_onnx else "python")),
                         "receipt_valid": receipt_valid,
@@ -701,9 +713,11 @@ class ArenaHubService:
                 training_curve=t["history"][-1]["curve"] if t["history"] else [],
                 training_meta=t["meta"], evolution_curve=[], notes_md=t["notes"], career=pack_career(name)))
         builtins: list[dict[str, Any]] = []
-        has_strong_rl = any(s["benchmark_tier"] for s in submissions)
+        ready = {s["id"] for s in submissions if s["benchmark_tier"]}
         for bname, spec, desc in BUILTIN_SPECS:
-            tier_lbl = "低级基准" if bname == "COM_VeryHard" else "中级基准"
+            if bname not in tiers:
+                continue
+            tier_lbl = tiers[bname]
             builtins.append(
                 {
                     "id": bname,
@@ -730,7 +744,9 @@ class ArenaHubService:
             "training": training,
             "submissions": submissions,
             "builtins": builtins,
-            "strong_benchmark_ready": has_strong_rl,
+            "strong_benchmark_ready": STRONG in ready,
+            "benchmarks_ready": all(name in ready for name in learned),
+            "missing_benchmarks": [tiers[name] for name in learned if name not in ready],
         }
 
     def get_or_generate_replay(self, req: dict[str, Any]) -> str:
@@ -788,8 +804,9 @@ class ArenaHubService:
     def _practice_spec(self, spec, event):
         if event:
             folder = events.assert_assets(self.root,event,self.data_dir)
-            if spec=="submissions/"+STRONG:
-                return str(folder/STRONG),spec
+            for ref in self._lineup(event):
+                if ref.learned and spec == ref.spec:
+                    return str(folder / ref.name), spec
             if spec not in _ALL_ALLOWED_BUILTIN_SPECS:
                 entry = event["entrants"].get(spec.removeprefix("seat:"))
                 if not spec.startswith("seat:") or not entry or entry["state"]!="created" or events.is_qa(spec[5:]):
@@ -806,7 +823,7 @@ class ArenaHubService:
         except (ValueError,OSError) as exc:
             errors.append(str(exc))
         records = {x["name"]:x for x in catalog(self.root,self.data_dir,event["event_id"])}
-        hashes = {}
+        hashes = {v["policy.onnx"]: k for k,v in benchmarks.frozen_models(event).items()}
         for sid,entry in event["entrants"].items():
             if events.is_qa(sid) or entry["state"] in ("withdrawn","failed"):
                 notes.append(sid+" 已排除")
@@ -957,6 +974,9 @@ class ArenaHubService:
         event = events.resolve_event(self.root,req.get("event_id"))
         event_id=event["event_id"] if event else None
         event_assets=events.assert_assets(self.root,event,self.data_dir) if event else None
+        lineup = self._lineup(event)
+        refs = [ref.spec for ref in lineup]
+        model_specs = {ref.spec:ref.name for ref in lineup if ref.learned}
         if league:
             if event:
                 if not resume and event["registration"]=="open" and event_id!=events.read_registry(self.root)["active_event_id"]:
@@ -964,8 +984,7 @@ class ArenaHubService:
                 if event.get("legacy_history"):
                     raise ValueError("历史公开对抗不可以用新版裁判重赛")
                 supplied=[b for b in bots if b.startswith("seat:")]
-                refs_set={"builtin:VERY_HARD","builtin:HELL","submissions/"+STRONG}
-                if any(b not in refs_set and (not b.startswith("seat:") or b[5:] not in event["entrants"]) for b in bots):
+                if any(b not in refs and (not b.startswith("seat:") or b[5:] not in event["entrants"]) for b in bots):
                     raise ValueError("不能将其它赛事或非本届席位加入总赛")
                 if resume:
                     prior=event["runs"].get(req.get("name"))
@@ -981,7 +1000,6 @@ class ArenaHubService:
                 bots=["seat:"+n for n in wanted]
             elif events.read_registry(self.root) is not None:
                 raise ValueError("请选择具体赛事")
-            refs = [spec for _,spec,_ in BUILTIN_SPECS] + ["submissions/"+STRONG]
             entrants = [b for b in bots if b not in refs]
             if not entrants or not all(b.startswith("seat:") for b in entrants):
                 raise ValueError("总榜至少需要一名已截止并通过收据校验的参赛 AI")
@@ -1025,11 +1043,12 @@ class ArenaHubService:
             if anchor==STRONG:
                 raise ValueError("普通比赛不能冒用总赛 Elo")
             for b in bots:
-                if b not in _ALL_ALLOWED_BUILTIN_SPECS and b!="submissions/"+STRONG and not b.startswith("seat:"):
+                if b not in _ALL_ALLOWED_BUILTIN_SPECS and b not in model_specs and not b.startswith("seat:"):
                     raise ValueError("请选择本届已登记的模型")
                 if b.startswith("seat:") and (events.is_qa(b[5:]) or event["entrants"].get(b[5:],{}).get("state")!="created"):
                     raise ValueError("席位不属于本届有效名单")
-        resolved_pairs = [(str(event_assets/STRONG), b) if event_assets and b=="submissions/"+STRONG else self._resolve_spec_pair(b) for b in bots]
+        resolved_pairs = [(str(event_assets / model_specs[b]), b) if event_assets and b in model_specs
+                          else self._resolve_spec_pair(b) for b in bots]
         if event and league:
             hashes={b[5:]:events._model_hashes(Path(r)) for r,b in resolved_pairs if b.startswith("seat:")}
             if resume and any(hashes[n]!=event["entrants"][n].get("frozen_submission") for n in hashes):
@@ -1147,7 +1166,7 @@ class ArenaHubService:
         map_id = str(req.get("map_id") or "seireitei").strip()
         resolve_map_pool(map_id, data_dir=self.data_dir)
         event = events.resolve_event(self.root,req.get("event_id"))
-        p2_resolved, _ = self._practice_spec(str(req.get("p2_spec", "builtin:VERY_HARD")),event)
+        p2_resolved, _ = self._practice_spec(str(req.get("p2_spec", self._lineup(event)[0].spec)),event)
         ai_bot = load_bot_from_spec(p2_resolved)
         sig = inspect.signature(ai_bot.act)
         params = [

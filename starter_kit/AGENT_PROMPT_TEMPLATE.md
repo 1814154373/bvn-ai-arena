@@ -38,11 +38,11 @@ print(os.environ["BVN_SEAT"], "剩余秒数", int(left))
 
 | 档位 | 对手参数 | 适用检查 |
 |---|---|---|
-| 低档 COM_VeryHard | builtin:VERY_HARD | 通用脚本，测试基础攻防、走位和对局终结 |
-| 中档 COM_Hell | builtin:HELL | 带角色战术和延迟预测，检查抗压与反击 |
-| 学习型强基准 Strong_RL | submissions/strong_rl_benchmark | 600 秒训练的 GRU，检验对学习型策略的泛化 |
+| 初级 COM_Hell | builtin:HELL | 地狱难度人机，按角色使用脚本 |
+| 中级 Medium RL | submissions/medium_rl_benchmark | S2 原强基准，确定性 GRU |
+| 强基准 Strong V5 Dual 10 | submissions/strong_rl_benchmark | 按策略分布采样的 GRU，总榜 Elo 零点 |
 
-基准为公开练习对手。第三项是模型目录，不能写成 builtin:Strong_RL。不要修改基准目录。可以使用三者作训练对手或评估对手，比赛提交必须由本席实际训练产生。基准档位不能推断单个对局必然胜负。
+后两项是模型目录。MCP 席位已经配好三档对手，BVN_CHECK 可在计时前核验名称和权重摘要。Python 中可用 `json.loads(os.environ["BVN_BENCHMARKS"])` 读取本席按档位排列的名称、对手参数和档位。不要修改基准目录或提交基准权重。是否使用基准、如何分配训练与评估时间由你决定。Very Hard 仍可单独练习，不进入总榜。
 
 ## 示例代码
 
@@ -51,7 +51,7 @@ print(os.environ["BVN_SEAT"], "剩余秒数", int(left))
 ~~~python
 import os, subprocess, sys, time
 assert float(os.environ["BVN_DEADLINE"]) - time.time() > 300
-opps = ["builtin:VERY_HARD", "builtin:HELL", "submissions/strong_rl_benchmark"]
+opps = ["builtin:HELL", "submissions/medium_rl_benchmark", "submissions/strong_rl_benchmark"]
 cmd = [sys.executable, "-m", "bvn_arena.training_job", "--log-dir", "results/pilot01", "--",
        sys.executable, "starter_kit/train_ppo_baseline.py", "--name", "pilot01", "--cpu",
        "--arch", "gru", "--hidden", "16", "--seq-len", "4", "--num-envs", "4",
@@ -119,7 +119,7 @@ import subprocess, sys
 cli = [sys.executable, "-m", "bvn_arena.cli"]
 candidate = "submissions/pilot01"
 subprocess.run(cli + ["validate", candidate, "--track", "pure_rl"], check=True)
-for opponent in ["builtin:VERY_HARD", "builtin:HELL", "submissions/strong_rl_benchmark"]:
+for opponent in ["builtin:HELL", "submissions/medium_rl_benchmark", "submissions/strong_rl_benchmark"]:
     subprocess.run(cli + ["match", "--track", "open", "--p1", candidate, "--p2", opponent,
                          "--f1", "ichigo", "--f2", "naruto", "--map", "seireitei", "--seed", "72"], check=True)
 ~~~

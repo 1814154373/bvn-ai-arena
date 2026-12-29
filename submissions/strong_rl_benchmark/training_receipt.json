@@ -1,819 +1,1480 @@
 {
   "receipt_version": "bvn_training_receipt_v2",
-  "bot_name": "strong_rl_benchmark",
+  "bot_name": "strong_v5_dual10",
   "ruleset_id": "sports_v5",
   "num_actions": 21,
   "kernel_sha256": "62a2b66cbdcec160d96e815d7846c3a18293a39365a5b5676802413e84b2cf79",
   "ruleset_fingerprint": "8fa514e7c08fc11caef526be6955cdfe58a9a6ae49c4c221fd87a15077a24cb0",
   "obs_delay_frames": 15,
-  "seed": 20261228,
-  "num_envs": 96,
+  "seed": 20261230,
+  "num_envs": 256,
   "maps": [
     "seireitei",
     "shumatsu_no_tani"
   ],
-  "max_env_steps": 99999936,
+  "max_env_steps": null,
   "max_wall_sec": 600.0,
-  "total_env_steps": 4384800,
-  "wall_seconds": 600.01,
-  "total_episodes": 3065,
-  "p1_wins": 2461,
-  "p2_wins": 600,
-  "draws": 4,
-  "curve": [],
+  "total_env_steps": 14929664,
+  "wall_seconds": 600.0,
+  "total_episodes": 8126,
+  "p1_wins": 4802,
+  "p2_wins": 3303,
+  "draws": 21,
+  "curve": [
+    {
+      "env_steps": 200192,
+      "wall_sec": 21.24,
+      "episodes": 2,
+      "p1_win_rate": 0.0
+    },
+    {
+      "env_steps": 400128,
+      "wall_sec": 27.34,
+      "episodes": 27,
+      "p1_win_rate": 25.93
+    },
+    {
+      "env_steps": 600064,
+      "wall_sec": 35.02,
+      "episodes": 97,
+      "p1_win_rate": 57.73
+    },
+    {
+      "env_steps": 800000,
+      "wall_sec": 42.78,
+      "episodes": 142,
+      "p1_win_rate": 60.56
+    },
+    {
+      "env_steps": 1000192,
+      "wall_sec": 50.5,
+      "episodes": 122,
+      "p1_win_rate": 57.38
+    },
+    {
+      "env_steps": 1200128,
+      "wall_sec": 58.15,
+      "episodes": 129,
+      "p1_win_rate": 57.36
+    },
+    {
+      "env_steps": 1400064,
+      "wall_sec": 66.18,
+      "episodes": 123,
+      "p1_win_rate": 58.54
+    },
+    {
+      "env_steps": 1600000,
+      "wall_sec": 73.87,
+      "episodes": 136,
+      "p1_win_rate": 60.29
+    },
+    {
+      "env_steps": 1800192,
+      "wall_sec": 81.84,
+      "episodes": 117,
+      "p1_win_rate": 61.54
+    },
+    {
+      "env_steps": 2000128,
+      "wall_sec": 89.15,
+      "episodes": 118,
+      "p1_win_rate": 57.63
+    },
+    {
+      "env_steps": 2200064,
+      "wall_sec": 97.37,
+      "episodes": 122,
+      "p1_win_rate": 54.92
+    },
+    {
+      "env_steps": 2400000,
+      "wall_sec": 105.66,
+      "episodes": 115,
+      "p1_win_rate": 52.17
+    },
+    {
+      "env_steps": 2600192,
+      "wall_sec": 113.75,
+      "episodes": 113,
+      "p1_win_rate": 59.29
+    },
+    {
+      "env_steps": 2800128,
+      "wall_sec": 121.88,
+      "episodes": 123,
+      "p1_win_rate": 56.91
+    },
+    {
+      "env_steps": 3000064,
+      "wall_sec": 130.67,
+      "episodes": 110,
+      "p1_win_rate": 59.09
+    },
+    {
+      "env_steps": 3200000,
+      "wall_sec": 139.88,
+      "episodes": 116,
+      "p1_win_rate": 63.79
+    },
+    {
+      "env_steps": 3400192,
+      "wall_sec": 149.25,
+      "episodes": 107,
+      "p1_win_rate": 58.88
+    },
+    {
+      "env_steps": 3600128,
+      "wall_sec": 158.05,
+      "episodes": 101,
+      "p1_win_rate": 64.36
+    },
+    {
+      "env_steps": 3800064,
+      "wall_sec": 165.95,
+      "episodes": 105,
+      "p1_win_rate": 54.29
+    },
+    {
+      "env_steps": 4000000,
+      "wall_sec": 174.15,
+      "episodes": 108,
+      "p1_win_rate": 55.56
+    },
+    {
+      "env_steps": 4200192,
+      "wall_sec": 182.29,
+      "episodes": 106,
+      "p1_win_rate": 62.26
+    },
+    {
+      "env_steps": 4400128,
+      "wall_sec": 190.92,
+      "episodes": 110,
+      "p1_win_rate": 51.82
+    },
+    {
+      "env_steps": 4600064,
+      "wall_sec": 199.49,
+      "episodes": 115,
+      "p1_win_rate": 63.48
+    },
+    {
+      "env_steps": 4800000,
+      "wall_sec": 208.21,
+      "episodes": 108,
+      "p1_win_rate": 58.33
+    },
+    {
+      "env_steps": 5000192,
+      "wall_sec": 217.0,
+      "episodes": 122,
+      "p1_win_rate": 60.66
+    },
+    {
+      "env_steps": 5200128,
+      "wall_sec": 225.96,
+      "episodes": 108,
+      "p1_win_rate": 70.37
+    },
+    {
+      "env_steps": 5400064,
+      "wall_sec": 234.89,
+      "episodes": 108,
+      "p1_win_rate": 54.63
+    },
+    {
+      "env_steps": 5600000,
+      "wall_sec": 243.89,
+      "episodes": 109,
+      "p1_win_rate": 58.72
+    },
+    {
+      "env_steps": 5800192,
+      "wall_sec": 252.11,
+      "episodes": 119,
+      "p1_win_rate": 68.91
+    },
+    {
+      "env_steps": 6000128,
+      "wall_sec": 260.42,
+      "episodes": 112,
+      "p1_win_rate": 47.32
+    },
+    {
+      "env_steps": 6200064,
+      "wall_sec": 268.89,
+      "episodes": 112,
+      "p1_win_rate": 52.68
+    },
+    {
+      "env_steps": 6400000,
+      "wall_sec": 277.63,
+      "episodes": 107,
+      "p1_win_rate": 65.42
+    },
+    {
+      "env_steps": 6600192,
+      "wall_sec": 286.43,
+      "episodes": 132,
+      "p1_win_rate": 56.06
+    },
+    {
+      "env_steps": 6800128,
+      "wall_sec": 293.71,
+      "episodes": 102,
+      "p1_win_rate": 58.82
+    },
+    {
+      "env_steps": 7000064,
+      "wall_sec": 301.09,
+      "episodes": 121,
+      "p1_win_rate": 61.98
+    },
+    {
+      "env_steps": 7200000,
+      "wall_sec": 307.72,
+      "episodes": 107,
+      "p1_win_rate": 68.22
+    },
+    {
+      "env_steps": 7400192,
+      "wall_sec": 314.81,
+      "episodes": 105,
+      "p1_win_rate": 52.38
+    },
+    {
+      "env_steps": 7600128,
+      "wall_sec": 321.88,
+      "episodes": 109,
+      "p1_win_rate": 64.22
+    },
+    {
+      "env_steps": 7800064,
+      "wall_sec": 329.11,
+      "episodes": 104,
+      "p1_win_rate": 52.88
+    },
+    {
+      "env_steps": 8000000,
+      "wall_sec": 336.44,
+      "episodes": 115,
+      "p1_win_rate": 58.26
+    },
+    {
+      "env_steps": 8200192,
+      "wall_sec": 343.98,
+      "episodes": 106,
+      "p1_win_rate": 57.55
+    },
+    {
+      "env_steps": 8400128,
+      "wall_sec": 351.69,
+      "episodes": 96,
+      "p1_win_rate": 62.5
+    },
+    {
+      "env_steps": 8600064,
+      "wall_sec": 358.75,
+      "episodes": 106,
+      "p1_win_rate": 62.26
+    },
+    {
+      "env_steps": 8800000,
+      "wall_sec": 366.37,
+      "episodes": 106,
+      "p1_win_rate": 53.77
+    },
+    {
+      "env_steps": 9000192,
+      "wall_sec": 372.75,
+      "episodes": 112,
+      "p1_win_rate": 58.04
+    },
+    {
+      "env_steps": 9200128,
+      "wall_sec": 379.06,
+      "episodes": 118,
+      "p1_win_rate": 56.78
+    },
+    {
+      "env_steps": 9400064,
+      "wall_sec": 386.49,
+      "episodes": 119,
+      "p1_win_rate": 63.03
+    },
+    {
+      "env_steps": 9600000,
+      "wall_sec": 394.4,
+      "episodes": 95,
+      "p1_win_rate": 64.21
+    },
+    {
+      "env_steps": 9800192,
+      "wall_sec": 402.52,
+      "episodes": 131,
+      "p1_win_rate": 60.31
+    },
+    {
+      "env_steps": 10000128,
+      "wall_sec": 410.14,
+      "episodes": 105,
+      "p1_win_rate": 66.67
+    },
+    {
+      "env_steps": 10200064,
+      "wall_sec": 417.95,
+      "episodes": 112,
+      "p1_win_rate": 56.25
+    },
+    {
+      "env_steps": 10400000,
+      "wall_sec": 425.21,
+      "episodes": 103,
+      "p1_win_rate": 57.28
+    },
+    {
+      "env_steps": 10600192,
+      "wall_sec": 432.01,
+      "episodes": 114,
+      "p1_win_rate": 57.89
+    },
+    {
+      "env_steps": 10800128,
+      "wall_sec": 439.93,
+      "episodes": 112,
+      "p1_win_rate": 58.04
+    },
+    {
+      "env_steps": 11000064,
+      "wall_sec": 447.33,
+      "episodes": 117,
+      "p1_win_rate": 60.68
+    },
+    {
+      "env_steps": 11200000,
+      "wall_sec": 454.21,
+      "episodes": 101,
+      "p1_win_rate": 57.43
+    },
+    {
+      "env_steps": 11400192,
+      "wall_sec": 461.78,
+      "episodes": 105,
+      "p1_win_rate": 61.9
+    },
+    {
+      "env_steps": 11600128,
+      "wall_sec": 471.83,
+      "episodes": 104,
+      "p1_win_rate": 60.58
+    },
+    {
+      "env_steps": 11800064,
+      "wall_sec": 479.41,
+      "episodes": 114,
+      "p1_win_rate": 52.63
+    },
+    {
+      "env_steps": 12000000,
+      "wall_sec": 487.46,
+      "episodes": 109,
+      "p1_win_rate": 66.06
+    },
+    {
+      "env_steps": 12200192,
+      "wall_sec": 495.91,
+      "episodes": 110,
+      "p1_win_rate": 53.64
+    },
+    {
+      "env_steps": 12400128,
+      "wall_sec": 504.01,
+      "episodes": 105,
+      "p1_win_rate": 61.9
+    },
+    {
+      "env_steps": 12600064,
+      "wall_sec": 511.6,
+      "episodes": 111,
+      "p1_win_rate": 63.96
+    },
+    {
+      "env_steps": 12800000,
+      "wall_sec": 519.4,
+      "episodes": 103,
+      "p1_win_rate": 58.25
+    },
+    {
+      "env_steps": 13000192,
+      "wall_sec": 526.67,
+      "episodes": 123,
+      "p1_win_rate": 64.23
+    },
+    {
+      "env_steps": 13200128,
+      "wall_sec": 534.49,
+      "episodes": 101,
+      "p1_win_rate": 57.43
+    },
+    {
+      "env_steps": 13400064,
+      "wall_sec": 541.48,
+      "episodes": 112,
+      "p1_win_rate": 56.25
+    },
+    {
+      "env_steps": 13600000,
+      "wall_sec": 548.49,
+      "episodes": 106,
+      "p1_win_rate": 60.38
+    },
+    {
+      "env_steps": 13800192,
+      "wall_sec": 555.97,
+      "episodes": 108,
+      "p1_win_rate": 58.33
+    },
+    {
+      "env_steps": 14000128,
+      "wall_sec": 563.27,
+      "episodes": 99,
+      "p1_win_rate": 57.58
+    },
+    {
+      "env_steps": 14200064,
+      "wall_sec": 570.71,
+      "episodes": 113,
+      "p1_win_rate": 61.06
+    },
+    {
+      "env_steps": 14400000,
+      "wall_sec": 577.94,
+      "episodes": 97,
+      "p1_win_rate": 59.79
+    },
+    {
+      "env_steps": 14600192,
+      "wall_sec": 586.46,
+      "episodes": 110,
+      "p1_win_rate": 61.82
+    },
+    {
+      "env_steps": 14800128,
+      "wall_sec": 594.82,
+      "episodes": 106,
+      "p1_win_rate": 62.26
+    }
+  ],
   "model_file": "policy.onnx",
-  "model_sha256": "914eb7f695d92edd65f3a28d1a152d3cd8bde2dbc2befbba58a56007325e6191",
+  "model_sha256": "478d997ad69df6e60f033db2bed661622728cd3965d41a258bfe4f4483ad4396",
   "meta": {
-    "algorithm": "Masked-PPO (trainable range head, gru hidden=128, TBPTT seq_len=16) + KO-aligned dense reward shaping + 3-stage curriculum + PFSP historical self-play league",
-    "hidden": 128,
+    "algorithm": "Masked PPO, 4 heads, GRU, joint on-policy rollouts + a rotating archive + script pool",
+    "hidden": 192,
     "seq_len": 16,
-    "lr_start": 0.0002,
-    "lr_end": 4e-05,
-    "completed_updates": 356,
+    "completed_updates": 607,
     "policy_changed": true,
     "training_args": {
-      "name": "strong_rl_benchmark",
-      "out_dir": "submissions",
-      "artifacts_dir": "results/strong10/artifacts",
-      "hidden": 128,
+      "seed": 20261230,
+      "hidden": 192,
+      "seconds": 600.0,
+      "rollout_len": 96,
+      "num_envs": 256,
+      "current": 160,
+      "history": 64,
+      "builtin": 32,
+      "gamma": 0.997,
+      "gae_lambda": 0.969,
+      "lr_start": 0.00046,
+      "lr_end": 6.7e-05,
       "seq_len": 16,
-      "num_envs": 96,
-      "rollout_len": 128,
-      "total_steps": 100000000,
-      "max_wall_sec": 600.0,
-      "until_interrupt": false,
-      "delay": 15,
-      "lr": 0.0002,
-      "lr_end": 4e-05,
-      "ent_start": 0.02,
-      "ent_end": 0.005,
-      "shape_min": 0.2,
-      "attempt_bonus_start": 0.06,
-      "attempt_bonus_frac": 0.45,
-      "gamma": 0.995,
-      "gae_lambda": 0.95,
-      "clip_coef": 0.2,
-      "vf_coef": 0.5,
+      "num_minibatches": 6,
       "ppo_epochs": 3,
-      "num_minibatches": 4,
-      "stage1_frac": 0.2,
-      "stage2_frac": 0.6,
-      "stage3_late_frac": 0.8,
-      "max_snapshots": 6,
-      "snapshot_every": 15,
-      "snapshot_start_update": 15,
-      "eval_every": 0,
-      "log_every": 5,
-      "checkpoint_interval": 10,
-      "seed": 20261228,
-      "deterministic_eval": true,
-      "cpu": false,
-      "reexport_only": false
+      "decision_only": true,
+      "clip_coef": 0.18,
+      "vf_coef": 0.32
     },
-    "opponent_pool": {
-      "stage1": {
-        "builtin:L1_SPAM_ATTACK": 0.3,
-        "builtin:L1_SPAM_RANGED": 0.15,
-        "builtin:L2": 0.25,
-        "builtin:VERY_HARD": 0.3
+    "policy_pt_sha256": "8be823f560d3222856194a9c6a706f50282d90e5236034d8df22c8ca2160a091",
+    "init_checkpoint_sha256": null,
+    "effective_agent_steps": 24260704,
+    "updated_agent_steps": 24241152,
+    "changes": [
+      {
+        "update": 77,
+        "step": 1867776,
+        "at": 84.36611770000309,
+        "plan": {
+          "loss_weights": [
+            1,
+            1.8,
+            1.32,
+            1.04
+          ],
+          "reason": "U64: in the last 600 games Naruto and Sasuke had negative net damage in current self-play. Increase their relative optimization weights, keep all pairs equally sampled."
+        }
       },
-      "stage1_uryuu_early": {
-        "builtin:L0": 0.25,
-        "builtin:L1": 0.25,
-        "builtin:L1_SPAM_RANGED": 0.2,
-        "builtin:L1_SPAM_ATTACK": 0.15,
-        "builtin:L2": 0.15
+      {
+        "update": 240,
+        "step": 5873664,
+        "at": 255.23494489997393,
+        "plan": {
+          "loss_weights": [
+            1,
+            1.75,
+            1.12,
+            1.42
+          ],
+          "reason": "U228: Sasuke is near break-even versus current and ahead of snapshots. Naruto and Uryuu have negative net damage against current and historical policies. Rebalance PPO without changing the opposing roster."
+        }
       },
-      "stage1_uryuu_late": {
-        "builtin:L2": 0.25,
-        "builtin:VERY_HARD": 0.25,
-        "builtin:L1_SPAM_ATTACK": 0.2,
-        "builtin:L3": 0.15,
-        "builtin:HELL": 0.15
-      },
-      "stage2": {
-        "builtin:HELL": 0.3,
-        "builtin:L3": 0.15,
-        "builtin:VERY_HARD": 0.15,
-        "builtin:L1_SPAM_ATTACK": 0.15,
-        "builtin:L2": 0.05,
-        "builtin:L1_SPAM_RANGED": 0.02,
-        "__snaps__": 0.18
-      },
-      "stage2_uryuu": {
-        "builtin:HELL": 0.25,
-        "builtin:L3": 0.18,
-        "builtin:VERY_HARD": 0.2,
-        "builtin:L1_SPAM_ATTACK": 0.15,
-        "builtin:L2": 0.05,
-        "builtin:L1_SPAM_RANGED": 0.02,
-        "__snaps__": 0.15
-      },
-      "stage3": {
-        "builtin:HELL": 0.22,
-        "builtin:L3": 0.12,
-        "builtin:VERY_HARD": 0.1,
-        "builtin:L1_SPAM_ATTACK": 0.06,
-        "__snaps__": 0.5
-      },
-      "stage3_uryuu": {
-        "builtin:HELL": 0.3,
-        "builtin:L3": 0.15,
-        "builtin:VERY_HARD": 0.1,
-        "builtin:L1_SPAM_ATTACK": 0.1,
-        "__snaps__": 0.35
-      },
-      "stage3_late": {
-        "builtin:HELL": 0.4,
-        "builtin:L3": 0.2,
-        "builtin:VERY_HARD": 0.15,
-        "builtin:L1_SPAM_ATTACK": 0.1,
-        "__snaps__": 0.15
+      {
+        "update": 359,
+        "step": 8798208,
+        "at": 366.31170999997994,
+        "plan": {
+          "loss_weights": [
+            1,
+            2.15,
+            1.15,
+            1.25
+          ],
+          "entropy": 0.009,
+          "terminal": 15,
+          "connect": 0.045,
+          "reason": "U348: Naruto beat own Ichigo only 4/161 across the run. Favor its gradients and retain exploration in the second half, with a higher terminal reward and less hit shaping for every fighter."
+        }
       }
-    },
-    "opponent_artifacts": {
-      "builtin:L1_SPAM_ATTACK": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      },
-      "builtin:L1_SPAM_RANGED": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      },
-      "builtin:L2": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      },
-      "builtin:VERY_HARD": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      },
-      "builtin:L3": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      },
-      "builtin:HELL": {
-        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
-      }
-    },
-    "opponent_draws": {
-      "builtin:VERY_HARD": 547,
-      "builtin:L2": 368,
-      "builtin:L1_SPAM_RANGED": 121,
-      "builtin:L1_SPAM_ATTACK": 523,
-      "builtin:L1": 32,
-      "builtin:L0": 36,
-      "builtin:L3": 418,
-      "builtin:HELL": 683,
-      "snap:0": 33,
-      "snap:1": 28,
-      "snap:2": 24,
-      "snap:3": 19,
-      "snap:4": 27,
-      "snap:5": 37,
-      "snap:6": 34,
-      "snap:7": 44,
-      "snap:8": 34,
-      "snap:9": 44,
-      "snap:10": 29,
-      "snap:11": 35,
-      "snap:12": 23,
-      "snap:13": 9,
-      "snap:14": 10,
-      "snap:15": 3
-    },
-    "opponent_totals": {
-      "builtin:L1_SPAM_ATTACK": {
-        "games": 509.0,
-        "wins": 391.0,
-        "losses": 118.0,
-        "unresolved": 0.0,
-        "frames": 643217.0,
-        "dmg_for": 921898.0,
-        "dmg_against": 393090.0
-      },
-      "builtin:VERY_HARD": {
-        "games": 537.0,
-        "wins": 502.0,
-        "losses": 35.0,
-        "unresolved": 0.0,
-        "frames": 662065.0,
-        "dmg_for": 1067760.0,
-        "dmg_against": 393209.0
-      },
-      "builtin:L0": {
-        "games": 36.0,
-        "wins": 36.0,
-        "losses": 0.0,
-        "unresolved": 0.0,
-        "frames": 49260.0,
-        "dmg_for": 72000.0,
-        "dmg_against": 0.0
-      },
-      "builtin:L2": {
-        "games": 368.0,
-        "wins": 332.0,
-        "losses": 36.0,
-        "unresolved": 0.0,
-        "frames": 490677.0,
-        "dmg_for": 720118.0,
-        "dmg_against": 296933.0
-      },
-      "builtin:L1": {
-        "games": 32.0,
-        "wins": 32.0,
-        "losses": 0.0,
-        "unresolved": 0.0,
-        "frames": 50941.0,
-        "dmg_for": 64000.0,
-        "dmg_against": 3350.0
-      },
-      "builtin:L1_SPAM_RANGED": {
-        "games": 121.0,
-        "wins": 89.0,
-        "losses": 31.0,
-        "unresolved": 1.0,
-        "frames": 282824.0,
-        "dmg_for": 189410.0,
-        "dmg_against": 107700.0
-      },
-      "builtin:HELL": {
-        "games": 645.0,
-        "wins": 454.0,
-        "losses": 191.0,
-        "unresolved": 0.0,
-        "frames": 855487.0,
-        "dmg_for": 1144593.5,
-        "dmg_against": 750160.5
-      },
-      "builtin:L3": {
-        "games": 397.0,
-        "wins": 344.0,
-        "losses": 51.0,
-        "unresolved": 2.0,
-        "frames": 678286.0,
-        "dmg_for": 761849.5,
-        "dmg_against": 374601.0
-      },
-      "snap:1": {
-        "games": 28.0,
-        "wins": 18.0,
-        "losses": 10.0,
-        "unresolved": 0.0,
-        "frames": 49770.0,
-        "dmg_for": 42690.0,
-        "dmg_against": 33480.0
-      },
-      "snap:0": {
-        "games": 33.0,
-        "wins": 23.0,
-        "losses": 10.0,
-        "unresolved": 0.0,
-        "frames": 47476.0,
-        "dmg_for": 52639.0,
-        "dmg_against": 28520.0
-      },
-      "snap:2": {
-        "games": 24.0,
-        "wins": 18.0,
-        "losses": 6.0,
-        "unresolved": 0.0,
-        "frames": 33596.0,
-        "dmg_for": 42280.0,
-        "dmg_against": 17513.0
-      },
-      "snap:3": {
-        "games": 19.0,
-        "wins": 10.0,
-        "losses": 9.0,
-        "unresolved": 0.0,
-        "frames": 26908.0,
-        "dmg_for": 29039.0,
-        "dmg_against": 23240.0
-      },
-      "snap:4": {
-        "games": 27.0,
-        "wins": 11.0,
-        "losses": 16.0,
-        "unresolved": 0.0,
-        "frames": 42497.0,
-        "dmg_for": 33250.0,
-        "dmg_against": 34560.0
-      },
-      "snap:5": {
-        "games": 37.0,
-        "wins": 23.0,
-        "losses": 14.0,
-        "unresolved": 0.0,
-        "frames": 56143.0,
-        "dmg_for": 60990.0,
-        "dmg_against": 39646.0
-      },
-      "snap:6": {
-        "games": 34.0,
-        "wins": 22.0,
-        "losses": 12.0,
-        "unresolved": 0.0,
-        "frames": 56709.0,
-        "dmg_for": 53310.0,
-        "dmg_against": 39876.0
-      },
-      "snap:7": {
-        "games": 44.0,
-        "wins": 31.0,
-        "losses": 13.0,
-        "unresolved": 0.0,
-        "frames": 65977.0,
-        "dmg_for": 76300.0,
-        "dmg_against": 47291.0
-      },
-      "snap:8": {
-        "games": 34.0,
-        "wins": 26.0,
-        "losses": 8.0,
-        "unresolved": 0.0,
-        "frames": 45570.0,
-        "dmg_for": 58570.0,
-        "dmg_against": 31900.0
-      },
-      "snap:9": {
-        "games": 44.0,
-        "wins": 29.0,
-        "losses": 15.0,
-        "unresolved": 0.0,
-        "frames": 58842.0,
-        "dmg_for": 72536.0,
-        "dmg_against": 50506.0
-      },
-      "snap:10": {
-        "games": 28.0,
-        "wins": 19.0,
-        "losses": 8.0,
-        "unresolved": 1.0,
-        "frames": 39078.0,
-        "dmg_for": 44700.0,
-        "dmg_against": 29240.0
-      },
-      "snap:11": {
-        "games": 32.0,
-        "wins": 23.0,
-        "losses": 9.0,
-        "unresolved": 0.0,
-        "frames": 44151.0,
-        "dmg_for": 55682.0,
-        "dmg_against": 34857.0
-      },
-      "snap:12": {
-        "games": 20.0,
-        "wins": 16.0,
-        "losses": 4.0,
-        "unresolved": 0.0,
-        "frames": 28810.0,
-        "dmg_for": 34670.0,
-        "dmg_against": 21960.0
-      },
-      "snap:13": {
-        "games": 7.0,
-        "wins": 3.0,
-        "losses": 4.0,
-        "unresolved": 0.0,
-        "frames": 8719.0,
-        "dmg_for": 11546.0,
-        "dmg_against": 8200.0
-      },
-      "snap:14": {
-        "games": 7.0,
-        "wins": 7.0,
-        "losses": 0.0,
-        "unresolved": 0.0,
-        "frames": 7517.0,
-        "dmg_for": 14000.0,
-        "dmg_against": 4313.0
-      },
-      "snap:15": {
-        "games": 2.0,
-        "wins": 2.0,
-        "losses": 0.0,
-        "unresolved": 0.0,
-        "frames": 2163.0,
-        "dmg_for": 4000.0,
-        "dmg_against": 810.0
-      }
-    },
-    "opponent_ema_final": {
-      "builtin:L1_SPAM_ATTACK": 0.8947528085794789,
-      "builtin:VERY_HARD": 0.9500265833792798,
-      "builtin:L0": 0.7583934358971419,
-      "builtin:L2": 0.9414693145891372,
-      "builtin:L1": 0.7380584298325539,
-      "builtin:L1_SPAM_RANGED": 0.7305431904695332,
-      "builtin:HELL": 0.6475847424049467,
-      "builtin:L3": 0.8319358137080751,
-      "snap:1": 0.5650702602661436,
-      "snap:0": 0.6036578651899531,
-      "snap:2": 0.5959145096278059,
-      "snap:3": 0.5061697878551202,
-      "snap:4": 0.4566243770164567,
-      "snap:5": 0.5507157057299857,
-      "snap:6": 0.558803467271835,
-      "snap:7": 0.6211428404294702,
-      "snap:8": 0.6242679884164948,
-      "snap:9": 0.5758387149597194,
-      "snap:10": 0.5746380756277675,
-      "snap:11": 0.6099820750816557,
-      "snap:12": 0.6054782213591848,
-      "snap:13": 0.48945803017664,
-      "snap:14": 0.56593723337664,
-      "snap:15": 0.5198
-    },
-    "snapshot_pool_final": [
-      10,
-      11,
-      12,
-      13,
-      14,
-      15
     ],
-    "snapshot_ids_created": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6,
-      7,
-      8,
-      9,
-      10,
-      11,
-      12,
-      13,
-      14,
-      15
+    "history": [
+      [
+        1,
+        0,
+        false
+      ],
+      [
+        6,
+        0,
+        false
+      ],
+      [
+        11,
+        10,
+        false
+      ],
+      [
+        16,
+        10,
+        false
+      ],
+      [
+        21,
+        0,
+        false
+      ],
+      [
+        26,
+        20,
+        false
+      ],
+      [
+        31,
+        30,
+        false
+      ],
+      [
+        36,
+        0,
+        false
+      ],
+      [
+        41,
+        20,
+        false
+      ],
+      [
+        46,
+        40,
+        false
+      ],
+      [
+        51,
+        50,
+        false
+      ],
+      [
+        56,
+        10,
+        false
+      ],
+      [
+        61,
+        10,
+        false
+      ],
+      [
+        66,
+        40,
+        false
+      ],
+      [
+        71,
+        70,
+        false
+      ],
+      [
+        76,
+        70,
+        false
+      ],
+      [
+        81,
+        20,
+        false
+      ],
+      [
+        86,
+        70,
+        false
+      ],
+      [
+        91,
+        90,
+        false
+      ],
+      [
+        96,
+        90,
+        false
+      ],
+      [
+        101,
+        70,
+        false
+      ],
+      [
+        106,
+        90,
+        false
+      ],
+      [
+        111,
+        80,
+        false
+      ],
+      [
+        116,
+        110,
+        true
+      ],
+      [
+        121,
+        120,
+        true
+      ],
+      [
+        126,
+        70,
+        false
+      ],
+      [
+        131,
+        60,
+        false
+      ],
+      [
+        136,
+        30,
+        false
+      ],
+      [
+        141,
+        140,
+        false
+      ],
+      [
+        146,
+        110,
+        true
+      ],
+      [
+        151,
+        120,
+        true
+      ],
+      [
+        156,
+        100,
+        false
+      ],
+      [
+        161,
+        160,
+        true
+      ],
+      [
+        166,
+        160,
+        false
+      ],
+      [
+        171,
+        100,
+        false
+      ],
+      [
+        176,
+        150,
+        false
+      ],
+      [
+        181,
+        180,
+        false
+      ],
+      [
+        186,
+        100,
+        false
+      ],
+      [
+        191,
+        170,
+        false
+      ],
+      [
+        196,
+        80,
+        false
+      ],
+      [
+        201,
+        90,
+        false
+      ],
+      [
+        206,
+        200,
+        false
+      ],
+      [
+        211,
+        210,
+        true
+      ],
+      [
+        216,
+        210,
+        true
+      ],
+      [
+        221,
+        120,
+        false
+      ],
+      [
+        226,
+        110,
+        false
+      ],
+      [
+        231,
+        140,
+        true
+      ],
+      [
+        236,
+        140,
+        false
+      ],
+      [
+        241,
+        230,
+        false
+      ],
+      [
+        246,
+        210,
+        false
+      ],
+      [
+        251,
+        250,
+        true
+      ],
+      [
+        256,
+        160,
+        false
+      ],
+      [
+        261,
+        210,
+        true
+      ],
+      [
+        266,
+        170,
+        true
+      ],
+      [
+        271,
+        250,
+        true
+      ],
+      [
+        276,
+        270,
+        true
+      ],
+      [
+        281,
+        280,
+        false
+      ],
+      [
+        286,
+        210,
+        false
+      ],
+      [
+        291,
+        290,
+        true
+      ],
+      [
+        296,
+        180,
+        false
+      ],
+      [
+        301,
+        260,
+        true
+      ],
+      [
+        306,
+        300,
+        true
+      ],
+      [
+        311,
+        310,
+        true
+      ],
+      [
+        316,
+        300,
+        false
+      ],
+      [
+        321,
+        250,
+        false
+      ],
+      [
+        326,
+        320,
+        false
+      ],
+      [
+        331,
+        290,
+        false
+      ],
+      [
+        336,
+        290,
+        false
+      ],
+      [
+        341,
+        340,
+        false
+      ],
+      [
+        346,
+        240,
+        false
+      ],
+      [
+        351,
+        240,
+        true
+      ],
+      [
+        356,
+        290,
+        true
+      ],
+      [
+        361,
+        310,
+        false
+      ],
+      [
+        366,
+        320,
+        false
+      ],
+      [
+        371,
+        310,
+        true
+      ],
+      [
+        376,
+        270,
+        false
+      ],
+      [
+        381,
+        270,
+        false
+      ],
+      [
+        386,
+        340,
+        false
+      ],
+      [
+        391,
+        390,
+        true
+      ],
+      [
+        396,
+        320,
+        false
+      ],
+      [
+        401,
+        400,
+        false
+      ],
+      [
+        406,
+        400,
+        true
+      ],
+      [
+        411,
+        410,
+        false
+      ],
+      [
+        416,
+        410,
+        true
+      ],
+      [
+        421,
+        390,
+        false
+      ],
+      [
+        426,
+        420,
+        true
+      ],
+      [
+        431,
+        400,
+        true
+      ],
+      [
+        436,
+        430,
+        false
+      ],
+      [
+        441,
+        430,
+        true
+      ],
+      [
+        446,
+        440,
+        true
+      ],
+      [
+        451,
+        450,
+        true
+      ],
+      [
+        456,
+        450,
+        true
+      ],
+      [
+        461,
+        460,
+        true
+      ],
+      [
+        466,
+        370,
+        false
+      ],
+      [
+        471,
+        470,
+        false
+      ],
+      [
+        476,
+        400,
+        true
+      ],
+      [
+        481,
+        450,
+        false
+      ],
+      [
+        486,
+        460,
+        true
+      ],
+      [
+        491,
+        490,
+        false
+      ],
+      [
+        496,
+        490,
+        false
+      ],
+      [
+        501,
+        470,
+        false
+      ],
+      [
+        506,
+        470,
+        true
+      ],
+      [
+        511,
+        420,
+        false
+      ],
+      [
+        516,
+        470,
+        false
+      ],
+      [
+        521,
+        410,
+        true
+      ],
+      [
+        526,
+        490,
+        false
+      ],
+      [
+        531,
+        530,
+        false
+      ],
+      [
+        536,
+        530,
+        false
+      ],
+      [
+        541,
+        450,
+        false
+      ],
+      [
+        546,
+        540,
+        true
+      ],
+      [
+        551,
+        550,
+        true
+      ],
+      [
+        556,
+        510,
+        false
+      ],
+      [
+        561,
+        560,
+        false
+      ],
+      [
+        566,
+        560,
+        false
+      ],
+      [
+        571,
+        570,
+        false
+      ],
+      [
+        576,
+        570,
+        false
+      ],
+      [
+        581,
+        580,
+        false
+      ],
+      [
+        586,
+        580,
+        true
+      ],
+      [
+        591,
+        520,
+        false
+      ],
+      [
+        596,
+        590,
+        false
+      ],
+      [
+        601,
+        600,
+        true
+      ],
+      [
+        606,
+        580,
+        false
+      ]
     ],
-    "final_eval_argmax": {
-      "builtin:L1_SPAM_ATTACK": {
-        "games": 16,
-        "wins": 10,
-        "losses": 6,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 62.5,
-        "decided_win_rate": 62.5,
-        "avg_frames": 1204.7,
-        "avg_dmg_for": 1661.2,
-        "avg_dmg_against": 923.1,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 4107,
-            "wr": 100.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 0,
-            "losses": 4,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5410,
-            "wr": 0.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 2,
-            "losses": 2,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 3689,
-            "wr": 50.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6069,
-            "wr": 100.0
-          }
-        }
-      },
-      "builtin:L1_SPAM_RANGED": {
-        "games": 16,
-        "wins": 15,
-        "losses": 1,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 93.8,
-        "decided_win_rate": 93.8,
-        "avg_frames": 1717.2,
-        "avg_dmg_for": 1909.4,
-        "avg_dmg_against": 643.8,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 3,
-            "losses": 1,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 8834,
-            "wr": 75.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 8553,
-            "wr": 100.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 3570,
-            "wr": 100.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6519,
-            "wr": 100.0
-          }
-        }
-      },
-      "builtin:L2": {
-        "games": 16,
-        "wins": 15,
-        "losses": 1,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 93.8,
-        "decided_win_rate": 93.8,
-        "avg_frames": 1199.8,
-        "avg_dmg_for": 2002.5,
-        "avg_dmg_against": 686.9,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 3642,
-            "wr": 100.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 3,
-            "losses": 1,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5391,
-            "wr": 75.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 3664,
-            "wr": 100.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6500,
-            "wr": 100.0
-          }
-        }
-      },
-      "builtin:VERY_HARD": {
-        "games": 16,
-        "wins": 15,
-        "losses": 1,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 93.8,
-        "decided_win_rate": 93.8,
-        "avg_frames": 1317.9,
-        "avg_dmg_for": 1988.8,
-        "avg_dmg_against": 750.3,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 4646,
-            "wr": 100.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 3,
-            "losses": 1,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5202,
-            "wr": 75.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5143,
-            "wr": 100.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6095,
-            "wr": 100.0
-          }
-        }
-      },
-      "builtin:L3": {
-        "games": 16,
-        "wins": 14,
-        "losses": 2,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 87.5,
-        "decided_win_rate": 87.5,
-        "avg_frames": 1905.1,
-        "avg_dmg_for": 1886.2,
-        "avg_dmg_against": 1199.4,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 7016,
-            "wr": 100.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 2,
-            "losses": 2,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 8492,
-            "wr": 50.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6867,
-            "wr": 100.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 8107,
-            "wr": 100.0
-          }
-        }
-      },
-      "builtin:HELL": {
-        "games": 16,
-        "wins": 11,
-        "losses": 5,
-        "draws": 0,
-        "unresolved": 0,
-        "win_rate": 68.8,
-        "decided_win_rate": 68.8,
-        "avg_frames": 1369.3,
-        "avg_dmg_for": 1828.8,
-        "avg_dmg_against": 1127.9,
-        "per_fighter": {
-          "ichigo": {
-            "games": 4,
-            "wins": 2,
-            "losses": 2,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 6467,
-            "wr": 50.0
-          },
-          "naruto": {
-            "games": 4,
-            "wins": 2,
-            "losses": 2,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5894,
-            "wr": 50.0
-          },
-          "sasuke": {
-            "games": 4,
-            "wins": 3,
-            "losses": 1,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 4387,
-            "wr": 75.0
-          },
-          "uryuu": {
-            "games": 4,
-            "wins": 4,
-            "losses": 0,
-            "draws": 0,
-            "unresolved": 0,
-            "frames": 5161,
-            "wr": 100.0
-          }
-        }
-      }
-    },
-    "trainer_sha256": "d826ac1477105927c75a310e19960b37b89043f7d94c196b1a8f1fc41656fe46",
-    "software": {
-      "numpy": "2.5.5",
-      "torch": "2.11.0+cu128",
-      "onnx": "1.24.0",
-      "onnxruntime": "1.32.0"
-    },
-    "device": "cuda",
-    "hardware": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "map_ids_by_env": [
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani",
+      "seireitei",
+      "shumatsu_no_tani"
+    ],
     "matchups": [
       [
         "ichigo",
         "ichigo"
       ],
       [
-        "ichigo",
-        "ichigo"
-      ],
-      [
-        "ichigo",
-        "ichigo"
-      ],
-      [
-        "ichigo",
-        "ichigo"
-      ],
-      [
-        "ichigo",
+        "naruto",
         "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
       ],
       [
         "ichigo",
         "naruto"
       ],
       [
-        "ichigo",
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
         "naruto"
       ],
       [
-        "ichigo",
-        "naruto"
+        "sasuke",
+        "ichigo"
       ],
       [
-        "ichigo",
-        "sasuke"
-      ],
-      [
-        "ichigo",
-        "sasuke"
-      ],
-      [
-        "ichigo",
-        "sasuke"
-      ],
-      [
-        "ichigo",
-        "sasuke"
-      ],
-      [
-        "ichigo",
+        "naruto",
         "uryuu"
       ],
       [
         "ichigo",
-        "uryuu"
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
       ],
       [
         "ichigo",
@@ -821,22 +1482,6 @@
       ],
       [
         "ichigo",
-        "uryuu"
-      ],
-      [
-        "naruto",
-        "ichigo"
-      ],
-      [
-        "naruto",
-        "ichigo"
-      ],
-      [
-        "naruto",
-        "ichigo"
-      ],
-      [
-        "naruto",
         "ichigo"
       ],
       [
@@ -844,108 +1489,20 @@
         "naruto"
       ],
       [
-        "naruto",
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
         "naruto"
       ],
       [
         "naruto",
-        "naruto"
-      ],
-      [
-        "naruto",
-        "naruto"
-      ],
-      [
-        "naruto",
         "sasuke"
-      ],
-      [
-        "naruto",
-        "sasuke"
-      ],
-      [
-        "naruto",
-        "sasuke"
-      ],
-      [
-        "naruto",
-        "sasuke"
-      ],
-      [
-        "naruto",
-        "uryuu"
-      ],
-      [
-        "naruto",
-        "uryuu"
-      ],
-      [
-        "naruto",
-        "uryuu"
-      ],
-      [
-        "naruto",
-        "uryuu"
-      ],
-      [
-        "sasuke",
-        "ichigo"
-      ],
-      [
-        "sasuke",
-        "ichigo"
-      ],
-      [
-        "sasuke",
-        "ichigo"
-      ],
-      [
-        "sasuke",
-        "ichigo"
-      ],
-      [
-        "sasuke",
-        "naruto"
-      ],
-      [
-        "sasuke",
-        "naruto"
-      ],
-      [
-        "sasuke",
-        "naruto"
-      ],
-      [
-        "sasuke",
-        "naruto"
-      ],
-      [
-        "sasuke",
-        "sasuke"
-      ],
-      [
-        "sasuke",
-        "sasuke"
-      ],
-      [
-        "sasuke",
-        "sasuke"
-      ],
-      [
-        "sasuke",
-        "sasuke"
-      ],
-      [
-        "sasuke",
-        "uryuu"
-      ],
-      [
-        "sasuke",
-        "uryuu"
-      ],
-      [
-        "sasuke",
-        "uryuu"
       ],
       [
         "sasuke",
@@ -957,98 +1514,18 @@
       ],
       [
         "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
         "ichigo"
       ],
       [
-        "uryuu",
-        "ichigo"
+        "naruto",
+        "uryuu"
       ],
       [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "ichigo"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
-        "naruto"
-      ],
-      [
-        "uryuu",
+        "ichigo",
         "sasuke"
       ],
       [
@@ -1056,43 +1533,27 @@
         "sasuke"
       ],
       [
-        "uryuu",
-        "sasuke"
+        "sasuke",
+        "naruto"
       ],
       [
-        "uryuu",
-        "sasuke"
+        "naruto",
+        "ichigo"
       ],
       [
-        "uryuu",
-        "sasuke"
+        "ichigo",
+        "uryuu"
       ],
       [
-        "uryuu",
-        "sasuke"
+        "ichigo",
+        "ichigo"
       ],
       [
-        "uryuu",
-        "sasuke"
+        "naruto",
+        "naruto"
       ],
       [
-        "uryuu",
-        "sasuke"
-      ],
-      [
-        "uryuu",
-        "sasuke"
-      ],
-      [
-        "uryuu",
-        "sasuke"
-      ],
-      [
-        "uryuu",
-        "sasuke"
-      ],
-      [
-        "uryuu",
+        "sasuke",
         "sasuke"
       ],
       [
@@ -1100,53 +1561,3408 @@
         "uryuu"
       ],
       [
-        "uryuu",
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
         "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
       ],
       [
         "uryuu",
         "uryuu"
       ],
       [
-        "uryuu",
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
         "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
       ],
       [
         "uryuu",
         "uryuu"
       ],
       [
-        "uryuu",
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
         "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
       ],
       [
         "uryuu",
         "uryuu"
       ],
       [
-        "uryuu",
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
         "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
       ],
       [
         "uryuu",
         "uryuu"
       ],
       [
-        "uryuu",
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
         "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
       ],
       [
         "uryuu",
         "uryuu"
       ],
       [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
         "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "ichigo",
         "uryuu"
       ]
     ],
-    "training_clock": "first_rollout_to_final_update",
-    "setup_seconds": 3.425,
-    "through_export_seconds": 610.808,
-    "stop_reason": "budget_exhausted(Wall-time budget exceeded: 600.01s >= 600.00s)"
+    "breakdown": {
+      "sasuke/ichigo/seireitei/builtin:HELL": {
+        "games": 19,
+        "wins": 13,
+        "losses": 6,
+        "unresolved": 0,
+        "frames": 31246,
+        "damage": 31810.0,
+        "received": 26700.0,
+        "stalls": 0,
+        "max_gap": 747
+      },
+      "ichigo/ichigo/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 8,
+        "wins": 6,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 7890,
+        "damage": 13240.0,
+        "received": 11160.0,
+        "stalls": 0,
+        "max_gap": 136
+      },
+      "uryuu/sasuke/shumatsu_no_tani/builtin:HELL": {
+        "games": 16,
+        "wins": 13,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 26262,
+        "damage": 29710.0,
+        "received": 16648.0,
+        "stalls": 0,
+        "max_gap": 371
+      },
+      "ichigo/uryuu/shumatsu_no_tani/snap": {
+        "games": 93,
+        "wins": 60,
+        "losses": 33,
+        "unresolved": 0,
+        "frames": 115149,
+        "damage": 153912.0,
+        "received": 123827.0,
+        "stalls": 0,
+        "max_gap": 466
+      },
+      "uryuu/ichigo/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 3,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 5494,
+        "damage": 6310.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 122
+      },
+      "naruto/uryuu/seireitei/builtin:L3": {
+        "games": 2,
+        "wins": 1,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 5523,
+        "damage": 2000.0,
+        "received": 3480.0,
+        "stalls": 0,
+        "max_gap": 380
+      },
+      "naruto/sasuke/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 2,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 4954,
+        "damage": 4628.0,
+        "received": 2570.0,
+        "stalls": 0,
+        "max_gap": 149
+      },
+      "ichigo/ichigo/seireitei/builtin:VERY_HARD": {
+        "games": 9,
+        "wins": 7,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 8468,
+        "damage": 16990.0,
+        "received": 10616.0,
+        "stalls": 0,
+        "max_gap": 229
+      },
+      "sasuke/ichigo/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 11,
+        "wins": 7,
+        "losses": 4,
+        "unresolved": 0,
+        "frames": 13405,
+        "damage": 18270.0,
+        "received": 12460.0,
+        "stalls": 0,
+        "max_gap": 208
+      },
+      "uryuu/naruto/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 3,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 7888,
+        "damage": 7780.0,
+        "received": 4000.0,
+        "stalls": 0,
+        "max_gap": 152
+      },
+      "naruto/ichigo/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 1,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 6349,
+        "damage": 3530.0,
+        "received": 4880.0,
+        "stalls": 0,
+        "max_gap": 339
+      },
+      "uryuu/ichigo/shumatsu_no_tani/current": {
+        "games": 216,
+        "wins": 118,
+        "losses": 98,
+        "unresolved": 0,
+        "frames": 287573,
+        "damage": 343818.5,
+        "received": 336596.0,
+        "stalls": 0,
+        "max_gap": 608
+      },
+      "ichigo/naruto/seireitei/snap": {
+        "games": 58,
+        "wins": 58,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 115411,
+        "damage": 116140.0,
+        "received": 29802.0,
+        "stalls": 0,
+        "max_gap": 888
+      },
+      "ichigo/sasuke/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 11,
+        "wins": 10,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 10780,
+        "damage": 20270.0,
+        "received": 8243.0,
+        "stalls": 0,
+        "max_gap": 174
+      },
+      "ichigo/ichigo/shumatsu_no_tani/current": {
+        "games": 307,
+        "wins": 149,
+        "losses": 157,
+        "unresolved": 1,
+        "frames": 288561,
+        "damage": 513040.0,
+        "received": 528876.0,
+        "stalls": 0,
+        "max_gap": 633
+      },
+      "naruto/ichigo/seireitei/current": {
+        "games": 133,
+        "wins": 1,
+        "losses": 132,
+        "unresolved": 0,
+        "frames": 283620,
+        "damage": 88782.0,
+        "received": 265580.0,
+        "stalls": 0,
+        "max_gap": 927
+      },
+      "ichigo/uryuu/shumatsu_no_tani/builtin:L3": {
+        "games": 9,
+        "wins": 8,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 7953,
+        "damage": 16580.0,
+        "received": 7792.0,
+        "stalls": 0,
+        "max_gap": 181
+      },
+      "sasuke/naruto/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 3,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 7822,
+        "damage": 6460.0,
+        "received": 4210.0,
+        "stalls": 0,
+        "max_gap": 1164
+      },
+      "ichigo/ichigo/seireitei/current": {
+        "games": 302,
+        "wins": 165,
+        "losses": 137,
+        "unresolved": 0,
+        "frames": 289273,
+        "damage": 524634.0,
+        "received": 513120.0,
+        "stalls": 0,
+        "max_gap": 789
+      },
+      "sasuke/uryuu/seireitei/builtin:VERY_HARD": {
+        "games": 7,
+        "wins": 4,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 15884,
+        "damage": 12595.0,
+        "received": 9353.0,
+        "stalls": 0,
+        "max_gap": 684
+      },
+      "ichigo/uryuu/shumatsu_no_tani/current": {
+        "games": 224,
+        "wins": 127,
+        "losses": 97,
+        "unresolved": 0,
+        "frames": 287321,
+        "damage": 365280.0,
+        "received": 335440.0,
+        "stalls": 0,
+        "max_gap": 477
+      },
+      "sasuke/naruto/seireitei/current": {
+        "games": 93,
+        "wins": 78,
+        "losses": 15,
+        "unresolved": 0,
+        "frames": 277862,
+        "damage": 179371.0,
+        "received": 125534.0,
+        "stalls": 0,
+        "max_gap": 1061
+      },
+      "ichigo/uryuu/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 6,
+        "wins": 5,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 6848,
+        "damage": 11070.0,
+        "received": 5810.0,
+        "stalls": 0,
+        "max_gap": 145
+      },
+      "ichigo/sasuke/seireitei/builtin:VERY_HARD": {
+        "games": 18,
+        "wins": 17,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 16902,
+        "damage": 34300.0,
+        "received": 13020.0,
+        "stalls": 0,
+        "max_gap": 179
+      },
+      "naruto/ichigo/shumatsu_no_tani/current": {
+        "games": 141,
+        "wins": 7,
+        "losses": 134,
+        "unresolved": 0,
+        "frames": 285761,
+        "damage": 151578.0,
+        "received": 278080.0,
+        "stalls": 0,
+        "max_gap": 571
+      },
+      "ichigo/ichigo/shumatsu_no_tani/snap": {
+        "games": 125,
+        "wins": 63,
+        "losses": 62,
+        "unresolved": 0,
+        "frames": 115643,
+        "damage": 216040.0,
+        "received": 201670.0,
+        "stalls": 0,
+        "max_gap": 341
+      },
+      "ichigo/naruto/seireitei/current": {
+        "games": 132,
+        "wins": 131,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 285860,
+        "damage": 263360.0,
+        "received": 91811.0,
+        "stalls": 0,
+        "max_gap": 1078
+      },
+      "sasuke/uryuu/shumatsu_no_tani/builtin:HELL": {
+        "games": 25,
+        "wins": 22,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 29823,
+        "damage": 47910.0,
+        "received": 17710.0,
+        "stalls": 0,
+        "max_gap": 264
+      },
+      "uryuu/naruto/shumatsu_no_tani/current": {
+        "games": 111,
+        "wins": 73,
+        "losses": 38,
+        "unresolved": 0,
+        "frames": 283921,
+        "damage": 198818.0,
+        "received": 146190.0,
+        "stalls": 0,
+        "max_gap": 539
+      },
+      "ichigo/naruto/shumatsu_no_tani/current": {
+        "games": 140,
+        "wins": 130,
+        "losses": 10,
+        "unresolved": 0,
+        "frames": 286616,
+        "damage": 276560.0,
+        "received": 150304.0,
+        "stalls": 0,
+        "max_gap": 554
+      },
+      "uryuu/ichigo/shumatsu_no_tani/snap": {
+        "games": 86,
+        "wins": 49,
+        "losses": 37,
+        "unresolved": 0,
+        "frames": 114805,
+        "damage": 137922.0,
+        "received": 128607.0,
+        "stalls": 0,
+        "max_gap": 424
+      },
+      "sasuke/uryuu/seireitei/current": {
+        "games": 165,
+        "wins": 101,
+        "losses": 64,
+        "unresolved": 0,
+        "frames": 289831,
+        "damage": 263506.0,
+        "received": 238102.0,
+        "stalls": 0,
+        "max_gap": 1459
+      },
+      "ichigo/ichigo/seireitei/snap": {
+        "games": 121,
+        "wins": 81,
+        "losses": 40,
+        "unresolved": 0,
+        "frames": 115850,
+        "damage": 221740.0,
+        "received": 177881.0,
+        "stalls": 0,
+        "max_gap": 931
+      },
+      "ichigo/sasuke/seireitei/current": {
+        "games": 194,
+        "wins": 149,
+        "losses": 45,
+        "unresolved": 0,
+        "frames": 287282,
+        "damage": 360350.0,
+        "received": 241729.0,
+        "stalls": 0,
+        "max_gap": 1819
+      },
+      "sasuke/ichigo/seireitei/current": {
+        "games": 196,
+        "wins": 44,
+        "losses": 152,
+        "unresolved": 0,
+        "frames": 289093,
+        "damage": 238443.0,
+        "received": 367550.0,
+        "stalls": 0,
+        "max_gap": 954
+      },
+      "ichigo/uryuu/seireitei/current": {
+        "games": 221,
+        "wins": 91,
+        "losses": 130,
+        "unresolved": 0,
+        "frames": 288091,
+        "damage": 316647.0,
+        "received": 364540.0,
+        "stalls": 0,
+        "max_gap": 436
+      },
+      "ichigo/ichigo/shumatsu_no_tani/builtin:L3": {
+        "games": 9,
+        "wins": 9,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7227,
+        "damage": 18000.0,
+        "received": 7250.0,
+        "stalls": 0,
+        "max_gap": 148
+      },
+      "sasuke/ichigo/shumatsu_no_tani/current": {
+        "games": 220,
+        "wins": 64,
+        "losses": 156,
+        "unresolved": 0,
+        "frames": 288494,
+        "damage": 313305.0,
+        "received": 394230.0,
+        "stalls": 0,
+        "max_gap": 505
+      },
+      "naruto/naruto/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 9609,
+        "damage": 8965.0,
+        "received": 3928.0,
+        "stalls": 0,
+        "max_gap": 185
+      },
+      "uryuu/naruto/shumatsu_no_tani/snap": {
+        "games": 44,
+        "wins": 30,
+        "losses": 14,
+        "unresolved": 0,
+        "frames": 112297,
+        "damage": 78062.0,
+        "received": 55422.0,
+        "stalls": 0,
+        "max_gap": 521
+      },
+      "uryuu/uryuu/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6654,
+        "damage": 8000.0,
+        "received": 1260.0,
+        "stalls": 0,
+        "max_gap": 523
+      },
+      "ichigo/sasuke/shumatsu_no_tani/snap": {
+        "games": 89,
+        "wins": 61,
+        "losses": 28,
+        "unresolved": 0,
+        "frames": 115651,
+        "damage": 162330.0,
+        "received": 119874.0,
+        "stalls": 0,
+        "max_gap": 586
+      },
+      "sasuke/uryuu/shumatsu_no_tani/current": {
+        "games": 166,
+        "wins": 95,
+        "losses": 71,
+        "unresolved": 0,
+        "frames": 288993,
+        "damage": 254621.0,
+        "received": 246598.0,
+        "stalls": 0,
+        "max_gap": 581
+      },
+      "ichigo/sasuke/shumatsu_no_tani/current": {
+        "games": 216,
+        "wins": 150,
+        "losses": 66,
+        "unresolved": 0,
+        "frames": 287510,
+        "damage": 392230.0,
+        "received": 302782.0,
+        "stalls": 0,
+        "max_gap": 948
+      },
+      "naruto/ichigo/seireitei/snap": {
+        "games": 46,
+        "wins": 2,
+        "losses": 44,
+        "unresolved": 0,
+        "frames": 112280,
+        "damage": 38374.0,
+        "received": 90670.0,
+        "stalls": 0,
+        "max_gap": 734
+      },
+      "sasuke/naruto/shumatsu_no_tani/snap": {
+        "games": 49,
+        "wins": 38,
+        "losses": 11,
+        "unresolved": 0,
+        "frames": 114441,
+        "damage": 92738.0,
+        "received": 59660.0,
+        "stalls": 0,
+        "max_gap": 827
+      },
+      "naruto/sasuke/seireitei/snap": {
+        "games": 37,
+        "wins": 10,
+        "losses": 27,
+        "unresolved": 0,
+        "frames": 110734,
+        "damage": 53576.0,
+        "received": 69736.0,
+        "stalls": 0,
+        "max_gap": 615
+      },
+      "ichigo/naruto/seireitei/builtin:L3": {
+        "games": 9,
+        "wins": 7,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 10211,
+        "damage": 17200.0,
+        "received": 7763.0,
+        "stalls": 0,
+        "max_gap": 294
+      },
+      "ichigo/ichigo/seireitei/builtin:HELL": {
+        "games": 45,
+        "wins": 39,
+        "losses": 6,
+        "unresolved": 0,
+        "frames": 32402,
+        "damage": 86676.0,
+        "received": 50119.0,
+        "stalls": 0,
+        "max_gap": 129
+      },
+      "sasuke/naruto/shumatsu_no_tani/current": {
+        "games": 112,
+        "wins": 90,
+        "losses": 22,
+        "unresolved": 0,
+        "frames": 281213,
+        "damage": 215189.0,
+        "received": 155206.0,
+        "stalls": 0,
+        "max_gap": 520
+      },
+      "uryuu/ichigo/seireitei/current": {
+        "games": 216,
+        "wins": 136,
+        "losses": 80,
+        "unresolved": 0,
+        "frames": 289221,
+        "damage": 369548.0,
+        "received": 322893.0,
+        "stalls": 0,
+        "max_gap": 578
+      },
+      "sasuke/ichigo/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 9311,
+        "damage": 10000.0,
+        "received": 2810.0,
+        "stalls": 0,
+        "max_gap": 1746
+      },
+      "naruto/naruto/seireitei/current": {
+        "games": 77,
+        "wins": 44,
+        "losses": 33,
+        "unresolved": 0,
+        "frames": 280812,
+        "damage": 135812.0,
+        "received": 126412.0,
+        "stalls": 0,
+        "max_gap": 1759
+      },
+      "naruto/ichigo/seireitei/builtin:L3": {
+        "games": 2,
+        "wins": 1,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 5118,
+        "damage": 2540.0,
+        "received": 2810.0,
+        "stalls": 0,
+        "max_gap": 338
+      },
+      "naruto/sasuke/shumatsu_no_tani/current": {
+        "games": 110,
+        "wins": 26,
+        "losses": 83,
+        "unresolved": 1,
+        "frames": 280745,
+        "damage": 157458.0,
+        "received": 209462.0,
+        "stalls": 0,
+        "max_gap": 839
+      },
+      "naruto/uryuu/shumatsu_no_tani/snap": {
+        "games": 41,
+        "wins": 20,
+        "losses": 21,
+        "unresolved": 0,
+        "frames": 113130,
+        "damage": 65688.0,
+        "received": 68163.0,
+        "stalls": 0,
+        "max_gap": 570
+      },
+      "uryuu/sasuke/shumatsu_no_tani/current": {
+        "games": 158,
+        "wins": 81,
+        "losses": 77,
+        "unresolved": 0,
+        "frames": 287114,
+        "damage": 254623.5,
+        "received": 235213.0,
+        "stalls": 0,
+        "max_gap": 427
+      },
+      "ichigo/naruto/shumatsu_no_tani/snap": {
+        "games": 61,
+        "wins": 60,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 114435,
+        "damage": 121300.0,
+        "received": 49346.0,
+        "stalls": 0,
+        "max_gap": 1155
+      },
+      "uryuu/sasuke/seireitei/current": {
+        "games": 159,
+        "wins": 63,
+        "losses": 96,
+        "unresolved": 0,
+        "frames": 285849,
+        "damage": 230130.0,
+        "received": 249249.0,
+        "stalls": 0,
+        "max_gap": 907
+      },
+      "naruto/sasuke/seireitei/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 5,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 21439,
+        "damage": 10700.0,
+        "received": 8060.0,
+        "stalls": 0,
+        "max_gap": 530
+      },
+      "uryuu/naruto/seireitei/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 5,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 9943,
+        "damage": 12127.0,
+        "received": 3958.0,
+        "stalls": 0,
+        "max_gap": 227
+      },
+      "uryuu/ichigo/seireitei/snap": {
+        "games": 88,
+        "wins": 61,
+        "losses": 27,
+        "unresolved": 0,
+        "frames": 116089,
+        "damage": 157458.0,
+        "received": 116870.5,
+        "stalls": 0,
+        "max_gap": 629
+      },
+      "sasuke/sasuke/seireitei/builtin:L3": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8416,
+        "damage": 10000.0,
+        "received": 5311.0,
+        "stalls": 0,
+        "max_gap": 248
+      },
+      "ichigo/uryuu/seireitei/snap": {
+        "games": 87,
+        "wins": 40,
+        "losses": 47,
+        "unresolved": 0,
+        "frames": 115376,
+        "damage": 129489.5,
+        "received": 140512.0,
+        "stalls": 0,
+        "max_gap": 1160
+      },
+      "ichigo/sasuke/seireitei/snap": {
+        "games": 79,
+        "wins": 67,
+        "losses": 12,
+        "unresolved": 0,
+        "frames": 115267,
+        "damage": 151310.0,
+        "received": 83874.0,
+        "stalls": 0,
+        "max_gap": 1141
+      },
+      "ichigo/naruto/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 7,
+        "wins": 7,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11930,
+        "damage": 14000.0,
+        "received": 3642.0,
+        "stalls": 0,
+        "max_gap": 232
+      },
+      "sasuke/uryuu/seireitei/snap": {
+        "games": 63,
+        "wins": 45,
+        "losses": 18,
+        "unresolved": 0,
+        "frames": 114020,
+        "damage": 112431.0,
+        "received": 81882.0,
+        "stalls": 0,
+        "max_gap": 1095
+      },
+      "ichigo/sasuke/shumatsu_no_tani/builtin:HELL": {
+        "games": 46,
+        "wins": 45,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 37495,
+        "damage": 91400.0,
+        "received": 39531.0,
+        "stalls": 0,
+        "max_gap": 216
+      },
+      "naruto/naruto/shumatsu_no_tani/current": {
+        "games": 82,
+        "wins": 37,
+        "losses": 45,
+        "unresolved": 0,
+        "frames": 280724,
+        "damage": 142904.0,
+        "received": 148098.0,
+        "stalls": 0,
+        "max_gap": 987
+      },
+      "sasuke/sasuke/shumatsu_no_tani/snap": {
+        "games": 62,
+        "wins": 40,
+        "losses": 22,
+        "unresolved": 0,
+        "frames": 114947,
+        "damage": 111160.0,
+        "received": 97742.0,
+        "stalls": 0,
+        "max_gap": 625
+      },
+      "uryuu/sasuke/seireitei/snap": {
+        "games": 64,
+        "wins": 27,
+        "losses": 37,
+        "unresolved": 0,
+        "frames": 114591,
+        "damage": 91935.0,
+        "received": 97546.0,
+        "stalls": 0,
+        "max_gap": 982
+      },
+      "sasuke/sasuke/seireitei/snap": {
+        "games": 57,
+        "wins": 31,
+        "losses": 26,
+        "unresolved": 0,
+        "frames": 114122,
+        "damage": 97379.0,
+        "received": 94129.0,
+        "stalls": 0,
+        "max_gap": 1168
+      },
+      "naruto/sasuke/shumatsu_no_tani/snap": {
+        "games": 43,
+        "wins": 20,
+        "losses": 23,
+        "unresolved": 0,
+        "frames": 113122,
+        "damage": 68116.0,
+        "received": 74080.0,
+        "stalls": 0,
+        "max_gap": 784
+      },
+      "sasuke/ichigo/shumatsu_no_tani/snap": {
+        "games": 82,
+        "wins": 44,
+        "losses": 38,
+        "unresolved": 0,
+        "frames": 114192,
+        "damage": 134303.0,
+        "received": 139430.0,
+        "stalls": 0,
+        "max_gap": 441
+      },
+      "uryuu/uryuu/shumatsu_no_tani/snap": {
+        "games": 21,
+        "wins": 11,
+        "losses": 8,
+        "unresolved": 2,
+        "frames": 109859,
+        "damage": 28080.0,
+        "received": 20640.0,
+        "stalls": 2,
+        "max_gap": 3600
+      },
+      "naruto/uryuu/seireitei/snap": {
+        "games": 38,
+        "wins": 27,
+        "losses": 11,
+        "unresolved": 0,
+        "frames": 115034,
+        "damage": 66810.0,
+        "received": 55846.0,
+        "stalls": 0,
+        "max_gap": 657
+      },
+      "uryuu/naruto/seireitei/current": {
+        "games": 97,
+        "wins": 48,
+        "losses": 49,
+        "unresolved": 0,
+        "frames": 282647,
+        "damage": 155158.0,
+        "received": 148390.0,
+        "stalls": 0,
+        "max_gap": 1555
+      },
+      "sasuke/sasuke/seireitei/current": {
+        "games": 149,
+        "wins": 67,
+        "losses": 82,
+        "unresolved": 0,
+        "frames": 284043,
+        "damage": 245828.0,
+        "received": 253474.0,
+        "stalls": 0,
+        "max_gap": 983
+      },
+      "sasuke/sasuke/shumatsu_no_tani/current": {
+        "games": 165,
+        "wins": 89,
+        "losses": 76,
+        "unresolved": 0,
+        "frames": 287955,
+        "damage": 277381.0,
+        "received": 265670.5,
+        "stalls": 0,
+        "max_gap": 625
+      },
+      "sasuke/naruto/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6250,
+        "damage": 8000.0,
+        "received": 1740.0,
+        "stalls": 0,
+        "max_gap": 148
+      },
+      "sasuke/ichigo/seireitei/snap": {
+        "games": 68,
+        "wins": 34,
+        "losses": 34,
+        "unresolved": 0,
+        "frames": 114590,
+        "damage": 104015.0,
+        "received": 116865.0,
+        "stalls": 0,
+        "max_gap": 1191
+      },
+      "naruto/ichigo/shumatsu_no_tani/snap": {
+        "games": 52,
+        "wins": 8,
+        "losses": 44,
+        "unresolved": 0,
+        "frames": 115751,
+        "damage": 62036.0,
+        "received": 98670.0,
+        "stalls": 0,
+        "max_gap": 484
+      },
+      "naruto/naruto/shumatsu_no_tani/snap": {
+        "games": 36,
+        "wins": 25,
+        "losses": 11,
+        "unresolved": 0,
+        "frames": 115484,
+        "damage": 65676.0,
+        "received": 55246.0,
+        "stalls": 0,
+        "max_gap": 359
+      },
+      "naruto/uryuu/shumatsu_no_tani/builtin:HELL": {
+        "games": 11,
+        "wins": 10,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 25633,
+        "damage": 21033.5,
+        "received": 8636.0,
+        "stalls": 0,
+        "max_gap": 212
+      },
+      "uryuu/ichigo/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 11,
+        "wins": 10,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 17416,
+        "damage": 21320.0,
+        "received": 7070.0,
+        "stalls": 0,
+        "max_gap": 316
+      },
+      "naruto/uryuu/seireitei/current": {
+        "games": 102,
+        "wins": 44,
+        "losses": 58,
+        "unresolved": 0,
+        "frames": 289184,
+        "damage": 148368.0,
+        "received": 171635.0,
+        "stalls": 0,
+        "max_gap": 981
+      },
+      "sasuke/sasuke/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5305,
+        "damage": 8000.0,
+        "received": 1140.0,
+        "stalls": 0,
+        "max_gap": 191
+      },
+      "uryuu/naruto/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 7,
+        "wins": 6,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 9948,
+        "damage": 12701.5,
+        "received": 3262.0,
+        "stalls": 0,
+        "max_gap": 233
+      },
+      "ichigo/ichigo/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 7,
+        "wins": 7,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5518,
+        "damage": 14000.0,
+        "received": 1440.0,
+        "stalls": 0,
+        "max_gap": 108
+      },
+      "naruto/naruto/shumatsu_no_tani/builtin:HELL": {
+        "games": 10,
+        "wins": 10,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 21690,
+        "damage": 20020.0,
+        "received": 6478.0,
+        "stalls": 0,
+        "max_gap": 209
+      },
+      "naruto/sasuke/seireitei/current": {
+        "games": 98,
+        "wins": 22,
+        "losses": 76,
+        "unresolved": 0,
+        "frames": 274858,
+        "damage": 133922.0,
+        "received": 182929.0,
+        "stalls": 0,
+        "max_gap": 819
+      },
+      "uryuu/sasuke/seireitei/builtin:L3": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 9500,
+        "damage": 9510.0,
+        "received": 3737.0,
+        "stalls": 0,
+        "max_gap": 282
+      },
+      "uryuu/uryuu/shumatsu_no_tani/current": {
+        "games": 57,
+        "wins": 31,
+        "losses": 23,
+        "unresolved": 3,
+        "frames": 278620,
+        "damage": 77290.0,
+        "received": 67176.0,
+        "stalls": 3,
+        "max_gap": 3600
+      },
+      "ichigo/naruto/seireitei/builtin:HELL": {
+        "games": 31,
+        "wins": 30,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 23441,
+        "damage": 61110.0,
+        "received": 19161.0,
+        "stalls": 0,
+        "max_gap": 237
+      },
+      "sasuke/ichigo/shumatsu_no_tani/builtin:HELL": {
+        "games": 14,
+        "wins": 13,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 16732,
+        "damage": 26680.0,
+        "received": 14783.0,
+        "stalls": 0,
+        "max_gap": 183
+      },
+      "sasuke/uryuu/shumatsu_no_tani/snap": {
+        "games": 67,
+        "wins": 33,
+        "losses": 34,
+        "unresolved": 0,
+        "frames": 115891,
+        "damage": 101473.0,
+        "received": 101762.0,
+        "stalls": 0,
+        "max_gap": 818
+      },
+      "uryuu/naruto/seireitei/snap": {
+        "games": 41,
+        "wins": 20,
+        "losses": 21,
+        "unresolved": 0,
+        "frames": 114341,
+        "damage": 66214.0,
+        "received": 57810.0,
+        "stalls": 0,
+        "max_gap": 1016
+      },
+      "naruto/uryuu/shumatsu_no_tani/current": {
+        "games": 105,
+        "wins": 35,
+        "losses": 69,
+        "unresolved": 1,
+        "frames": 285954,
+        "damage": 146776.0,
+        "received": 187964.0,
+        "stalls": 0,
+        "max_gap": 1795
+      },
+      "sasuke/uryuu/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 7339,
+        "damage": 8907.0,
+        "received": 4730.0,
+        "stalls": 0,
+        "max_gap": 131
+      },
+      "ichigo/sasuke/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 3241,
+        "damage": 8000.0,
+        "received": 240.0,
+        "stalls": 0,
+        "max_gap": 113
+      },
+      "uryuu/sasuke/shumatsu_no_tani/builtin:L3": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7460,
+        "damage": 8000.0,
+        "received": 2041.0,
+        "stalls": 0,
+        "max_gap": 306
+      },
+      "naruto/ichigo/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 0,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 5201,
+        "damage": 3170.0,
+        "received": 6140.0,
+        "stalls": 0,
+        "max_gap": 614
+      },
+      "sasuke/naruto/seireitei/snap": {
+        "games": 38,
+        "wins": 32,
+        "losses": 6,
+        "unresolved": 0,
+        "frames": 113943,
+        "damage": 74080.0,
+        "received": 46448.0,
+        "stalls": 0,
+        "max_gap": 1067
+      },
+      "naruto/naruto/seireitei/snap": {
+        "games": 31,
+        "wins": 21,
+        "losses": 10,
+        "unresolved": 0,
+        "frames": 114185,
+        "damage": 56432.0,
+        "received": 45946.0,
+        "stalls": 0,
+        "max_gap": 785
+      },
+      "uryuu/sasuke/shumatsu_no_tani/snap": {
+        "games": 62,
+        "wins": 30,
+        "losses": 32,
+        "unresolved": 0,
+        "frames": 114531,
+        "damage": 99072.0,
+        "received": 91870.0,
+        "stalls": 0,
+        "max_gap": 730
+      },
+      "sasuke/naruto/seireitei/builtin:L3": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4885,
+        "damage": 8060.0,
+        "received": 2410.0,
+        "stalls": 0,
+        "max_gap": 180
+      },
+      "naruto/naruto/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5457,
+        "damage": 4000.0,
+        "received": 1360.0,
+        "stalls": 0,
+        "max_gap": 772
+      },
+      "sasuke/uryuu/seireitei/builtin:L3": {
+        "games": 4,
+        "wins": 2,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 8454,
+        "damage": 7300.0,
+        "received": 6480.0,
+        "stalls": 0,
+        "max_gap": 368
+      },
+      "naruto/sasuke/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 3,
+        "wins": 0,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 7587,
+        "damage": 5114.0,
+        "received": 6000.0,
+        "stalls": 0,
+        "max_gap": 205
+      },
+      "naruto/uryuu/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 3,
+        "wins": 0,
+        "losses": 1,
+        "unresolved": 2,
+        "frames": 24421,
+        "damage": 2740.0,
+        "received": 3540.0,
+        "stalls": 2,
+        "max_gap": 3600
+      },
+      "uryuu/uryuu/seireitei/builtin:HELL": {
+        "games": 12,
+        "wins": 12,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 33649,
+        "damage": 24000.0,
+        "received": 5180.0,
+        "stalls": 0,
+        "max_gap": 605
+      },
+      "sasuke/ichigo/seireitei/builtin:L3": {
+        "games": 3,
+        "wins": 1,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 4818,
+        "damage": 4009.0,
+        "received": 4560.0,
+        "stalls": 0,
+        "max_gap": 233
+      },
+      "naruto/sasuke/seireitei/builtin:HELL": {
+        "games": 8,
+        "wins": 6,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 27918,
+        "damage": 13844.0,
+        "received": 9083.0,
+        "stalls": 0,
+        "max_gap": 871
+      },
+      "uryuu/uryuu/shumatsu_no_tani/builtin:L3": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11893,
+        "damage": 12000.0,
+        "received": 1820.0,
+        "stalls": 0,
+        "max_gap": 236
+      },
+      "uryuu/uryuu/seireitei/snap": {
+        "games": 18,
+        "wins": 12,
+        "losses": 5,
+        "unresolved": 1,
+        "frames": 110113,
+        "damage": 25290.0,
+        "received": 17840.0,
+        "stalls": 1,
+        "max_gap": 3600
+      },
+      "naruto/ichigo/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 1,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 4758,
+        "damage": 2860.0,
+        "received": 2960.0,
+        "stalls": 0,
+        "max_gap": 312
+      },
+      "ichigo/naruto/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 7,
+        "wins": 7,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6117,
+        "damage": 14000.0,
+        "received": 840.0,
+        "stalls": 0,
+        "max_gap": 174
+      },
+      "uryuu/naruto/seireitei/builtin:L3": {
+        "games": 11,
+        "wins": 10,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 16196,
+        "damage": 21050.0,
+        "received": 3444.0,
+        "stalls": 0,
+        "max_gap": 199
+      },
+      "naruto/uryuu/shumatsu_no_tani/builtin:L3": {
+        "games": 6,
+        "wins": 4,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 13845,
+        "damage": 10460.0,
+        "received": 8370.0,
+        "stalls": 0,
+        "max_gap": 238
+      },
+      "ichigo/uryuu/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 17,
+        "wins": 16,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 13480,
+        "damage": 33845.5,
+        "received": 10360.0,
+        "stalls": 0,
+        "max_gap": 143
+      },
+      "ichigo/ichigo/shumatsu_no_tani/builtin:HELL": {
+        "games": 35,
+        "wins": 32,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 26419,
+        "damage": 69030.0,
+        "received": 39081.0,
+        "stalls": 0,
+        "max_gap": 145
+      },
+      "ichigo/uryuu/seireitei/builtin:L3": {
+        "games": 9,
+        "wins": 9,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7647,
+        "damage": 18000.0,
+        "received": 6893.0,
+        "stalls": 0,
+        "max_gap": 142
+      },
+      "ichigo/ichigo/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 9,
+        "wins": 9,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7772,
+        "damage": 18000.0,
+        "received": 2640.0,
+        "stalls": 0,
+        "max_gap": 192
+      },
+      "sasuke/sasuke/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 8,
+        "wins": 6,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 10730,
+        "damage": 14197.0,
+        "received": 7890.0,
+        "stalls": 0,
+        "max_gap": 194
+      },
+      "sasuke/ichigo/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 9,
+        "wins": 8,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 10920,
+        "damage": 16660.0,
+        "received": 9109.0,
+        "stalls": 0,
+        "max_gap": 203
+      },
+      "ichigo/sasuke/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 12,
+        "wins": 10,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 11129,
+        "damage": 23430.0,
+        "received": 8650.0,
+        "stalls": 0,
+        "max_gap": 98
+      },
+      "ichigo/naruto/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 14,
+        "wins": 14,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11300,
+        "damage": 28040.0,
+        "received": 6689.0,
+        "stalls": 0,
+        "max_gap": 127
+      },
+      "sasuke/naruto/shumatsu_no_tani/builtin:L3": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 1932,
+        "damage": 2000.0,
+        "received": 1306.0,
+        "stalls": 0,
+        "max_gap": 137
+      },
+      "uryuu/ichigo/seireitei/builtin:L3": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4457,
+        "damage": 2000.0,
+        "received": 1640.0,
+        "stalls": 0,
+        "max_gap": 387
+      },
+      "sasuke/naruto/seireitei/builtin:HELL": {
+        "games": 21,
+        "wins": 19,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 33657,
+        "damage": 41755.0,
+        "received": 22362.0,
+        "stalls": 0,
+        "max_gap": 1264
+      },
+      "naruto/ichigo/seireitei/builtin:HELL": {
+        "games": 7,
+        "wins": 3,
+        "losses": 4,
+        "unresolved": 0,
+        "frames": 20848,
+        "damage": 10030.0,
+        "received": 13461.0,
+        "stalls": 0,
+        "max_gap": 486
+      },
+      "sasuke/ichigo/seireitei/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 6267,
+        "damage": 8890.0,
+        "received": 5192.0,
+        "stalls": 0,
+        "max_gap": 285
+      },
+      "uryuu/naruto/seireitei/builtin:HELL": {
+        "games": 10,
+        "wins": 10,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 12110,
+        "damage": 20270.0,
+        "received": 3691.0,
+        "stalls": 0,
+        "max_gap": 127
+      },
+      "sasuke/uryuu/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 1,
+        "frames": 11226,
+        "damage": 4980.0,
+        "received": 1770.0,
+        "stalls": 1,
+        "max_gap": 3600
+      },
+      "naruto/naruto/shumatsu_no_tani/builtin:L3": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7809,
+        "damage": 6000.0,
+        "received": 2720.0,
+        "stalls": 0,
+        "max_gap": 165
+      },
+      "ichigo/ichigo/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 15,
+        "wins": 15,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11061,
+        "damage": 30000.0,
+        "received": 11540.0,
+        "stalls": 0,
+        "max_gap": 109
+      },
+      "uryuu/uryuu/seireitei/builtin:L3": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8779,
+        "damage": 6000.0,
+        "received": 1960.0,
+        "stalls": 0,
+        "max_gap": 796
+      },
+      "sasuke/uryuu/shumatsu_no_tani/builtin:L3": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7293,
+        "damage": 12000.0,
+        "received": 4403.0,
+        "stalls": 0,
+        "max_gap": 216
+      },
+      "naruto/sasuke/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 1441,
+        "damage": 2000.0,
+        "received": 360.0,
+        "stalls": 0,
+        "max_gap": 118
+      },
+      "ichigo/naruto/seireitei/builtin:VERY_HARD": {
+        "games": 17,
+        "wins": 17,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 14959,
+        "damage": 34000.0,
+        "received": 10625.0,
+        "stalls": 0,
+        "max_gap": 154
+      },
+      "ichigo/naruto/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4922,
+        "damage": 10000.0,
+        "received": 3600.0,
+        "stalls": 0,
+        "max_gap": 85
+      },
+      "ichigo/sasuke/seireitei/builtin:HELL": {
+        "games": 26,
+        "wins": 25,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 19887,
+        "damage": 51670.0,
+        "received": 21330.0,
+        "stalls": 0,
+        "max_gap": 165
+      },
+      "uryuu/naruto/shumatsu_no_tani/builtin:HELL": {
+        "games": 18,
+        "wins": 18,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 25298,
+        "damage": 36540.0,
+        "received": 10607.0,
+        "stalls": 0,
+        "max_gap": 153
+      },
+      "naruto/uryuu/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 1,
+        "wins": 0,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 1532,
+        "damage": 160.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 315
+      },
+      "naruto/uryuu/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 1,
+        "wins": 0,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 2135,
+        "damage": 1110.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 270
+      },
+      "naruto/naruto/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 2,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 8335,
+        "damage": 5760.0,
+        "received": 3230.0,
+        "stalls": 0,
+        "max_gap": 348
+      },
+      "uryuu/sasuke/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4172,
+        "damage": 4000.0,
+        "received": 240.0,
+        "stalls": 0,
+        "max_gap": 674
+      },
+      "uryuu/sasuke/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 5,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 12075,
+        "damage": 12160.0,
+        "received": 3820.0,
+        "stalls": 0,
+        "max_gap": 468
+      },
+      "uryuu/uryuu/seireitei/current": {
+        "games": 42,
+        "wins": 12,
+        "losses": 23,
+        "unresolved": 7,
+        "frames": 277509,
+        "damage": 46403.0,
+        "received": 56399.0,
+        "stalls": 7,
+        "max_gap": 3600
+      },
+      "naruto/ichigo/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 3,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 14154,
+        "damage": 9407.5,
+        "received": 6277.0,
+        "stalls": 0,
+        "max_gap": 250
+      },
+      "uryuu/ichigo/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4822,
+        "damage": 6000.0,
+        "received": 240.0,
+        "stalls": 0,
+        "max_gap": 400
+      },
+      "sasuke/naruto/seireitei/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 9718,
+        "damage": 10315.0,
+        "received": 4629.0,
+        "stalls": 0,
+        "max_gap": 1664
+      },
+      "ichigo/sasuke/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4307,
+        "damage": 10000.0,
+        "received": 480.0,
+        "stalls": 0,
+        "max_gap": 122
+      },
+      "sasuke/ichigo/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6671,
+        "damage": 10000.0,
+        "received": 1680.0,
+        "stalls": 0,
+        "max_gap": 626
+      },
+      "ichigo/uryuu/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 7,
+        "wins": 6,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 5996,
+        "damage": 13380.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 107
+      },
+      "sasuke/sasuke/seireitei/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8353,
+        "damage": 12070.0,
+        "received": 3570.0,
+        "stalls": 0,
+        "max_gap": 691
+      },
+      "sasuke/sasuke/shumatsu_no_tani/builtin:HELL": {
+        "games": 16,
+        "wins": 14,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 28429,
+        "damage": 32270.0,
+        "received": 22117.0,
+        "stalls": 0,
+        "max_gap": 275
+      },
+      "sasuke/uryuu/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 7,
+        "wins": 6,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 10529,
+        "damage": 13890.0,
+        "received": 5274.0,
+        "stalls": 0,
+        "max_gap": 284
+      },
+      "ichigo/naruto/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 3398,
+        "damage": 8000.0,
+        "received": 2250.0,
+        "stalls": 0,
+        "max_gap": 87
+      },
+      "naruto/naruto/seireitei/builtin:HELL": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 14914,
+        "damage": 8440.0,
+        "received": 5695.0,
+        "stalls": 0,
+        "max_gap": 1041
+      },
+      "naruto/sasuke/shumatsu_no_tani/builtin:HELL": {
+        "games": 12,
+        "wins": 9,
+        "losses": 3,
+        "unresolved": 0,
+        "frames": 37796,
+        "damage": 22440.0,
+        "received": 16195.0,
+        "stalls": 0,
+        "max_gap": 474
+      },
+      "uryuu/sasuke/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 2932,
+        "damage": 4000.0,
+        "received": 0.0,
+        "stalls": 0,
+        "max_gap": 99
+      },
+      "ichigo/naruto/shumatsu_no_tani/builtin:HELL": {
+        "games": 36,
+        "wins": 36,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 25677,
+        "damage": 72210.0,
+        "received": 21094.0,
+        "stalls": 0,
+        "max_gap": 158
+      },
+      "naruto/naruto/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8297,
+        "damage": 8000.0,
+        "received": 1500.0,
+        "stalls": 0,
+        "max_gap": 164
+      },
+      "sasuke/ichigo/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 9,
+        "wins": 9,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 9503,
+        "damage": 18000.0,
+        "received": 2640.0,
+        "stalls": 0,
+        "max_gap": 331
+      },
+      "naruto/sasuke/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 3461,
+        "damage": 4000.0,
+        "received": 720.0,
+        "stalls": 0,
+        "max_gap": 151
+      },
+      "naruto/naruto/seireitei/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 20605,
+        "damage": 12060.0,
+        "received": 5559.0,
+        "stalls": 0,
+        "max_gap": 1189
+      },
+      "ichigo/ichigo/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 4770,
+        "damage": 9280.0,
+        "received": 6040.0,
+        "stalls": 0,
+        "max_gap": 190
+      },
+      "sasuke/sasuke/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 8,
+        "wins": 6,
+        "losses": 1,
+        "unresolved": 1,
+        "frames": 13031,
+        "damage": 13600.0,
+        "received": 8350.0,
+        "stalls": 1,
+        "max_gap": 3600
+      },
+      "naruto/ichigo/shumatsu_no_tani/builtin:L3": {
+        "games": 1,
+        "wins": 0,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 2305,
+        "damage": 1476.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 152
+      },
+      "uryuu/uryuu/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6312,
+        "damage": 8000.0,
+        "received": 1260.0,
+        "stalls": 0,
+        "max_gap": 168
+      },
+      "naruto/naruto/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 10240,
+        "damage": 9330.0,
+        "received": 5310.0,
+        "stalls": 0,
+        "max_gap": 177
+      },
+      "ichigo/sasuke/shumatsu_no_tani/builtin:L3": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 2444,
+        "damage": 6000.0,
+        "received": 1650.0,
+        "stalls": 0,
+        "max_gap": 105
+      },
+      "ichigo/uryuu/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4197,
+        "damage": 10000.0,
+        "received": 1820.0,
+        "stalls": 0,
+        "max_gap": 96
+      },
+      "uryuu/sasuke/seireitei/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8153,
+        "damage": 10150.0,
+        "received": 2362.0,
+        "stalls": 0,
+        "max_gap": 251
+      },
+      "sasuke/naruto/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 7575,
+        "damage": 9740.0,
+        "received": 6500.0,
+        "stalls": 0,
+        "max_gap": 120
+      },
+      "sasuke/sasuke/shumatsu_no_tani/builtin:L3": {
+        "games": 5,
+        "wins": 4,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 6703,
+        "damage": 8870.0,
+        "received": 4450.0,
+        "stalls": 0,
+        "max_gap": 161
+      },
+      "uryuu/naruto/shumatsu_no_tani/builtin:L3": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4139,
+        "damage": 6030.0,
+        "received": 818.0,
+        "stalls": 0,
+        "max_gap": 135
+      },
+      "uryuu/uryuu/seireitei/builtin:VERY_HARD": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4363,
+        "damage": 6000.0,
+        "received": 430.0,
+        "stalls": 0,
+        "max_gap": 138
+      },
+      "ichigo/uryuu/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 2429,
+        "damage": 6000.0,
+        "received": 560.0,
+        "stalls": 0,
+        "max_gap": 100
+      },
+      "uryuu/sasuke/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8606,
+        "damage": 8000.0,
+        "received": 720.0,
+        "stalls": 0,
+        "max_gap": 342
+      },
+      "naruto/naruto/seireitei/builtin:L3": {
+        "games": 3,
+        "wins": 2,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 6696,
+        "damage": 5826.0,
+        "received": 2794.0,
+        "stalls": 0,
+        "max_gap": 168
+      },
+      "ichigo/sasuke/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4270,
+        "damage": 10000.0,
+        "received": 2910.0,
+        "stalls": 0,
+        "max_gap": 93
+      },
+      "ichigo/uryuu/seireitei/builtin:HELL": {
+        "games": 35,
+        "wins": 33,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 32428,
+        "damage": 68785.5,
+        "received": 31775.0,
+        "stalls": 0,
+        "max_gap": 301
+      },
+      "sasuke/naruto/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 9,
+        "wins": 9,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11636,
+        "damage": 18320.0,
+        "received": 6575.0,
+        "stalls": 0,
+        "max_gap": 206
+      },
+      "ichigo/sasuke/seireitei/builtin:L3": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5242,
+        "damage": 12000.0,
+        "received": 3820.0,
+        "stalls": 0,
+        "max_gap": 149
+      },
+      "ichigo/uryuu/shumatsu_no_tani/builtin:HELL": {
+        "games": 32,
+        "wins": 31,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 28289,
+        "damage": 62700.0,
+        "received": 27148.0,
+        "stalls": 0,
+        "max_gap": 318
+      },
+      "uryuu/naruto/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6733,
+        "damage": 8000.0,
+        "received": 0.0,
+        "stalls": 0,
+        "max_gap": 105
+      },
+      "uryuu/sasuke/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6822,
+        "damage": 8000.0,
+        "received": 1020.0,
+        "stalls": 0,
+        "max_gap": 143
+      },
+      "sasuke/naruto/shumatsu_no_tani/builtin:HELL": {
+        "games": 24,
+        "wins": 23,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 30864,
+        "damage": 48520.0,
+        "received": 22081.0,
+        "stalls": 0,
+        "max_gap": 196
+      },
+      "ichigo/naruto/shumatsu_no_tani/builtin:L3": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4373,
+        "damage": 8000.0,
+        "received": 3032.0,
+        "stalls": 0,
+        "max_gap": 167
+      },
+      "uryuu/uryuu/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6547,
+        "damage": 8000.0,
+        "received": 140.0,
+        "stalls": 0,
+        "max_gap": 234
+      },
+      "uryuu/ichigo/shumatsu_no_tani/builtin:L3": {
+        "games": 3,
+        "wins": 1,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 10013,
+        "damage": 5032.0,
+        "received": 4360.0,
+        "stalls": 0,
+        "max_gap": 1270
+      },
+      "uryuu/sasuke/seireitei/builtin:HELL": {
+        "games": 19,
+        "wins": 19,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 29253,
+        "damage": 38510.0,
+        "received": 12406.0,
+        "stalls": 0,
+        "max_gap": 358
+      },
+      "uryuu/ichigo/shumatsu_no_tani/builtin:HELL": {
+        "games": 15,
+        "wins": 14,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 20465,
+        "damage": 28819.0,
+        "received": 11492.0,
+        "stalls": 0,
+        "max_gap": 180
+      },
+      "naruto/uryuu/seireitei/builtin:VERY_HARD": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 11660,
+        "damage": 8000.0,
+        "received": 2670.0,
+        "stalls": 0,
+        "max_gap": 415
+      },
+      "sasuke/sasuke/seireitei/builtin:HELL": {
+        "games": 13,
+        "wins": 12,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 23855,
+        "damage": 26762.0,
+        "received": 11205.0,
+        "stalls": 0,
+        "max_gap": 1229
+      },
+      "naruto/sasuke/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5992,
+        "damage": 2000.0,
+        "received": 1910.0,
+        "stalls": 0,
+        "max_gap": 1242
+      },
+      "naruto/ichigo/shumatsu_no_tani/builtin:HELL": {
+        "games": 11,
+        "wins": 10,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 28331,
+        "damage": 21600.0,
+        "received": 13180.0,
+        "stalls": 0,
+        "max_gap": 308
+      },
+      "naruto/uryuu/shumatsu_no_tani/builtin:L1_SPAM_ATTACK": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7270,
+        "damage": 6000.0,
+        "received": 3120.0,
+        "stalls": 0,
+        "max_gap": 179
+      },
+      "uryuu/ichigo/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 3,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 1,
+        "frames": 17547,
+        "damage": 4480.0,
+        "received": 120.0,
+        "stalls": 1,
+        "max_gap": 3600
+      },
+      "uryuu/uryuu/shumatsu_no_tani/builtin:HELL": {
+        "games": 12,
+        "wins": 11,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 27882,
+        "damage": 23130.5,
+        "received": 6981.0,
+        "stalls": 0,
+        "max_gap": 261
+      },
+      "sasuke/uryuu/seireitei/builtin:HELL": {
+        "games": 17,
+        "wins": 17,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 21999,
+        "damage": 34000.0,
+        "received": 11581.0,
+        "stalls": 0,
+        "max_gap": 564
+      },
+      "ichigo/ichigo/seireitei/builtin:L3": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4686,
+        "damage": 10000.0,
+        "received": 4342.0,
+        "stalls": 0,
+        "max_gap": 140
+      },
+      "naruto/uryuu/seireitei/builtin:HELL": {
+        "games": 4,
+        "wins": 2,
+        "losses": 2,
+        "unresolved": 0,
+        "frames": 13156,
+        "damage": 5700.0,
+        "received": 6623.0,
+        "stalls": 0,
+        "max_gap": 1068
+      },
+      "sasuke/sasuke/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 5,
+        "wins": 5,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 5667,
+        "damage": 10090.0,
+        "received": 2660.0,
+        "stalls": 0,
+        "max_gap": 179
+      },
+      "uryuu/ichigo/seireitei/builtin:HELL": {
+        "games": 13,
+        "wins": 13,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 16700,
+        "damage": 26000.0,
+        "received": 6318.0,
+        "stalls": 0,
+        "max_gap": 241
+      },
+      "ichigo/uryuu/seireitei/builtin:VERY_HARD": {
+        "games": 10,
+        "wins": 10,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 6838,
+        "damage": 20000.0,
+        "received": 5243.0,
+        "stalls": 0,
+        "max_gap": 127
+      },
+      "uryuu/ichigo/seireitei/builtin:VERY_HARD": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8535,
+        "damage": 12000.0,
+        "received": 390.0,
+        "stalls": 0,
+        "max_gap": 150
+      },
+      "naruto/ichigo/seireitei/builtin:VERY_HARD": {
+        "games": 3,
+        "wins": 2,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 12836,
+        "damage": 5956.0,
+        "received": 3743.0,
+        "stalls": 0,
+        "max_gap": 876
+      },
+      "sasuke/ichigo/shumatsu_no_tani/builtin:L3": {
+        "games": 6,
+        "wins": 6,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 7221,
+        "damage": 12000.0,
+        "received": 2872.0,
+        "stalls": 0,
+        "max_gap": 194
+      },
+      "naruto/sasuke/shumatsu_no_tani/builtin:L3": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 2250,
+        "damage": 2000.0,
+        "received": 940.0,
+        "stalls": 0,
+        "max_gap": 225
+      },
+      "naruto/uryuu/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 4,
+        "wins": 4,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 8952,
+        "damage": 8000.0,
+        "received": 1230.0,
+        "stalls": 0,
+        "max_gap": 208
+      },
+      "uryuu/uryuu/shumatsu_no_tani/builtin:VERY_HARD": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 4526,
+        "damage": 6000.0,
+        "received": 310.0,
+        "stalls": 0,
+        "max_gap": 155
+      },
+      "sasuke/naruto/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 1,
+        "wins": 1,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 887,
+        "damage": 2000.0,
+        "received": 60.0,
+        "stalls": 0,
+        "max_gap": 76
+      },
+      "uryuu/ichigo/seireitei/builtin:L1_SPAM_ATTACK": {
+        "games": 7,
+        "wins": 7,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 10649,
+        "damage": 14000.0,
+        "received": 1000.0,
+        "stalls": 0,
+        "max_gap": 180
+      },
+      "uryuu/uryuu/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 3014,
+        "damage": 4000.0,
+        "received": 0.0,
+        "stalls": 0,
+        "max_gap": 265
+      },
+      "sasuke/uryuu/shumatsu_no_tani/builtin:L1_SPAM_RANGED": {
+        "games": 3,
+        "wins": 3,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 2902,
+        "damage": 6000.0,
+        "received": 560.0,
+        "stalls": 0,
+        "max_gap": 130
+      },
+      "uryuu/naruto/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 2,
+        "wins": 2,
+        "losses": 0,
+        "unresolved": 0,
+        "frames": 12301,
+        "damage": 4000.0,
+        "received": 340.0,
+        "stalls": 0,
+        "max_gap": 2271
+      },
+      "naruto/ichigo/seireitei/builtin:L1_SPAM_RANGED": {
+        "games": 1,
+        "wins": 0,
+        "losses": 1,
+        "unresolved": 0,
+        "frames": 12307,
+        "damage": 720.0,
+        "received": 2000.0,
+        "stalls": 0,
+        "max_gap": 2273
+      }
+    },
+    "decision_actions": {
+      "ichigo": [
+        852814,
+        15991,
+        17299,
+        302,
+        81,
+        1510,
+        63484,
+        9072,
+        414,
+        38204,
+        20794,
+        59423,
+        8900,
+        354,
+        10207,
+        3638,
+        0,
+        1637,
+        186,
+        1125,
+        447
+      ],
+      "naruto": [
+        690415,
+        246933,
+        228691,
+        246762,
+        5681,
+        3295,
+        35674,
+        11999,
+        4133,
+        1340,
+        177875,
+        13319,
+        1164,
+        537,
+        2930,
+        69,
+        0,
+        5893,
+        213,
+        1409,
+        841
+      ],
+      "sasuke": [
+        278220,
+        75010,
+        78679,
+        86350,
+        245,
+        1973,
+        17260,
+        75133,
+        12408,
+        409,
+        64847,
+        45150,
+        27595,
+        480,
+        5969,
+        30,
+        0,
+        6775,
+        118,
+        836,
+        595
+      ],
+      "uryuu": [
+        951844,
+        8530,
+        15576,
+        185298,
+        249620,
+        5562,
+        9344,
+        189479,
+        304,
+        954,
+        23237,
+        11767,
+        6990,
+        530,
+        1693,
+        0,
+        0,
+        7390,
+        476,
+        2355,
+        783
+      ]
+    },
+    "trainer_sha256": "8a26c20641903d82f0e52c685301b86135a437b481b0997d07a744f8cea85de8",
+    "framework_sha256": "ab01628559f087034aa7c1f0e560eaf5e12d082fb6e91c6ba352f28db5cd4035",
+    "device": "cuda",
+    "hardware": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "cumulative_env_steps": 14929664,
+    "cumulative_wall_seconds": 600.0014125999878,
+    "through_export_seconds": 605.2405877999845
   }
 }

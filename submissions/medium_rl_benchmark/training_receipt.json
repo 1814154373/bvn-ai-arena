@@ -1,0 +1,1142 @@
+{
+  "receipt_version": "bvn_training_receipt_v2",
+  "bot_name": "strong_rl_benchmark",
+  "ruleset_id": "sports_v5",
+  "num_actions": 21,
+  "kernel_sha256": "62a2b66cbdcec160d96e815d7846c3a18293a39365a5b5676802413e84b2cf79",
+  "ruleset_fingerprint": "8fa514e7c08fc11caef526be6955cdfe58a9a6ae49c4c221fd87a15077a24cb0",
+  "obs_delay_frames": 15,
+  "seed": 20261229,
+  "num_envs": 96,
+  "maps": [
+    "seireitei",
+    "shumatsu_no_tani"
+  ],
+  "max_env_steps": 99999936,
+  "max_wall_sec": 600.0,
+  "total_env_steps": 4156512,
+  "wall_seconds": 600.01,
+  "total_episodes": 3190,
+  "p1_wins": 2535,
+  "p2_wins": 647,
+  "draws": 8,
+  "curve": [],
+  "model_file": "policy.onnx",
+  "model_sha256": "6bee51470d89abf9a8a9f34773ff2b339af3cf90363306a1bfe40d571fa7d47c",
+  "meta": {
+    "algorithm": "Masked-PPO (trainable range head, gru hidden=128, TBPTT seq_len=16) + KO-aligned dense reward shaping + 3-stage curriculum + PFSP historical self-play league",
+    "hidden": 128,
+    "seq_len": 16,
+    "lr_start": 0.0002,
+    "lr_end": 4e-05,
+    "completed_updates": 338,
+    "policy_changed": true,
+    "training_args": {
+      "name": "strong_rl_benchmark",
+      "out_dir": "results/S2_strong10/submissions",
+      "artifacts_dir": "results/S2_strong10/artifacts",
+      "hidden": 128,
+      "seq_len": 16,
+      "num_envs": 96,
+      "rollout_len": 128,
+      "total_steps": 100000000,
+      "max_wall_sec": 600.0,
+      "until_interrupt": false,
+      "delay": 15,
+      "lr": 0.0002,
+      "lr_end": 4e-05,
+      "ent_start": 0.02,
+      "ent_end": 0.005,
+      "shape_min": 0.2,
+      "attempt_bonus_start": 0.06,
+      "attempt_bonus_frac": 0.45,
+      "gamma": 0.995,
+      "gae_lambda": 0.95,
+      "clip_coef": 0.2,
+      "vf_coef": 0.5,
+      "ppo_epochs": 3,
+      "num_minibatches": 4,
+      "stage1_frac": 0.2,
+      "stage2_frac": 0.6,
+      "stage3_late_frac": 0.8,
+      "max_snapshots": 6,
+      "snapshot_every": 15,
+      "snapshot_start_update": 15,
+      "eval_every": 0,
+      "log_every": 5,
+      "checkpoint_interval": 10,
+      "seed": 20261229,
+      "deterministic_eval": true,
+      "cpu": false,
+      "reexport_only": false
+    },
+    "opponent_pool": {
+      "stage1": {
+        "builtin:L1_SPAM_ATTACK": 0.3,
+        "builtin:L1_SPAM_RANGED": 0.15,
+        "builtin:L2": 0.25,
+        "builtin:VERY_HARD": 0.3
+      },
+      "stage1_uryuu_early": {
+        "builtin:L0": 0.25,
+        "builtin:L1": 0.25,
+        "builtin:L1_SPAM_RANGED": 0.2,
+        "builtin:L1_SPAM_ATTACK": 0.15,
+        "builtin:L2": 0.15
+      },
+      "stage1_uryuu_late": {
+        "builtin:L2": 0.25,
+        "builtin:VERY_HARD": 0.25,
+        "builtin:L1_SPAM_ATTACK": 0.2,
+        "builtin:L3": 0.15,
+        "builtin:HELL": 0.15
+      },
+      "stage2": {
+        "builtin:HELL": 0.3,
+        "builtin:L3": 0.15,
+        "builtin:VERY_HARD": 0.15,
+        "builtin:L1_SPAM_ATTACK": 0.15,
+        "builtin:L2": 0.05,
+        "builtin:L1_SPAM_RANGED": 0.02,
+        "__snaps__": 0.18
+      },
+      "stage2_uryuu": {
+        "builtin:HELL": 0.25,
+        "builtin:L3": 0.18,
+        "builtin:VERY_HARD": 0.2,
+        "builtin:L1_SPAM_ATTACK": 0.15,
+        "builtin:L2": 0.05,
+        "builtin:L1_SPAM_RANGED": 0.02,
+        "__snaps__": 0.15
+      },
+      "stage3": {
+        "builtin:HELL": 0.22,
+        "builtin:L3": 0.12,
+        "builtin:VERY_HARD": 0.1,
+        "builtin:L1_SPAM_ATTACK": 0.06,
+        "__snaps__": 0.5
+      },
+      "stage3_uryuu": {
+        "builtin:HELL": 0.3,
+        "builtin:L3": 0.15,
+        "builtin:VERY_HARD": 0.1,
+        "builtin:L1_SPAM_ATTACK": 0.1,
+        "__snaps__": 0.35
+      },
+      "stage3_late": {
+        "builtin:HELL": 0.4,
+        "builtin:L3": 0.2,
+        "builtin:VERY_HARD": 0.15,
+        "builtin:L1_SPAM_ATTACK": 0.1,
+        "__snaps__": 0.15
+      }
+    },
+    "opponent_artifacts": {
+      "builtin:L1_SPAM_ATTACK": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      },
+      "builtin:L1_SPAM_RANGED": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      },
+      "builtin:L2": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      },
+      "builtin:VERY_HARD": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      },
+      "builtin:L3": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      },
+      "builtin:HELL": {
+        "baselines.py": "0aff353229dd9a30ed749c6b1b5ab114854621b3ce512968e57f46b4e29a63fb"
+      }
+    },
+    "opponent_draws": {
+      "builtin:L2": 287,
+      "builtin:VERY_HARD": 585,
+      "builtin:L1_SPAM_RANGED": 128,
+      "builtin:L1_SPAM_ATTACK": 482,
+      "builtin:L1": 15,
+      "builtin:L0": 17,
+      "builtin:L3": 445,
+      "builtin:HELL": 811,
+      "snap:0": 51,
+      "snap:1": 41,
+      "snap:2": 32,
+      "snap:3": 26,
+      "snap:4": 34,
+      "snap:5": 47,
+      "snap:6": 39,
+      "snap:7": 35,
+      "snap:8": 41,
+      "snap:9": 59,
+      "snap:10": 43,
+      "snap:11": 22,
+      "snap:12": 25,
+      "snap:13": 15,
+      "snap:14": 5,
+      "snap:15": 1
+    },
+    "opponent_totals": {
+      "builtin:L2": {
+        "games": 287.0,
+        "wins": 252.0,
+        "losses": 35.0,
+        "unresolved": 0.0,
+        "frames": 369404.0,
+        "dmg_for": 558767.5,
+        "dmg_against": 244601.5
+      },
+      "builtin:L1_SPAM_ATTACK": {
+        "games": 474.0,
+        "wins": 356.0,
+        "losses": 115.0,
+        "unresolved": 3.0,
+        "frames": 594372.0,
+        "dmg_for": 859412.0,
+        "dmg_against": 463159.0
+      },
+      "builtin:L0": {
+        "games": 17.0,
+        "wins": 16.0,
+        "losses": 0.0,
+        "unresolved": 1.0,
+        "frames": 34317.0,
+        "dmg_for": 32700.0,
+        "dmg_against": 0.0
+      },
+      "builtin:L1": {
+        "games": 15.0,
+        "wins": 15.0,
+        "losses": 0.0,
+        "unresolved": 0.0,
+        "frames": 26442.0,
+        "dmg_for": 30000.0,
+        "dmg_against": 890.0
+      },
+      "builtin:L1_SPAM_RANGED": {
+        "games": 128.0,
+        "wins": 95.0,
+        "losses": 32.0,
+        "unresolved": 1.0,
+        "frames": 281451.0,
+        "dmg_for": 205556.0,
+        "dmg_against": 123960.0
+      },
+      "builtin:VERY_HARD": {
+        "games": 579.0,
+        "wins": 544.0,
+        "losses": 35.0,
+        "unresolved": 0.0,
+        "frames": 679769.0,
+        "dmg_for": 1146151.5,
+        "dmg_against": 389871.0
+      },
+      "builtin:L3": {
+        "games": 422.0,
+        "wins": 369.0,
+        "losses": 50.0,
+        "unresolved": 3.0,
+        "frames": 600543.0,
+        "dmg_for": 806888.0,
+        "dmg_against": 375086.0
+      },
+      "builtin:HELL": {
+        "games": 770.0,
+        "wins": 566.0,
+        "losses": 204.0,
+        "unresolved": 0.0,
+        "frames": 913967.0,
+        "dmg_for": 1415361.0,
+        "dmg_against": 869734.0
+      },
+      "snap:0": {
+        "games": 51.0,
+        "wins": 33.0,
+        "losses": 18.0,
+        "unresolved": 0.0,
+        "frames": 64301.0,
+        "dmg_for": 88116.0,
+        "dmg_against": 67748.0
+      },
+      "snap:1": {
+        "games": 41.0,
+        "wins": 26.0,
+        "losses": 15.0,
+        "unresolved": 0.0,
+        "frames": 51506.0,
+        "dmg_for": 67077.0,
+        "dmg_against": 53532.0
+      },
+      "snap:2": {
+        "games": 32.0,
+        "wins": 22.0,
+        "losses": 10.0,
+        "unresolved": 0.0,
+        "frames": 42337.0,
+        "dmg_for": 55145.0,
+        "dmg_against": 44871.0
+      },
+      "snap:3": {
+        "games": 26.0,
+        "wins": 21.0,
+        "losses": 5.0,
+        "unresolved": 0.0,
+        "frames": 33418.0,
+        "dmg_for": 47250.0,
+        "dmg_against": 31786.0
+      },
+      "snap:4": {
+        "games": 34.0,
+        "wins": 22.0,
+        "losses": 12.0,
+        "unresolved": 0.0,
+        "frames": 38264.0,
+        "dmg_for": 54035.0,
+        "dmg_against": 41049.0
+      },
+      "snap:5": {
+        "games": 47.0,
+        "wins": 25.0,
+        "losses": 22.0,
+        "unresolved": 0.0,
+        "frames": 58496.0,
+        "dmg_for": 68982.0,
+        "dmg_against": 70127.0
+      },
+      "snap:6": {
+        "games": 39.0,
+        "wins": 25.0,
+        "losses": 14.0,
+        "unresolved": 0.0,
+        "frames": 45518.0,
+        "dmg_for": 62118.0,
+        "dmg_against": 46450.0
+      },
+      "snap:7": {
+        "games": 35.0,
+        "wins": 25.0,
+        "losses": 10.0,
+        "unresolved": 0.0,
+        "frames": 40367.0,
+        "dmg_for": 59790.0,
+        "dmg_against": 39772.0
+      },
+      "snap:8": {
+        "games": 41.0,
+        "wins": 27.0,
+        "losses": 14.0,
+        "unresolved": 0.0,
+        "frames": 47311.0,
+        "dmg_for": 69740.0,
+        "dmg_against": 47911.0
+      },
+      "snap:9": {
+        "games": 59.0,
+        "wins": 36.0,
+        "losses": 23.0,
+        "unresolved": 0.0,
+        "frames": 69903.0,
+        "dmg_for": 90830.0,
+        "dmg_against": 79582.0
+      },
+      "snap:10": {
+        "games": 37.0,
+        "wins": 22.0,
+        "losses": 15.0,
+        "unresolved": 0.0,
+        "frames": 41068.0,
+        "dmg_for": 57771.0,
+        "dmg_against": 45265.0
+      },
+      "snap:11": {
+        "games": 20.0,
+        "wins": 12.0,
+        "losses": 8.0,
+        "unresolved": 0.0,
+        "frames": 23435.0,
+        "dmg_for": 35304.0,
+        "dmg_against": 26000.0
+      },
+      "snap:12": {
+        "games": 20.0,
+        "wins": 13.0,
+        "losses": 7.0,
+        "unresolved": 0.0,
+        "frames": 22735.0,
+        "dmg_for": 32619.0,
+        "dmg_against": 25860.0
+      },
+      "snap:13": {
+        "games": 13.0,
+        "wins": 11.0,
+        "losses": 2.0,
+        "unresolved": 0.0,
+        "frames": 13627.0,
+        "dmg_for": 23460.0,
+        "dmg_against": 9780.0
+      },
+      "snap:14": {
+        "games": 3.0,
+        "wins": 2.0,
+        "losses": 1.0,
+        "unresolved": 0.0,
+        "frames": 3842.0,
+        "dmg_for": 5230.0,
+        "dmg_against": 4550.0
+      }
+    },
+    "opponent_ema_final": {
+      "builtin:L2": 0.9061228212747566,
+      "builtin:L1_SPAM_ATTACK": 0.8165473169923627,
+      "builtin:L0": 0.6257391169096772,
+      "builtin:L1": 0.6307154486772982,
+      "builtin:L1_SPAM_RANGED": 0.7630039838369705,
+      "builtin:VERY_HARD": 0.9688399808287663,
+      "builtin:L3": 0.873332181843062,
+      "builtin:HELL": 0.725964032715935,
+      "snap:0": 0.5893956837794694,
+      "snap:1": 0.585409256526083,
+      "snap:2": 0.5927175583215823,
+      "snap:3": 0.6324400318165231,
+      "snap:4": 0.5788692132754204,
+      "snap:5": 0.5511271899178974,
+      "snap:6": 0.5805802979799155,
+      "snap:7": 0.6050046936795296,
+      "snap:8": 0.5815213575557163,
+      "snap:9": 0.5875655001050468,
+      "snap:10": 0.5530424741479424,
+      "snap:11": 0.5273332674684122,
+      "snap:12": 0.5565342279236234,
+      "snap:13": 0.5817985896757093,
+      "snap:14": 0.5094040000000001
+    },
+    "snapshot_pool_final": [
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "snapshot_ids_created": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15
+    ],
+    "final_eval_argmax": {
+      "builtin:L1_SPAM_ATTACK": {
+        "games": 16,
+        "wins": 12,
+        "losses": 4,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 75.0,
+        "decided_win_rate": 75.0,
+        "avg_frames": 1062.8,
+        "avg_dmg_for": 1773.8,
+        "avg_dmg_against": 946.2,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4515,
+            "wr": 100.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 0,
+            "losses": 4,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 5101,
+            "wr": 0.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3600,
+            "wr": 100.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3789,
+            "wr": 100.0
+          }
+        }
+      },
+      "builtin:L1_SPAM_RANGED": {
+        "games": 16,
+        "wins": 15,
+        "losses": 1,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 93.8,
+        "decided_win_rate": 93.8,
+        "avg_frames": 1295.2,
+        "avg_dmg_for": 1962.5,
+        "avg_dmg_against": 582.5,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4635,
+            "wr": 100.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 7777,
+            "wr": 75.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 5082,
+            "wr": 100.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3229,
+            "wr": 100.0
+          }
+        }
+      },
+      "builtin:L2": {
+        "games": 16,
+        "wins": 13,
+        "losses": 3,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 81.2,
+        "decided_win_rate": 81.2,
+        "avg_frames": 1104.6,
+        "avg_dmg_for": 1904.7,
+        "avg_dmg_against": 982.5,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 2,
+            "losses": 2,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4989,
+            "wr": 50.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 5189,
+            "wr": 75.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3823,
+            "wr": 100.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3673,
+            "wr": 100.0
+          }
+        }
+      },
+      "builtin:VERY_HARD": {
+        "games": 16,
+        "wins": 16,
+        "losses": 0,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 100.0,
+        "decided_win_rate": 100.0,
+        "avg_frames": 981.3,
+        "avg_dmg_for": 2033.1,
+        "avg_dmg_against": 496.8,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3896,
+            "wr": 100.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4059,
+            "wr": 100.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3499,
+            "wr": 100.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4247,
+            "wr": 100.0
+          }
+        }
+      },
+      "builtin:L3": {
+        "games": 16,
+        "wins": 12,
+        "losses": 4,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 75.0,
+        "decided_win_rate": 75.0,
+        "avg_frames": 1436.2,
+        "avg_dmg_for": 1795.6,
+        "avg_dmg_against": 1299.2,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 6278,
+            "wr": 75.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 2,
+            "losses": 2,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 6891,
+            "wr": 50.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 5442,
+            "wr": 75.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4369,
+            "wr": 100.0
+          }
+        }
+      },
+      "builtin:HELL": {
+        "games": 16,
+        "wins": 12,
+        "losses": 4,
+        "draws": 0,
+        "unresolved": 0,
+        "win_rate": 75.0,
+        "decided_win_rate": 75.0,
+        "avg_frames": 1300.4,
+        "avg_dmg_for": 1710.1,
+        "avg_dmg_against": 1101.0,
+        "per_fighter": {
+          "ichigo": {
+            "games": 4,
+            "wins": 4,
+            "losses": 0,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 6286,
+            "wr": 100.0
+          },
+          "naruto": {
+            "games": 4,
+            "wins": 2,
+            "losses": 2,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 6702,
+            "wr": 50.0
+          },
+          "sasuke": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 3623,
+            "wr": 75.0
+          },
+          "uryuu": {
+            "games": 4,
+            "wins": 3,
+            "losses": 1,
+            "draws": 0,
+            "unresolved": 0,
+            "frames": 4196,
+            "wr": 75.0
+          }
+        }
+      }
+    },
+    "trainer_sha256": "d826ac1477105927c75a310e19960b37b89043f7d94c196b1a8f1fc41656fe46",
+    "software": {
+      "numpy": "2.5.5",
+      "torch": "2.11.0+cu128",
+      "onnx": "1.24.0",
+      "onnxruntime": "1.32.0"
+    },
+    "device": "cuda",
+    "hardware": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "matchups": [
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "ichigo"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "ichigo",
+        "naruto"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "ichigo",
+        "sasuke"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "ichigo",
+        "uryuu"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "ichigo"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "naruto"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "naruto",
+        "sasuke"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "naruto",
+        "uryuu"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "sasuke",
+        "ichigo"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "naruto"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "sasuke"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "sasuke",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "ichigo"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "naruto"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "sasuke"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ],
+      [
+        "uryuu",
+        "uryuu"
+      ]
+    ],
+    "training_clock": "first_rollout_to_final_update",
+    "setup_seconds": 7.17,
+    "through_export_seconds": 615.096,
+    "stop_reason": "budget_exhausted(Wall-time budget exceeded: 600.01s >= 600.00s)"
+  }
+}

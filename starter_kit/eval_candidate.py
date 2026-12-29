@@ -219,8 +219,9 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int], *, mirror=Fa
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--bot", required=True)
+    from bvn_arena.benchmarks import CURRENT
     p.add_argument("--opponents", nargs="+",
-                   default=["builtin:HELL", "builtin:L3", "builtin:VERY_HARD", "builtin:L1_SPAM_ATTACK"])
+                   default=[ref.spec for ref in CURRENT if not ref.learned or Path(ref.spec).is_dir()])
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
     p.add_argument("--out", type=str, default=None)
     p.add_argument("--mirror", action="store_true", help="Only same-fighter pairings, both sides")

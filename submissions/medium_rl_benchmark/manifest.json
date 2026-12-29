@@ -1,0 +1,11 @@
+{
+  "name": "medium_rl_benchmark",
+  "type": "onnx",
+  "num_actions": 21,
+  "ruleset_id": "sports_v5",
+  "model_path": "policy.onnx",
+  "deterministic": true,
+  "mask_invalid_actions": true,
+  "arch": "gru",
+  "hidden": 128
+}

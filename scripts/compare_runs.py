@@ -54,7 +54,8 @@ def compare(base, output, parents=()):
         for key, (wins, losses, other) in split.items():
             details.append(f"|{key}|{wins}|{losses}|{other}|{wins/(wins+losses+other):.1%}|")
         for change in meta.get("changes", []):
-            details.append(f"\n- 第 {change['steps']} 步调整 " + json.dumps(change["plan"], ensure_ascii=False))
+            step = change.get("steps", change.get("step", "—"))
+            details.append(f"\n- 第 {step} 步调整 " + json.dumps(change["plan"], ensure_ascii=False))
         for fighter, counts in meta.get("decision_actions", {}).items():
             if sum(counts):
                 top = sorted(range(len(counts)), key=counts.__getitem__, reverse=True)[:3]

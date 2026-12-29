@@ -1,1248 +1,273 @@
-"""Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v5`.
-
-Single continuous BudgetedVecEnv training session with:
-  * Dense KO-aligned reward shaping (net damage, spacing, anti-stall, time cost,
-    terminal win/loss/draw terms) with curriculum annealing of the shaping terms.
-  * 3-stage automatic curriculum:
-      Stage 1  fundamentals vs L1_SPAM_ATTACK / L1_SPAM_RANGED / L2 / VERY_HARD
-      Stage 2  mid-tier assault vs HELL / L3 / VERY_HARD / L1_SPAM_ATTACK + early self-play
-      Stage 3  PFSP historical self-play league + anti-forgetting anchors
-  * Recurrent GRU actor-critic (hidden 256) trained with TBPTT (seq_len 32) and strict
-    episode-boundary hidden-state resets.
-  * Periodic in-process deterministic evaluation across all 16 fighter matchups.
-  * Native single-file ONNX export (external_data=False) + manifest + official receipt.
-
-Run through the official job wrapper from the repository root, e.g.:
-
-  .\\.venv\\Scripts\\python.exe -m bvn_arena.training_job --log-dir results/train_strong_benchmark -- ^
-      .\\.venv\\Scripts\\python.exe starter_kit/train_strong_benchmark.py ^
-      --name strong_rl_benchmark --out-dir submissions ^
-      --artifacts-dir results/train_strong_benchmark ^
-      --num-envs 64 --rollout-len 256 --total-steps 10485760 --seed 20261227
-"""
-
-from __future__ import annotations
-
-import time
-
-_COMMAND_STARTED = time.perf_counter() if __name__ == "__main__" else None
-
-import argparse
-import copy
-import hashlib
-import json
-import math
-import platform
-import random
-import sys
-from collections import deque
-from importlib.metadata import version
+"""Run from repository root using the matching version of starter_kit."""
 from pathlib import Path
-
+import argparse, json, time, os, sys, random, math, hashlib, copy, subprocess
+from collections import Counter, defaultdict, deque
 import numpy as np
 import torch
-import torch.nn as nn
-from torch.distributions import Categorical
-
-from bvn_arena import (
-    DEFAULT_OBS_DELAY_FRAMES,
-    NUM_ACTIONS,
-    RULES,
-    OBS_DIM,
-    OBS_INDEX,
-    ROSTER,
-    BudgetedVecEnv,
-    BvnDualEnv,
-    BvnVecEnv,
-    SandboxedBotWrapper,
-    TrainingBudgetExhausted,
-    load_bot_from_spec,
-)
-from bvn_arena.bot_api import submission_identity
-from bvn_arena.budget import compute_file_sha256
-
-
-# --------------------------------------------------------------------------- #
-# Seeding / network
-# --------------------------------------------------------------------------- #
-def seed_everything(seed: int) -> None:
-    random.seed(seed)
-    np.random.seed(seed & 0xFFFFFFFF)
-    torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
-    torch.backends.cudnn.deterministic = False
-    torch.backends.cudnn.benchmark = False
-
-
-class RangeHead(nn.Module):
-    """Trainable spatial skip connection. Initialize close, far and turn preferences."""
-    def __init__(self):
-        super().__init__()
-        self.linear = nn.Linear(9, NUM_ACTIONS)
-        with torch.no_grad():
-            w = self.linear.weight.zero_()
-            self.linear.bias.zero_()
-            w[1, 0], w[2, 1] = 10, 10
-            w[7, 2], w[7, 3], w[7, 4] = 5.2, 1.0, 2.0
-            w[10, 3], w[10, 2] = 5.0, 1.0
-            w[11, 5], w[11, 2] = 2.2, 1.2
-            w[8, 2], w[8, 6] = 3.0, 0.8
-            w[14, 2], w[14, 3], w[14, 7], w[14, 4] = 6.0, 3.0, 3.2, 2.0
-            w[20, 8] = 6.8
-            self.linear.bias[18] = 5.0
-
-    def forward(self, x):
-        dx = x[:,2]
-        close = torch.sigmoid((0.115 - dx.abs()) * 70)
-        turn = torch.sigmoid(-dx * x[:,8] * 100)
-        features = torch.stack((turn * torch.sigmoid(-dx*100), turn * torch.sigmoid(dx*100),
-                                close, 1-close, x[:,31], x[:,28], x[:,29], x[:,30],
-                                torch.sigmoid((0.054-dx.abs())*130)),dim=1)
-        return self.linear(features)
-
-
-class GruActorCritic(nn.Module):
-    """GRU actor-critic with a LayerNorm/Tanh encoder. Compatible with OnnxPolicyBot."""
-
-    def __init__(self, obs_dim: int = OBS_DIM, num_actions: int = NUM_ACTIONS, hidden: int = 256) -> None:
-        super().__init__()
-        self.hidden_size = hidden
-        self.encoder = nn.Sequential(
-            nn.Linear(obs_dim, hidden),
-            nn.LayerNorm(hidden),
-            nn.Tanh(),
-        )
-        self.gru = nn.GRU(hidden, hidden, batch_first=True)
-        self.actor = nn.Linear(hidden, num_actions)
-        self.range_head = RangeHead()
-        self.critic = nn.Linear(hidden, 1)
-        # Small orthogonal-ish init for stable PPO.
-        nn.init.orthogonal_(self.actor.weight, gain=0.01)
-        nn.init.zeros_(self.actor.bias)
-        nn.init.orthogonal_(self.critic.weight, gain=1.0)
-        nn.init.zeros_(self.critic.bias)
-
-    def init_hidden(self, batch_size: int, device: torch.device) -> torch.Tensor:
-        return torch.zeros(1, batch_size, self.hidden_size, device=device, dtype=torch.float32)
-
-    def forward(
-        self, x: torch.Tensor, h: torch.Tensor | None = None
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        if h is None:
-            h = self.init_hidden(x.shape[0], x.device)
-        enc = self.encoder(x).unsqueeze(1)
-        out, h_next = self.gru(enc, h)
-        feat = out.squeeze(1)
-        return self.actor(feat) + self.range_head(x), self.critic(feat).squeeze(-1), h_next
-
-    def forward_sequence(
-        self,
-        obs_seq: torch.Tensor,
-        done_seq: torch.Tensor,
-        h_init: torch.Tensor,
-    ) -> tuple[torch.Tensor, torch.Tensor]:
-        bsz, seq_len, _ = obs_seq.shape
-        h = h_init
-        logits_steps: list[torch.Tensor] = []
-        values_steps: list[torch.Tensor] = []
-        for t in range(seq_len):
-            logits_t, val_t, h_next = self.forward(obs_seq[:, t], h)
-            logits_steps.append(logits_t)
-            values_steps.append(val_t)
-            reset_mask = (done_seq[:, t] > 0.5).view(1, bsz, 1)
-            h = h_next.masked_fill(reset_mask, 0.0)
-        return torch.stack(logits_steps, dim=1), torch.stack(values_steps, dim=1)
-
-
-def apply_action_mask(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
-    return logits.masked_fill(~mask, -torch.inf)
-
-
-# --------------------------------------------------------------------------- #
-# ONNX export (single-file, embedded weights)
-# --------------------------------------------------------------------------- #
-class GruActorOnnx(nn.Module):
-    def __init__(self, m: GruActorCritic) -> None:
-        super().__init__()
-        self.encoder = m.encoder
-        self.gru = m.gru
-        self.actor = m.actor
-        self.range_head = m.range_head
-
-    def forward(self, obs: torch.Tensor, h_in: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        enc = self.encoder(obs).unsqueeze(1)
-        out, h_out = self.gru(enc, h_in)
-        return self.actor(out.squeeze(1)) + self.range_head(obs), h_out
-
-
-def export_onnx(
-    state_dict: dict[str, torch.Tensor],
-    out_dir: Path,
-    bot_name: str,
-    hidden: int,
-    deterministic: bool,
-) -> Path:
-    out_dir.mkdir(parents=True, exist_ok=True)
-    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=hidden)
-    model.load_state_dict({k: v.cpu() for k, v in state_dict.items()})
-    model.eval()
-    wrapper = GruActorOnnx(model).eval()
-    onnx_path = out_dir / "policy.onnx"
-    dummy_obs = torch.zeros(1, OBS_DIM, dtype=torch.float32)
-    dummy_h = torch.zeros(1, 1, hidden, dtype=torch.float32)
-    torch.onnx.export(
-        wrapper,
-        (dummy_obs, dummy_h),
-        str(onnx_path),
-        input_names=["obs", "h_in"],
-        output_names=["logits", "h_out"],
-        verbose=False,
-        external_data=False,
-        opset_version=18,
-    )
-    # Verify there are no external sidecar files.
-    sidecars = [p.name for p in out_dir.iterdir() if p.suffix in (".data", ".onnx.data")]
-    if sidecars:
-        raise RuntimeError(f"ONNX export produced external data files: {sidecars}")
-    (out_dir / "manifest.json").write_text(
-        json.dumps(
-            {
-                "name": bot_name,
-                "type": "onnx",
-                "num_actions": NUM_ACTIONS,
-                "ruleset_id": RULES["ruleset_id"],
-                "model_path": "policy.onnx",
-                "deterministic": deterministic,
-                "mask_invalid_actions": True,
-                "arch": "gru",
-                "hidden": hidden,
-            },
-            indent=2,
-        ),
-        encoding="utf-8",
-    )
-    return onnx_path
-
-
-# --------------------------------------------------------------------------- #
-# PPO update (TBPTT-GRU)
-# --------------------------------------------------------------------------- #
-def ppo_update_gru_tbptt(
-    model: GruActorCritic,
-    optimizer: torch.optim.Optimizer,
-    obs_buf: np.ndarray,
-    mask_buf: np.ndarray,
-    act_buf: np.ndarray,
-    logp_buf: np.ndarray,
-    done_buf: np.ndarray,
-    h_buf: np.ndarray,
-    adv: np.ndarray,
-    ret: np.ndarray,
-    device: torch.device,
-    args: argparse.Namespace,
-    ent_coef: float,
-) -> dict[str, float]:
-    t_total, n_envs = act_buf.shape
-    if not t_total:
-        return {"skipped": 1.0}
-    seq_len = min(t_total, int(args.seq_len))
-    n_chunks = math.ceil(t_total / seq_len)
-    t_use = n_chunks * seq_len
-    n_seqs = n_chunks * n_envs
-
-    def to_seqs(arr: np.ndarray) -> torch.Tensor:
-        trimmed = arr
-        if t_use > t_total:
-            trimmed = np.pad(arr, [(0, t_use - t_total)] + [(0, 0)] * (arr.ndim - 1))
-        tail_shape = trimmed.shape[2:]
-        reshaped = trimmed.reshape(n_chunks, seq_len, n_envs, *tail_shape)
-        transposed = np.swapaxes(reshaped, 1, 2).reshape(n_seqs, seq_len, *tail_shape)
-        return torch.from_numpy(np.ascontiguousarray(transposed)).to(device)
-
-    s_obs = to_seqs(obs_buf)
-    s_mask = to_seqs(mask_buf)
-    s_act = to_seqs(act_buf)
-    s_logp = to_seqs(logp_buf)
-    s_done = to_seqs(done_buf)
-    s_adv = to_seqs(adv)
-    s_ret = to_seqs(ret)
-    # Right padding must never contribute to the statistics or any PPO loss.
-    valid = to_seqs(np.ones((t_total, n_envs), dtype=bool)) if t_use != t_total else None
-    real_adv = s_adv if valid is None else s_adv[valid]
-    adv_mean = real_adv.mean()
-    adv_std = real_adv.std(unbiased=False) + 1e-8
-    s_adv = (s_adv - adv_mean) / adv_std
-
-    h_starts = h_buf[:t_use:seq_len].reshape(n_seqs, args.hidden)
-    s_h0 = torch.from_numpy(np.ascontiguousarray(h_starts)).to(device)
-
-    mb_seqs = max(8, n_seqs // args.num_minibatches)
-    stats = {"pg": 0.0, "vf": 0.0, "ent": 0.0, "kl": 0.0, "clip": 0.0, "batches": 0}
-    for _ in range(args.ppo_epochs):
-        perm = torch.randperm(n_seqs, device=device)
-        for start in range(0, n_seqs, mb_seqs):
-            idx = perm[start : start + mb_seqs]
-            logits_seq, vals_seq = model.forward_sequence(
-                s_obs[idx], s_done[idx], s_h0[idx].unsqueeze(0)
-            )
-            mask, acts, old_logp, adv_mb, targets = (x[idx] for x in (s_mask, s_act, s_logp, s_adv, s_ret))
-            if valid is not None:
-                keep = valid[idx]
-                logits_seq, vals_seq, mask, acts, old_logp, adv_mb, targets = (
-                    x[keep] for x in (logits_seq, vals_seq, mask, acts, old_logp, adv_mb, targets)
-                )
-            dist = Categorical(logits=apply_action_mask(logits_seq, mask))
-            new_logp = dist.log_prob(acts)
-            entropy = dist.entropy().mean()
-
-            log_ratio = new_logp - old_logp
-            ratio = torch.exp(log_ratio)
-            surr1 = ratio * adv_mb
-            surr2 = torch.clamp(ratio, 1.0 - args.clip_coef, 1.0 + args.clip_coef) * adv_mb
-            pg_loss = -torch.min(surr1, surr2).mean()
-            v_loss = 0.5 * ((vals_seq - targets) ** 2).mean()
-            loss = pg_loss + args.vf_coef * v_loss - ent_coef * entropy
-
-            optimizer.zero_grad(set_to_none=True)
-            loss.backward()
-            nn.utils.clip_grad_norm_(model.parameters(), 0.5)
-            optimizer.step()
-
-            with torch.no_grad():
-                approx_kl = ((ratio - 1.0) - log_ratio).mean().item()
-                clip_frac = ((ratio - 1.0).abs() > args.clip_coef).float().mean().item()
-            stats["pg"] += float(pg_loss.item())
-            stats["vf"] += float(v_loss.item())
-            stats["ent"] += float(entropy.item())
-            stats["kl"] += approx_kl
-            stats["clip"] += clip_frac
-            stats["batches"] += 1
-    nb = max(1, stats["batches"])
-    for k in ("pg", "vf", "ent", "kl", "clip"):
-        stats[k] /= nb
-    return stats
-
-
-# --------------------------------------------------------------------------- #
-# Reward shaping (KO-aligned + dense curriculum-annealed terms)
-# --------------------------------------------------------------------------- #
-class RewardShaper:
-    def __init__(self, num_envs: int) -> None:
-        self.n = num_envs
-        self.frames_since_damage = np.zeros(num_envs, dtype=np.float32)
-        self.episode_frames = np.zeros(num_envs, dtype=np.float32)
-        self.episode_dmg1 = np.zeros(num_envs, dtype=np.float32)
-        self.episode_dmg2 = np.zeros(num_envs, dtype=np.float32)
-        self.prev_connected = np.zeros(num_envs, dtype=np.float32)
-
-    def reset_envs(self, idxs: np.ndarray) -> None:
-        self.frames_since_damage[idxs] = 0.0
-        self.episode_frames[idxs] = 0.0
-        self.episode_dmg1[idxs] = 0.0
-        self.episode_dmg2[idxs] = 0.0
-        self.prev_connected[idxs] = 0.0
-
-    def compute(
-        self,
-        next_obs: np.ndarray,
-        dmg1: np.ndarray,
-        dmg2: np.ndarray,
-        dones: np.ndarray,
-        winners: np.ndarray,
-        shape_coef: float,
-    ) -> np.ndarray:
-        # Core: damage exchange, KO-aligned but asymmetric so trading in our
-        # favour is positive and passive survival-only play is not rewarded.
-        rew = dmg1 / 100.0 - dmg2 / 250.0
-        # Hit-confirm event bonus: reward the act of landing a move (rising edge of
-        # self.move_connected, 0-frame self observation) even when damage is decayed.
-        connected = (next_obs[:, OBS_INDEX["self_move_connected"]] > 0.5).astype(np.float32)
-        rew += 0.30 * connected * (1.0 - self.prev_connected)
-        self.prev_connected = connected
-
-        any_dmg = (dmg1 + dmg2) > 0.0
-        self.frames_since_damage = np.where(any_dmg, 0.0, self.frames_since_damage + 1.0)
-        self.episode_frames += 1.0
-        self.episode_dmg1 += dmg1
-        self.episode_dmg2 += dmg2
-
-        if shape_coef > 0.0:
-            dist = np.abs(next_obs[:, OBS_INDEX["rel_dx"]])  # rel_dx / 1200
-            is_uryuu = next_obs[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
-            not_uryuu = ~is_uryuu
-            # Encourage closing distance when far for melee/rushdown fighters.
-            # Uryuu is a zoner: keep a mid-range arrow lane instead of rushing in.
-            rew -= 0.0010 * shape_coef * np.where(not_uryuu, np.clip(dist - 0.30, 0.0, 1.0), 0.0)
-            zone_reward = np.exp(-((dist - 0.38) / 0.16) ** 2)
-            rew += 0.0008 * shape_coef * np.where(is_uryuu, zone_reward, 0.0)
-            # Tiny time cost to favour decisive KOs.
-            rew -= 0.0002 * shape_coef
-            # Increasing anti-stall penalty after 240 damage-free frames.
-            stall = np.where(self.frames_since_damage > 240.0,
-                             np.minimum(1.0 + (self.frames_since_damage - 240.0) / 240.0, 10.0),
-                             0.0)
-            rew -= 0.0005 * shape_coef * stall
-            # Reward closing in while the (delayed) opponent is in hit/guard stun.
-            opp_stun = next_obs[:, OBS_INDEX["opp_stun_remaining"]]
-            rew += (0.0025 * shape_coef * np.clip(opp_stun, 0.0, 1.0)
-                    * np.clip(1.0 - dist / 0.30, 0.0, 1.0) * np.where(not_uryuu, 1.0, 0.0))
-
-        # Terminal: decisive KO is strictly dominant; an unresolved/draw episode
-        # is the worst outcome (it must never be a cheap escape from a loss).
-        rew += np.where(dones & (winners == 1), 8.0, 0.0)
-        rew += np.where(dones & (winners == 2), -8.0, 0.0)
-        rew += np.where(dones & (winners == 0), -10.0, 0.0)
-        return rew.astype(np.float32)
-
-
-# --------------------------------------------------------------------------- #
-# In-process deterministic evaluation
-# --------------------------------------------------------------------------- #
-def evaluate_policy(
-    model: GruActorCritic,
-    device: torch.device,
-    opponents: list[str],
-    seeds_per_pair: int = 1,
-    use_argmax: bool = True,
-    full_matrix: bool = True,
-    base_seed: int = 9000,
-) -> dict[str, dict]:
-    """Batched deterministic evaluation (P1 = our policy) over all opponents at once.
-
-    Runs on a CPU copy of the weights (batch inference on CPU is competitive with
-    single-step CUDA here) and steps every evaluation game in parallel through an
-    official BvnVecEnv with episode-boundary GRU hidden resets and the 3600-frame
-    no-damage stall watchdog.
-    """
-    was_training = model.training
-    eval_model = copy.deepcopy(model).to("cpu").eval()
-    # Build the list of evaluation games.
-    games: list[dict] = []
-    for opp_idx, spec in enumerate(opponents):
-        for fi, f1 in enumerate(ROSTER):
-            if full_matrix:
-                f2_list = list(ROSTER)
-            elif f1 == "uryuu":
-                f2_list = list(ROSTER)  # always track all 4 uryuu matchups (weakest fighter)
-            else:
-                f2_list = [ROSTER[(fi + opp_idx) % len(ROSTER)]]
-            for f2 in f2_list:
-                for si in range(seeds_per_pair):
-                    games.append({"opp": spec, "opp_idx": opp_idx, "f1": f1, "f2": f2,
-                                  "seed": 1000 + ROSTER.index(f1) * 100 + ROSTER.index(f2) * 10 + si})
-    n = len(games)
-    matchups = [(g["f1"], g["f2"]) for g in games]
-    env = BvnVecEnv(num_envs=n, matchups=matchups, obs_delay_frames=DEFAULT_OBS_DELAY_FRAMES,
-                    mirror_p2=True, auto_reset=True, base_seed=base_seed)
-    o1, o2 = env.reset_all(base_seed=base_seed)
-    m1, m2 = env.action_masks_all()
-    # One bot wrapper per (opponent spec, game); bots are stateful so no sharing.
-    bots: list[SandboxedBotWrapper] = []
-    for i, g in enumerate(games):
-        bot = SandboxedBotWrapper(load_bot_from_spec(g["opp"]), timeout_ms=float("inf"))
-        bot.reset(g["f2"], g["f1"], side=1, seed=int(g["seed"]))
-        if bot.disqualified:
-            raise ValueError(bot.disqualify_reason)
-        bots.append(bot)
-    frames = np.zeros(n, dtype=np.int64)
-    frames_since_damage = np.zeros(n, dtype=np.int64)
-    dmg_for = np.zeros(n, dtype=np.float64)
-    dmg_against = np.zeros(n, dtype=np.float64)
-    winners = np.full(n, -1, dtype=np.int64)
-    finished = np.zeros(n, dtype=bool)
-    h = eval_model.init_hidden(n, torch.device("cpu"))
-    max_steps = 12000
-    with torch.no_grad():
-        for _ in range(max_steps):
-            logits, _, h_next = eval_model(torch.from_numpy(o1), h)
-            masked = apply_action_mask(logits, torch.from_numpy(m1))
-            if use_argmax:
-                a1 = torch.argmax(masked, dim=-1).numpy().astype(np.int64)
-            else:
-                a1 = Categorical(logits=masked).sample().numpy().astype(np.int64)
-            a2 = np.zeros(n, dtype=np.uint8)
-            for i in range(n):
-                if not finished[i]:
-                    a2[i] = bots[i].act(o2[i], m2[i])
-                    if bots[i].disqualified:
-                        raise ValueError(bots[i].disqualify_reason)
-            o1, o2, dones, w, d1, d2 = env.step_batch(a1, a2)
-            m1, m2 = env.action_masks_all()
-            done_mask = torch.from_numpy(dones).view(1, n, 1)
-            h = h_next.masked_fill(done_mask, 0.0)
-            active = ~finished
-            frames[active] += 1
-            dmg_for[active] += d1[active]
-            dmg_against[active] += d2[active]
-            had_dmg = (d1 + d2) > 0
-            frames_since_damage = np.where(had_dmg, 0, frames_since_damage + 1)
-            # Official referee stall watchdog on active games.
-            stalled = active & (frames_since_damage >= 3600) & (~dones)
-            winners[stalled] = -1
-            finished |= stalled | (active & dones)
-            winners[active & dones] = w[active & dones]
-            if finished.all():
-                break
-    # Aggregate.
-    report: dict[str, dict] = {}
-    for opp_idx, spec in enumerate(opponents):
-        idxs = [i for i, g in enumerate(games) if g["opp_idx"] == opp_idx]
-        per_fighter = {f: {"games": 0, "wins": 0, "losses": 0, "draws": 0, "unresolved": 0, "frames": 0} for f in ROSTER}
-        wins = losses = draws = unresolved = 0
-        total_frames = 0
-        total_dmg_for = 0.0
-        total_dmg_against = 0.0
-        for i in idxs:
-            g = games[i]
-            win = int(winners[i])
-            total_frames += int(frames[i])
-            total_dmg_for += float(dmg_for[i])
-            total_dmg_against += float(dmg_against[i])
-            pf = per_fighter[g["f1"]]
-            pf["games"] += 1
-            pf["frames"] += int(frames[i])
-            if win == 1:
-                wins += 1
-                pf["wins"] += 1
-            elif win == 2:
-                losses += 1
-                pf["losses"] += 1
-            elif win == 0:
-                draws += 1
-                pf["draws"] += 1
-            else:
-                unresolved += 1
-                pf["unresolved"] += 1
-        tg = len(idxs)
-        report[spec] = {
-            "games": tg,
-            "wins": wins,
-            "losses": losses,
-            "draws": draws,
-            "unresolved": unresolved,
-            "win_rate": round(wins / max(1, tg) * 100.0, 1),
-            "decided_win_rate": round(wins / max(1, wins + losses) * 100.0, 1),
-            "avg_frames": round(total_frames / max(1, tg), 1),
-            "avg_dmg_for": round(total_dmg_for / max(1, tg), 1),
-            "avg_dmg_against": round(total_dmg_against / max(1, tg), 1),
-            "per_fighter": {
-                f: {**v, "wr": round(v["wins"] / max(1, v["games"]) * 100.0, 1)}
-                for f, v in per_fighter.items()
-            },
-        }
-    if was_training:
-        model.train()
-    return report
-
-
-# --------------------------------------------------------------------------- #
-# Opponent pool / curriculum / PFSP league
-# --------------------------------------------------------------------------- #
-STAGE1_POOL = {
-    "builtin:L1_SPAM_ATTACK": 0.30,
-    "builtin:L1_SPAM_RANGED": 0.15,
-    "builtin:L2": 0.25,
-    "builtin:VERY_HARD": 0.30,
-}
-STAGE2_POOL = {
-    "builtin:HELL": 0.30,
-    "builtin:L3": 0.15,
-    "builtin:VERY_HARD": 0.15,
-    "builtin:L1_SPAM_ATTACK": 0.15,
-    "builtin:L2": 0.05,
-    "builtin:L1_SPAM_RANGED": 0.02,
-    "__snaps__": 0.18,
-}
-STAGE3_POOL = {
-    "builtin:HELL": 0.22,
-    "builtin:L3": 0.12,
-    "builtin:VERY_HARD": 0.10,
-    "builtin:L1_SPAM_ATTACK": 0.06,
-    "__snaps__": 0.50,
-}
-STAGE1_POOL_URYUU = {
-    "builtin:L0": 0.25,
-    "builtin:L1": 0.25,
-    "builtin:L1_SPAM_RANGED": 0.20,
-    "builtin:L1_SPAM_ATTACK": 0.15,
-    "builtin:L2": 0.15,
-}
-STAGE1B_POOL_URYUU = {
-    "builtin:L2": 0.25,
-    "builtin:VERY_HARD": 0.25,
-    "builtin:L1_SPAM_ATTACK": 0.20,
-    "builtin:L3": 0.15,
-    "builtin:HELL": 0.15,
-}
-STAGE2_POOL_URYUU = {
-    "builtin:HELL": 0.25,
-    "builtin:L3": 0.18,
-    "builtin:VERY_HARD": 0.20,
-    "builtin:L1_SPAM_ATTACK": 0.15,
-    "builtin:L2": 0.05,
-    "builtin:L1_SPAM_RANGED": 0.02,
-    "__snaps__": 0.15,
-}
-STAGE3_POOL_URYUU = {
-    "builtin:HELL": 0.30,
-    "builtin:L3": 0.15,
-    "builtin:VERY_HARD": 0.10,
-    "builtin:L1_SPAM_ATTACK": 0.10,
-    "__snaps__": 0.35,
-}
-STAGE3_LATE_POOL = {
-    "builtin:HELL": 0.40,
-    "builtin:L3": 0.20,
-    "builtin:VERY_HARD": 0.15,
-    "builtin:L1_SPAM_ATTACK": 0.10,
-    "__snaps__": 0.15,
-}
-OFFENSIVE_ACTIONS = np.array([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20], dtype=np.int64)
-ALL_OPPONENT_SPECS = [
-    "builtin:L1_SPAM_ATTACK",
-    "builtin:L1_SPAM_RANGED",
-    "builtin:L2",
-    "builtin:VERY_HARD",
-    "builtin:L3",
-    "builtin:HELL",
-]
-
-
-def stage_index(progress: float, stage1_frac: float, stage2_frac: float) -> int:
-    if progress < stage1_frac:
-        return 1
-    if progress < stage2_frac:
-        return 2
-    return 3
-
-
-def sample_opponent(
-    stage: int,
-    rng: np.random.Generator,
-    snapshot_ids: list[int],
-    snapshot_wr: dict[int, float],
-    p1_fighter: str = "ichigo",
-    progress: float = 0.0,
-    stage3_late_frac: float = 0.80,
-) -> tuple[str, object]:
-    if stage == 1 and p1_fighter == "uryuu":
-        pool = STAGE1_POOL_URYUU if progress < 0.05 else STAGE1B_POOL_URYUU
-    elif stage == 1:
-        pool = STAGE1_POOL
-    elif stage == 2:
-        pool = STAGE2_POOL_URYUU if p1_fighter == "uryuu" else STAGE2_POOL
-    elif progress >= stage3_late_frac:
-        pool = STAGE3_LATE_POOL
-    else:
-        pool = STAGE3_POOL_URYUU if p1_fighter == "uryuu" else STAGE3_POOL
-    keys = list(pool.keys())
-    weights = np.array([pool[k] for k in keys], dtype=np.float64)
-    if "__snaps__" in keys and not snapshot_ids:
-        weights[keys.index("__snaps__")] = 0.0
-    weights = weights / weights.sum()
-    choice = keys[int(rng.choice(len(keys), p=weights))]
-    if choice == "__snaps__":
-        # PFSP: weight harder snapshots (lower our win rate) higher.
-        pfsp_w = np.array(
-            [(1.0 - snapshot_wr.get(sid, 0.5) + 0.10) ** 2 for sid in snapshot_ids],
-            dtype=np.float64,
-        )
-        pfsp_w /= pfsp_w.sum()
-        sid = snapshot_ids[int(rng.choice(len(snapshot_ids), p=pfsp_w))]
-        return ("snap", sid)
-    return ("builtin", choice)
-
-
-def build_matchups(num_envs: int) -> list[tuple[str, str]]:
-    """All 16 ordered pairs; uryuu as P1 gets 3x weight to close the zoner skill gap."""
-    base = [(a, b) for a in ROSTER for b in ROSTER]
-    weights = [3.0 if a == "uryuu" else 1.0 for a, b in base]
-    total_w = sum(weights)
-    exact = [num_envs * w / total_w for w in weights]
-    counts = [int(x) for x in exact]
-    remainder = num_envs - sum(counts)
-    order = sorted(range(len(base)), key=lambda i: exact[i] - counts[i], reverse=True)
-    for i in order[:remainder]:
-        counts[i] += 1
-    out: list[tuple[str, str]] = []
-    for pair, cnt in zip(base, counts):
-        out.extend([pair] * cnt)
-    return out
-
-
-# --------------------------------------------------------------------------- #
-# Main training loop
-# --------------------------------------------------------------------------- #
-def train(args: argparse.Namespace) -> Path:
-    started = _COMMAND_STARTED if _COMMAND_STARTED is not None else time.perf_counter()
-    seed_everything(args.seed)
-    rng = np.random.default_rng(args.seed)
-    device = torch.device("cuda" if (torch.cuda.is_available() and not args.cpu) else "cpu")
-
-    if args.num_envs <= 0 or (args.total_steps is not None and args.total_steps < args.num_envs):
-        raise ValueError("Require --total-steps >= --num-envs > 0 for one full batch")
-    if args.seq_len < 1 or args.rollout_len < args.seq_len:
-        raise ValueError("--rollout-len must be >= --seq-len >= 1")
-    if args.max_snapshots < 0 or args.num_minibatches < 1 or args.log_every < 1 or args.ppo_epochs < 1:
-        raise ValueError("Invalid snapshot limit, minibatch count, logging interval or PPO epoch count")
-    if args.attempt_bonus_start > 0 and args.attempt_bonus_frac <= 0:
-        raise ValueError("--attempt-bonus-frac must be positive when the bonus is enabled")
-    max_steps = None if args.total_steps is None else (args.total_steps // args.num_envs) * args.num_envs
-    if max_steps is None and args.max_wall_sec is None and not args.until_interrupt:
-        raise ValueError("Choose --total-steps, --max-wall-sec, or explicit --until-interrupt")
-
-    out_dir = Path(args.out_dir) / args.name
-    if out_dir.exists():
-        raise FileExistsError(f"Output directory already exists (use a fresh name): {out_dir}")
-    artifacts_dir = Path(args.artifacts_dir)
-    artifacts_dir.mkdir(parents=True, exist_ok=True)
-    snap_dir = artifacts_dir / "snapshots"
-    snap_dir.mkdir(parents=True, exist_ok=True)
-    metrics_path = artifacts_dir / "train_metrics.jsonl"
-    eval_history_path = artifacts_dir / "eval_history.jsonl"
-
-    matchups = build_matchups(args.num_envs)
-
-    print(
-        f"[StrongPPO] Training '{args.name}' (gru hidden={args.hidden}, seq_len={args.seq_len}) on {device} | "
-        f"envs={args.num_envs} | rollout={args.rollout_len} | steps={max_steps if max_steps is not None else 'unbounded'} | "
-        f"wall limit={args.max_wall_sec} | delay={args.delay}f | seed={args.seed}",
-        flush=True,
-    )
-    print(f"[StrongPPO] Matchup coverage: {len(set(matchups))}/16 pairs; per-pair env count ~{args.num_envs // 16}", flush=True)
-
-    env = BudgetedVecEnv(
-        num_envs=args.num_envs,
-        max_env_steps=max_steps,
-        max_wall_sec=args.max_wall_sec,
-        matchups=matchups,
-        defer_wall_clock=True,
-        obs_delay_frames=args.delay,
-        base_seed=args.seed,
-        log_interval_steps=max(args.num_envs * 256, (max_steps // 20 if max_steps else 200_000)),
-    )
-    obs_p1, obs_p2 = env.reset_all(base_seed=args.seed)
-    mask_p1, mask_p2 = env.action_masks_all()
-
-    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
-    optimizer = torch.optim.Adam(model.parameters(), lr=args.lr, eps=1e-5)
-
-    last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-    initial_state = last_complete_state
-    completed_updates = 0
-    stop_reason = "completed"
-
-    # Historical frozen snapshot pool (PFSP league).
-    snap_models: dict[int, GruActorCritic] = {}
-    snap_pool_ids: list[int] = []
-    snap_hidden: dict[int, torch.Tensor] = {}
-    snap_wr_ema: dict[int, float] = {}
-    snap_created: dict[int, int] = {}
-    next_snap_id = 0
-
-    def add_snapshot(state: dict[str, torch.Tensor], update_idx: int) -> int:
-        nonlocal next_snap_id
-        sid = next_snap_id
-        next_snap_id += 1
-        m = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
-        m.load_state_dict({k: v.to(device) for k, v in state.items()})
-        m.eval()
-        snap_models[sid] = m
-        snap_hidden[sid] = torch.zeros(1, args.num_envs, args.hidden, device=device)
-        snap_wr_ema[sid] = 0.5
-        snap_created[sid] = update_idx
-        snap_pool_ids.append(sid)
-        while len(snap_pool_ids) > args.max_snapshots:
-            snap_pool_ids.pop(0)
-        torch.save(state, snap_dir / f"snap_{sid:03d}_u{update_idx:04d}.pt")
-        return sid
-
-    # Per-env opponent assignment: ("builtin", spec) or ("snap", id)
-    opp_assign: list[tuple[str, object]] = [("builtin", "builtin:L2") for _ in range(args.num_envs)]
-    opponent_draws: dict[str, int] = {}
-    opponent_cache: dict[tuple[int, str], SandboxedBotWrapper] = {}
-
-    # PFSP stats: rolling win outcomes and EMA per opponent key.
-    opp_window: dict[str, deque] = {}
-    opp_ema: dict[str, float] = {}
-    opp_totals: dict[str, dict[str, float]] = {}
-
-    def record_outcome(key: str, won: int, frames: int, dmg_for: float, dmg_against: float) -> None:
-        dq = opp_window.setdefault(key, deque(maxlen=40))
-        dq.append(1.0 if won == 1 else 0.0)
-        prev = opp_ema.get(key, 0.5)
-        opp_ema[key] = 0.98 * prev + 0.02 * (1.0 if won == 1 else 0.0)
-        tot = opp_totals.setdefault(key, {"games": 0.0, "wins": 0.0, "losses": 0.0, "unresolved": 0.0,
-                                           "frames": 0.0, "dmg_for": 0.0, "dmg_against": 0.0})
-        tot["games"] += 1.0
-        if won == 1:
-            tot["wins"] += 1.0
-        elif won == 2:
-            tot["losses"] += 1.0
-        else:
-            tot["unresolved"] += 1.0
-        tot["frames"] += frames
-        tot["dmg_for"] += dmg_for
-        tot["dmg_against"] += dmg_against
-        if key.startswith("snap:"):
-            sid = int(key.split(":")[1])
-            if sid in snap_wr_ema:
-                snap_wr_ema[sid] = 0.97 * snap_wr_ema[sid] + 0.03 * (1.0 if won == 1 else 0.0)
-
-    shaper = RewardShaper(args.num_envs)
-
-    def assign_opponent(idx: int, stage: int, current_update: int) -> None:
-        p1_fighter = env.matchups[idx][0]
-        kind, val = sample_opponent(stage, rng, snap_pool_ids, snap_wr_ema, p1_fighter=p1_fighter,
-                                    progress=progress_ref[0], stage3_late_frac=args.stage3_late_frac)
-        opp_assign[idx] = (kind, val)
-        key = str(val) if kind == "builtin" else f"snap:{val}"
-        opponent_draws[key] = opponent_draws.get(key, 0) + 1
-        if kind == "builtin":
-            cache_key = (idx, val)
-            bot = opponent_cache.get(cache_key)
-            if bot is None:
-                bot = SandboxedBotWrapper(load_bot_from_spec(val), timeout_ms=float("inf"))
-                opponent_cache[cache_key] = bot
-            f1, f2 = env.matchups[idx]
-            bot.reset_match_stats()
-            bot.reset(f2, f1, side=1, seed=int(rng.integers(1, 2**31 - 1)))
-            if bot.disqualified:
-                raise ValueError(bot.disqualify_reason)
-        else:
-            sid = int(val)
-            snap_hidden[sid][:, idx, :] = 0.0
-        shaper.reset_envs(np.array([idx]))
-
-    # Initial uniform-ish assignment across stages (stage 1 pool).
-    progress_ref = [0.0]
-    for idx in range(args.num_envs):
-        assign_opponent(idx, 1, 0)
-
-    # Determine total updates for schedules.
-    if max_steps is not None:
-        total_updates = math.ceil(max_steps / (args.num_envs * args.rollout_len))
-    elif args.max_wall_sec is not None:
-        total_updates = max(1, int(args.max_wall_sec / 0.05))
-    else:
-        total_updates = 10_000
-    total_updates = max(1, total_updates)
-    print(f"[StrongPPO] Planned full rollouts: {total_updates} | stages: "
-          f"S1 [0,{args.stage1_frac:.0%}) S2 [{args.stage1_frac:.0%},{args.stage2_frac:.0%}) "
-          f"S3 [{args.stage2_frac:.0%},100%]", flush=True)
-
-    h_p1 = model.init_hidden(args.num_envs, device)
-    model.train()
-
-    t_start = time.perf_counter()
-    setup_seconds = t_start - started
+from torch import nn
+sys.path.insert(0,str(Path.cwd()))
+from starter_kit import train_strong_benchmark as kit
+from bvn_arena import ROSTER, OBS_DIM, NUM_ACTIONS, BudgetedVecEnv, TrainingBudgetExhausted, load_bot_from_spec, SandboxedBotWrapper
+from bvn_arena.budget import compute_file_sha256 as sha
+from bvn_arena.constants import PUBLIC_MAPS
+from bvn_arena.training_insights import training
+
+class Spatial(nn.Module):
+    # Multiscale coordinates from the public delayed observation only.
+    def forward(self,x):
+        d=x[...,2:4]
+        f=x[...,8:9]
+        return torch.cat([x, d.abs()*3, (d*5).tanh(), (d*20).tanh(),
+                          torch.exp(-8*d.abs()), (d[...,0:1]*f*12).tanh(),
+                          x[...,28:32]*2, x[...,56:60]*2],-1)
+
+class Model(kit.GruActorCritic):
+    def __init__(self,obs_dim=84,num_actions=21,hidden=192,split=True):
+        super().__init__(obs_dim,num_actions,hidden,split)
+        self.encoder=nn.Sequential(Spatial(),nn.Linear(obs_dim+17,hidden),nn.LayerNorm(hidden),nn.Tanh())
+
+def save(path,data):
+    tmp=path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(data,ensure_ascii=False,indent=1,allow_nan=False),encoding='utf8')
+    tmp.replace(path)
+
+def plan_for(t):
+    return dict(damage_cost=.68+.33*min(1,t*2.3),terminal=10+4*t,
+                connect=.14-.11*t,entropy=.015-.011*t,loss_weights=[1.,1.18,1.,1.1])
+
+def main():
+    begin=time.perf_counter()
+    p=argparse.ArgumentParser()
+    p.add_argument('--name',default='strong_v5_dual10')
+    p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--seed',type=int,default=20261230)
+    p.add_argument('--seconds',type=float,default=600)
+    p.add_argument('--hidden',type=int,default=192)
+    args=p.parse_args()
+    q=args.output
+    art=q/'artifacts'
+    dest=q/'submissions'/args.name
+    if dest.exists():raise ValueError(dest)
+    art.mkdir(parents=True,exist_ok=False)
+    (art/'snapshots').mkdir()
+    kit.seed_everything(args.seed)
+    torch.set_num_threads(2)
+    torch.set_float32_matmul_precision("high")
+    device=torch.device("cuda")
+    assert torch.cuda.is_available()
+    H=args.hidden
+    T,N,C,F=96,256,160,64
+    L=N+C
+    a=argparse.Namespace(hidden=H,seq_len=16,num_minibatches=6,ppo_epochs=3,decision_only=True,clip_coef=.18,vf_coef=.32)
+    hp=dict(seed=args.seed,hidden=H,seconds=args.seconds,rollout_len=T,num_envs=N,current=C,history=F,builtin=N-C-F,
+            gamma=.997,gae_lambda=.969,lr_start=.00046,lr_end=.000067,**{k:v for k,v in vars(a).items() if k!='hidden'})
+    g=np.random.default_rng(args.seed+101)
+    pairs=kit.build_matchups(16)*16
+    maps=[PUBLIC_MAPS[(i+i//16)%2] for i in range(N)]
+    env=BudgetedVecEnv(num_envs=N,matchups=pairs,map_ids=maps,base_seed=args.seed,
+                       max_wall_sec=args.seconds,defer_wall_clock=True,log_interval_steps=200000)
+    assert all(len(set(zip(pairs[l:r],env.map_ids[l:r])))==32 for l,r in [(0,C),(C,C+F),(C+F,N)])
+    o1,o2=env.reset_all(args.seed)
+    m1,m2=env.action_masks_all()
+    idx=np.arange(C+F,N)
+    opp={}
+    labels=['current']*C+['snap']*F+['builtin']*len(idx)
+    def new_opp(i,progress):
+        specs=['builtin:HELL','builtin:VERY_HARD','builtin:L3','builtin:L1_SPAM_ATTACK','builtin:L1_SPAM_RANGED']
+        spec=g.choice(specs,p=[.20,.25,.20,.20,.15] if progress<.2 else [.58,.17,.09,.10,.06]).item()
+        bot=SandboxedBotWrapper(load_bot_from_spec(spec),timeout_ms=float("inf"))
+        bot.reset(pairs[i][1],pairs[i][0],side=1,seed=int(g.integers(1,2**31-1)))
+        assert not bot.disqualified
+        labels[i]=spec
+        opp[i]=bot
+    for i in idx:new_opp(i,0.)
+    model=Model(hidden=H).to(device)
+    frozen=copy.deepcopy(model).eval().requires_grad_(False)
+    opt=torch.optim.Adam(model.parameters(),lr=hp['lr_start'],eps=1e-5)
+    initial=model.actor.weight.detach().clone()
+    history=deque(maxlen=12)
+    h=model.init_hidden(L,device)
+    hf=model.init_hidden(F,device)
+    obs=np.empty((T,L,84),np.float32)
+    masks=np.empty((T,L,21),bool)
+    act=np.empty((T,L),np.int64)
+    vals=np.empty((T,L),np.float32)
+    logs=np.empty_like(vals)
+    rew=np.empty_like(vals)
+    dones=np.empty_like(vals)
+    hbuf=np.zeros((T,L,H),np.float32)
+    rowids=np.arange(L)
+    top=np.zeros((4,21),np.int64)
+    ids=np.array([ROSTER.index(p[0]) for p in pairs]+[ROSTER.index(p[1]) for p in pairs[:C]])
+    sums=np.zeros((N,2))
+    gap=np.zeros(N,dtype=int)
+    maxgap=gap.copy()
+    age=gap.copy()
+    prev=np.zeros(L,bool)
+    stats=defaultdict(Counter)
+    recent=deque(maxlen=600)
+    changes=[]
+    u=0
+    frames=0
+    used_frames=0
+    updates=0
+    control={}
+    schedule=[]
+    fin=False
+    conf=plan_for(0)
+    # One batched forward covers both learning sides. Each side has independent memory.
+    def sample(logits):
+        return (logits-torch.empty_like(logits).exponential_().log_()).argmax(-1)
+    def snapshot():
+        return {k:v.detach().cpu().clone() for k,v in model.state_dict().items()}
+    save(q/'configuration.json',dict(**hp,kit_sha256=sha(Path(kit.__file__)),recipe_sha256=sha(Path(__file__)),device=torch.cuda.get_device_name(0),torch=torch.__version__,map_ids=env.map_ids,matchups=pairs))
+    print('START',hp,flush=True)
     env.begin_training()
-    update = 0
-    snap_added_stage2 = False
-    recent_ep_window: deque = deque(maxlen=200)
-    prev_decision_action = np.full(args.num_envs, -1, dtype=np.int64)
-
-    try:
-        while update < total_updates and env.remaining_steps >= args.num_envs and not env.budget_exhausted:
-            update += 1
-            progress = max((update - 1) / total_updates, min(1.0, env.wall_seconds / args.max_wall_sec) if args.max_wall_sec else 0.0)
-            progress_ref[0] = progress
-            stage = stage_index(progress, args.stage1_frac, args.stage2_frac)
-
-            # Snapshot management at stage 2 entry and periodically thereafter.
-            if stage >= 2 and not snap_added_stage2:
-                add_snapshot(last_complete_state, update - 1)
-                snap_added_stage2 = True
-                print(f"[StrongPPO] Update {update}: entered stage 2, added snapshot "
-                      f"u{update-1} (pool={snap_pool_ids})", flush=True)
-            if stage >= 2 and args.snapshot_every > 0 and update >= args.snapshot_start_update:
-                if (update - args.snapshot_start_update) % args.snapshot_every == 0:
-                    sid = add_snapshot(last_complete_state, update - 1)
-                    print(f"[StrongPPO] Update {update}: added snapshot {sid} (pool={snap_pool_ids})", flush=True)
-
-            # Evicted opponents may still be playing. Release them after their last game.
-            active_ids = {val for kind, val in opp_assign if kind == "snap"}
-            for sid in set(snap_models).difference(snap_pool_ids, active_ids):
-                del snap_models[sid], snap_hidden[sid], snap_wr_ema[sid]
-            steps_this_rollout = args.rollout_len if max_steps is None else min(args.rollout_len, env.remaining_steps // args.num_envs)
-            if steps_this_rollout < 1:
-                break
-
-            # Schedules.
-            lr = args.lr_end + 0.5 * (args.lr - args.lr_end) * (1.0 + math.cos(math.pi * progress))
-            for pg in optimizer.param_groups:
-                pg["lr"] = lr
-            ent_coef = args.ent_start + (args.ent_end - args.ent_start) * progress
-            shape_coef = max(args.shape_min, 1.0 - progress * (1.0 - args.shape_min))
-
-            obs_buf = np.zeros((steps_this_rollout, args.num_envs, OBS_DIM), dtype=np.float32)
-            mask_buf = np.zeros((steps_this_rollout, args.num_envs, NUM_ACTIONS), dtype=bool)
-            act_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.int64)
-            logp_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
-            rew_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
-            done_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
-            val_buf = np.zeros((steps_this_rollout, args.num_envs), dtype=np.float32)
-            h_buf = np.zeros((steps_this_rollout, args.num_envs, args.hidden), dtype=np.float32)
-
-            collected_t = 0
-            hit_budget_mid_rollout = False
-            stage_episode_events = 0
-
-            for t in range(steps_this_rollout):
+    while not env.budget_exhausted:
+        u+=1
+        t=min(1.,env.wall_seconds/args.seconds)
+        # Rotate the frozen rival between rollouts. Its transitions are never training samples.
+        if (u-1)%10==0:
+            history.append((u-1,snapshot()))
+            if (u-1)%40==0 and u>1:
+                torch.save(history[-1][1],art/'snapshots'/f'u{u-1:04d}.pt')
+        if (u-1)%5==0:
+            sid,state=history[-1] if g.random()<.4 else history[int(g.integers(len(history)))]
+            frozen.load_state_dict(state)
+            hf.zero_()
+            greedy=bool(t>.2 and g.random()<.43)
+            schedule.append([u,sid,greedy])
+        if (q/'plan.json').is_file():
+            new=json.loads((q/'plan.json').read_text('utf8'))
+            if new!=control:
+                control=new
+                changes.append(dict(update=u,step=env.total_env_steps,at=env.wall_seconds,plan=control))
+                save(art/'changes.json',changes)
+        conf={**plan_for(t),**control}
+        lr=hp['lr_end']+.5*(1+math.cos(math.pi*t))*(hp['lr_start']-hp['lr_end'])
+        for param in opt.param_groups:param['lr']=lr*conf.get('lr_scale',1.)
+        n=0
+        with torch.no_grad():
+            for k in range(T):
                 if env.budget_exhausted:
-                    hit_budget_mid_rollout = True
-                    stop_reason = "wall_or_step_budget_reached"
+                    fin=True
                     break
-
-                obs_buf[t] = obs_p1
-                mask_buf[t] = mask_p1
-                h_buf[t] = h_p1.squeeze(0).detach().cpu().numpy()
-
-                with torch.no_grad():
-                    o1_t = torch.from_numpy(obs_p1).to(device)
-                    m1_t = torch.from_numpy(mask_p1).to(device)
-                    logits1, vals1, h_p1_next = model(o1_t, h_p1)
-                    dist1 = Categorical(logits=apply_action_mask(logits1, m1_t))
-                    a1_t = dist1.sample()
-                    logp1_t = dist1.log_prob(a1_t)
-
-                    a2 = np.zeros(args.num_envs, dtype=np.uint8)
-                    # Builtin opponents per env.
-                    for idx in range(args.num_envs):
-                        kind, val = opp_assign[idx]
-                        if kind == "builtin":
-                            bot = opponent_cache[(idx, val)]
-                            a2[idx] = bot.act(obs_p2[idx], mask_p2[idx])
-                            if bot.disqualified:
-                                raise ValueError(bot.disqualify_reason)
-                    # Self-play snapshot opponents grouped by snapshot id.
-                    if snap_models and any(k == "snap" for k, _ in opp_assign):
-                        groups: dict[int, list[int]] = {}
-                        for idx in range(args.num_envs):
-                            kind, val = opp_assign[idx]
-                            if kind == "snap":
-                                groups.setdefault(int(val), []).append(idx)
-                        for sid, idxs in groups.items():
-                            sm = snap_models[sid]
-                            idx_t = torch.tensor(idxs, dtype=torch.long, device=device)
-                            o2_t = torch.from_numpy(obs_p2[idxs]).to(device)
-                            m2_t = torch.from_numpy(mask_p2[idxs]).to(device)
-                            h_sub = snap_hidden[sid][:, idxs, :].contiguous()
-                            logits2, _, h2_next = sm(o2_t, h_sub)
-                            a2_sp = Categorical(logits=apply_action_mask(logits2, m2_t)).sample().cpu().numpy()
-                            for j, idx in enumerate(idxs):
-                                a2[idx] = a2_sp[j]
-                            snap_hidden[sid][:, idxs, :] = h2_next
-
-                a1_np = a1_t.cpu().numpy()
-                act_buf[t] = a1_np
-                logp_buf[t] = logp1_t.cpu().numpy()
-                val_buf[t] = vals1.cpu().numpy()
-
+                obs[k,:N]=o1
+                obs[k,N:]=o2[:C]
+                masks[k,:N]=m1
+                masks[k,N:]=m2[:C]
+                if k%a.seq_len==0:hbuf[k]=h[0].cpu().numpy()
+                lx,v,h=model(torch.from_numpy(obs[k]).to(device),h)
+                lx=kit.apply_action_mask(lx,torch.from_numpy(masks[k]).to(device))
+                action=sample(lx)
+                lp=lx.log_softmax(-1).gather(-1,action[:,None]).squeeze(-1)
+                fx,_,hf=frozen(torch.from_numpy(o2[C:C+F]).to(device),hf)
+                fx=kit.apply_action_mask(fx,torch.from_numpy(m2[C:C+F]).to(device))
+                fs=fx.argmax(-1) if greedy else sample(fx)
+                b=np.empty(N,np.uint8)
+                for j in idx:
+                    b[j]=opp[j].act(o2[j],m2[j])
+                    if opp[j].disqualified:raise ValueError(opp[j].disqualify_reason)
+                act[k]=action.cpu().numpy()
+                b[:C]=act[k,N:]
+                b[C:C+F]=fs.cpu().numpy()
+                vals[k]=v.cpu().numpy()
+                logs[k]=lp.cpu().numpy()
                 try:
-                    next_o1, next_o2, dones, winners, dmg1, dmg2 = env.step_batch(a1_np, a2)
-                except TrainingBudgetExhausted as exc:
-                    hit_budget_mid_rollout = True
-                    stop_reason = f"budget_exhausted({exc})"
+                    o1,o2,done,win,d1,d2=env.step_batch(act[k,:N].astype(np.uint8),b)
+                except TrainingBudgetExhausted:
+                    fin=True
                     break
-                next_m1, next_m2 = env.action_masks_all()
-                rew_step = shaper.compute(next_o1, dmg1, dmg2, dones, winners, shape_coef)
-                # Early exploration bonus: reward triggering new offensive moves
-                # (strong for uryuu, whose slow zoner kit otherwise never gets
-                # sampled enough to discover its first hit). Annealed to zero.
-                if args.attempt_bonus_start > 0.0:
-                    bonus_coef = args.attempt_bonus_start * max(0.0, 1.0 - progress / args.attempt_bonus_frac)
-                    is_off = np.isin(a1_np, OFFENSIVE_ACTIONS)
-                    is_uryuu = obs_p1[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
-                    new_attempt = is_off & (a1_np != prev_decision_action)
-                    # Uryuu keeps a tiny permanent exploration floor so its attack
-                    # logits never vanish back into pure movement/NOOP behaviour.
-                    coef = np.where(is_uryuu, bonus_coef + 0.05, bonus_coef * 0.15)
-                    rew_step = rew_step + coef * new_attempt
-                prev_decision_action[:] = a1_np
-                rew_buf[t] = rew_step
-                done_buf[t] = dones.astype(np.float32)
-                collected_t = t + 1
-
-                done_mask_t = torch.from_numpy(dones).to(device).view(1, args.num_envs, 1)
-                h_p1 = h_p1_next.masked_fill(done_mask_t, 0.0)
-
-                if np.any(dones):
-                    done_idxs = np.nonzero(dones)[0]
-                    for idx in done_idxs:
-                        kind, val = opp_assign[idx]
-                        key = str(val) if kind == "builtin" else f"snap:{val}"
-                        won = int(winners[idx])
-                        frames = float(shaper.episode_frames[idx])
-                        record_outcome(key, won, int(frames), float(shaper.episode_dmg1[idx]),
-                                       float(shaper.episode_dmg2[idx]))
-                        recent_ep_window.append((stage, won, int(frames), key, str(env.matchups[idx][0])))
-                        shaper.reset_envs(np.array([idx]))
-                        prev_decision_action[idx] = -1
-                        assign_opponent(int(idx), stage, update)
-                        stage_episode_events += 1
-
-                obs_p1, obs_p2 = next_o1, next_o2
-                mask_p1, mask_p2 = next_m1, next_m2
-
-            if collected_t == 0:
-                break
-
-            # PPO update (skip if budget just exhausted).
-            upd_stats = {"pg": 0.0, "vf": 0.0, "ent": 0.0, "kl": 0.0, "clip": 0.0}
-            if not hit_budget_mid_rollout and (args.max_wall_sec is None or env.wall_seconds < args.max_wall_sec):
-                with torch.no_grad():
-                    _, next_val, _ = model(torch.from_numpy(obs_p1).to(device), h_p1)
-                    next_val_np = next_val.cpu().numpy()
-
-                r_slice = rew_buf[:collected_t]
-                d_slice = done_buf[:collected_t]
-                v_slice = val_buf[:collected_t]
-
-                adv = np.zeros_like(r_slice)
-                last_gae = np.zeros(args.num_envs, dtype=np.float32)
-                for tt in reversed(range(collected_t)):
-                    non_terminal = 1.0 - d_slice[tt]
-                    next_v = next_val_np if tt == collected_t - 1 else v_slice[tt + 1]
-                    delta = r_slice[tt] + args.gamma * next_v * non_terminal - v_slice[tt]
-                    last_gae = delta + args.gamma * args.gae_lambda * non_terminal * last_gae
-                    adv[tt] = last_gae
-                ret = adv + v_slice
-
-                upd_stats = ppo_update_gru_tbptt(
-                    model,
-                    optimizer,
-                    obs_buf[:collected_t],
-                    mask_buf[:collected_t],
-                    act_buf[:collected_t],
-                    logp_buf[:collected_t],
-                    d_slice,
-                    h_buf[:collected_t],
-                    adv,
-                    ret,
-                    device,
-                    args,
-                    ent_coef=ent_coef,
-                )
-                completed_updates += 1
-                last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
-                if args.checkpoint_interval > 0 and completed_updates % args.checkpoint_interval == 0:
-                    torch.save(last_complete_state, artifacts_dir / "checkpoint_latest.pt")
-
-            # Periodic logging.
-            if update % args.log_every == 0 or update == 1 or hit_budget_mid_rollout or update == total_updates:
-                elapsed = time.perf_counter() - t_start
-                sps = env.total_env_steps / max(elapsed, 1e-6)
-                recent = list(recent_ep_window)[-60:]
-                if recent:
-                    wr = sum(1 for _, w, _, _, _ in recent if w == 1) / len(recent) * 100.0
-                    unres = sum(1 for _, w, _, _, _ in recent if w == 0) / len(recent) * 100.0
-                    avg_fr = sum(fr for _, _, fr, _, _ in recent) / len(recent)
-                else:
-                    wr = unres = avg_fr = 0.0
-                per_f_win = {
-                    f: (sum(1 for _, w, _, _, ff in recent if ff == f and w == 1) /
-                        max(1, sum(1 for _, _, _, _, ff in recent if ff == f)) * 100.0)
-                    for f in ROSTER
-                }
-                print(
-                    f"  U{update:4d}/{total_updates} S{stage} done={completed_updates:4d} | "
-                    f"steps={env.total_env_steps:10,d} | SPS={sps:8,.0f} | recWR={wr:5.1f}% unres={unres:4.1f}% "
-                    f"frm={avg_fr:6.0f} | lr={lr:.1e} ent={ent_coef:.3f} shape={shape_coef:.2f} | "
-                    f"pg={upd_stats.get('pg', 0.0):.3f} vf={upd_stats.get('vf', 0.0):.2f} "
-                    f"kl={upd_stats.get('kl', 0.0):.4f} ep={env.total_episodes}",
-                    flush=True,
-                )
-                print("      recWR/fighter: " + " ".join(f"{f}={per_f_win[f]:.0f}%" for f in ROSTER), flush=True)
-                log_rec = {
-                    "update": update, "stage": stage, "total_env_steps": env.total_env_steps,
-                    "completed_updates": completed_updates, "sps": round(sps, 1),
-                    "recent_wr": round(wr, 1), "recent_unresolved": round(unres, 1),
-                    "recent_avg_frames": round(avg_fr, 1), "lr": lr, "ent_coef": ent_coef,
-                    "shape_coef": round(shape_coef, 3), **{k: round(v, 5) for k, v in upd_stats.items()},
-                    "total_episodes": env.total_episodes, "p1_wins": env.p1_wins,
-                    "p2_wins": env.p2_wins, "draws": env.draws,
-                    "opponent_ema": {k: round(v, 3) for k, v in sorted(opp_ema.items())},
-                    "snapshot_pool": list(snap_pool_ids),
-                }
-                with metrics_path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps(log_rec, ensure_ascii=False) + "\n")
-
-            # Periodic in-process deterministic evaluation.
-            if args.eval_every > 0 and (update % args.eval_every == 0 or update == total_updates) and not hit_budget_mid_rollout:
-                eval_opps = ["builtin:VERY_HARD", "builtin:L1_SPAM_ATTACK", "builtin:L3", "builtin:HELL"]
-                t_eval = time.perf_counter()
-                eval_rep = evaluate_policy(model, device, eval_opps, seeds_per_pair=1, use_argmax=True, full_matrix=False)
-                eval_elapsed = time.perf_counter() - t_eval
-                summary = {k: (v["win_rate"], v["unresolved"], v["avg_frames"]) for k, v in eval_rep.items()}
-                print(f"  [EVAL U{update}] ({eval_elapsed:.1f}s) " + " | ".join(
-                    f"{k.split(':')[1]}={v['win_rate']:.0f}% (unres={v['unresolved']}, frm={v['avg_frames']:.0f})"
-                    for k, v in eval_rep.items()), flush=True)
-                for k, v in eval_rep.items():
-                    print(f"      {k} per-fighter: " + " ".join(
-                        f"{f}={v['per_fighter'][f]['wr']:.0f}%" for f in ROSTER), flush=True)
-                with eval_history_path.open("a", encoding="utf-8") as f:
-                    f.write(json.dumps({"update": update, "total_env_steps": env.total_env_steps,
-                                        "stage": stage, "report": eval_rep}, ensure_ascii=False) + "\n")
-                # Save eval-time checkpoint for later decision-mode comparison.
-                if update % (args.eval_every * 2) == 0 or update == total_updates:
-                    torch.save(last_complete_state, artifacts_dir / f"checkpoint_u{update:04d}.pt")
-
-            if hit_budget_mid_rollout:
-                break
-    except (TrainingBudgetExhausted, KeyboardInterrupt) as exc:
-        stop_reason = f"graceful_stop({exc})"
-        print(f"[StrongPPO] Stopping cleanly: {stop_reason}", flush=True)
-
-    # ------------------------------------------------------------------ #
-    # Finalize: verify policy changed / finite, export ONNX + receipt
-    # ------------------------------------------------------------------ #
-    policy_changed = any(
-        not torch.equal(t, initial_state[key])
-        for key, t in last_complete_state.items() if not key.startswith("critic.")
-    )
-    if not completed_updates or not policy_changed or not all(torch.isfinite(t).all() for t in last_complete_state.values()):
-        raise RuntimeError("No completed finite PPO policy change; no submission exported")
+                m1,m2=env.action_masks_all()
+                n+=1
+                frames+=L
+                damage=np.concatenate((d1,d2[:C]))
+                received=np.concatenate((d2,d1[:C]))
+                hit=np.concatenate((o1[:,25],o2[:C,25]))>.5
+                end=np.concatenate((done,done[:C]))
+                dmg=(d1+d2)>0
+                gap=np.where(dmg,0,gap+1)
+                maxgap=np.maximum(gap,maxgap)
+                sums[:,0]+=d1
+                sums[:,1]+=d2
+                age+=1
+                quiet=np.concatenate((gap,gap[:C]))
+                # No action labels, role-specific heuristics or opponent privileged state.
+                r=(damage-conf['damage_cost']*received)/100.+conf['connect']*(hit & ~prev & ~end)
+                r-=.00016+.0018*np.clip((quiet-150)/300,0,5)
+                result=(win==1).astype('f')-(win==2).astype('f')
+                outcome=np.concatenate((result,-result[:C]))
+                r+=end*np.where(outcome==0,-18.,conf['terminal']*outcome)
+                rew[k]=r*.35
+                dones[k]=end
+                prev=hit & ~end
+                if done.any():
+                    h.masked_fill_(torch.from_numpy(end).to(device)[None,:,None],0.)
+                    hf.masked_fill_(torch.from_numpy(done[C:C+F]).to(device)[None,:,None],0.)
+                    for i in np.flatnonzero(done):
+                        role,foe=pairs[i]
+                        key='/'.join((role,foe,env.map_ids[i],labels[i]))
+                        v0=stats[key]
+                        v0.update(games=1,wins=int(win[i]==1),losses=int(win[i]==2),unresolved=int(win[i]==0),
+                                  frames=int(age[i]),damage=float(sums[i,0]),received=float(sums[i,1]),stalls=int(gap[i]>=3600))
+                        v0['max_gap']=max(v0['max_gap'],int(maxgap[i]))
+                        recent.append([role,labels[i],int(win[i]),int(sums[i,0]-sums[i,1])])
+                        gap[i]=age[i]=maxgap[i]=0
+                        sums[i]=0
+                        if i>=C+F:new_opp(i,t)
+        if n:
+            decisions=masks[:n].sum(-1)>1
+            for fi in range(4):
+                top[fi]+=np.bincount(act[:n][decisions & (ids==fi)],minlength=21)
+        if n<T or env.wall_seconds>=args.seconds:break
+        with torch.no_grad():
+            x=np.concatenate((o1,o2[:C]))
+            _,nextval,_=model(torch.from_numpy(x).to(device),h)
+            nxt=nextval.cpu().numpy()
+        adv=np.empty_like(vals)
+        gae=np.zeros(L,np.float32)
+        for k in reversed(range(T)):
+            alive=1.-dones[k]
+            delta=rew[k]+hp['gamma']*nxt*alive-vals[k]
+            gae=delta+hp['gamma']*hp['gae_lambda']*alive*gae
+            adv[k]=gae
+            nxt=vals[k]
+        if env.wall_seconds>args.seconds-.55:
+            while not env.budget_exhausted:time.sleep(.003)
+            break
+        ps=kit.ppo_update_gru_tbptt(model,opt,obs,masks,act,logs,dones,hbuf,adv,adv+vals,device,a,conf['entropy'],loss_weights=conf['loss_weights'])
+        updates+=1
+        used_frames+=n*L
+        if updates==1 or updates%4==0:
+            elapsed=env.wall_seconds
+            log=dict(update=u,total_env_steps=env.total_env_steps,effective_steps=frames,wall_sec=round(elapsed,2),
+                     sps=round(env.total_env_steps/elapsed),episodes=env.total_episodes,plan=conf,lr=lr,ppo=ps,
+                     decision_actions=dict(zip(ROSTER,top.tolist())),breakdown=stats)
+            small=dict(update=u,wall=round(elapsed,1),steps=env.total_env_steps,sps=log['sps'],episodes=env.total_episodes,
+                       decisions=int(top.sum()),entropy=round(ps['ent'],3),kl=round(ps['kl'],4),vf=round(ps['vf'],3),
+                       by_opp={name:[sum(w==1 for _,l,w,_ in recent if l==name),sum(l==name for _,l,_,_ in recent)] for name in sorted(set(s[1] for s in recent))},
+                       roles={role:[sum(w==1 for x,_,w,_ in recent if x==role),sum(x==role for x,_,_,_ in recent)] for role in ROSTER})
+            save(art/'latest.json',log)
+            save(art/'recent.json',recent and list(recent) or [])
+            with (art/'train_metrics.jsonl').open('a',encoding='utf8') as f:print(json.dumps(small),file=f)
+            if updates%8==0:
+                torch.save(snapshot(),art/'latest.tmp')
+                (art/'latest.tmp').replace(art/'checkpoint_latest.pt')
+            print(small,flush=True)
     env.freeze_clock()
-    model.load_state_dict({k: v.to(device) for k, v in last_complete_state.items()})
-    model.eval()
+    state=snapshot()
+    assert updates and not torch.equal(model.actor.weight,initial) and all(torch.isfinite(y).all() for y in state.values())
+    dest.mkdir(parents=True,exist_ok=False)
+    torch.save(state,dest/'policy.pt')
+    kit.GruActorCritic=Model
+    onnx=kit.export_onnx(state,dest,args.name,H,False)
+    meta=dict(algorithm='Masked PPO, 4 heads, GRU, joint on-policy rollouts + a rotating archive + script pool',hidden=H,seq_len=a.seq_len,
+              completed_updates=updates,policy_changed=True,training_args=hp,policy_pt_sha256=sha(dest/'policy.pt'),init_checkpoint_sha256=None,
+              effective_agent_steps=frames,updated_agent_steps=used_frames,changes=changes,history=schedule,
+              map_ids_by_env=env.map_ids,matchups=pairs,breakdown=stats,decision_actions=dict(zip(ROSTER,top.tolist())),
+              trainer_sha256=sha(Path(__file__)),framework_sha256=sha(Path(kit.__file__)),device=str(device),hardware=torch.cuda.get_device_name(0),
+              cumulative_env_steps=env.total_env_steps,cumulative_wall_seconds=env.wall_seconds,through_export_seconds=time.perf_counter()-begin)
+    env.save_receipt(dest,bot_name=args.name,model_path=onnx,extra_meta=meta)
+    print('EXPORTED',dest,updates,env.total_env_steps,frames,env.wall_seconds,flush=True)
 
-    out_dir.mkdir(parents=True, exist_ok=False)
-    torch.save(last_complete_state, out_dir / "policy.pt")
-    torch.save(last_complete_state, artifacts_dir / "policy_final.pt")
-    torch.save(last_complete_state, out_dir / "checkpoint_latest.pt")
-    onnx_path = export_onnx(
-        state_dict=last_complete_state,
-        out_dir=out_dir,
-        bot_name=args.name,
-        hidden=args.hidden,
-        deterministic=args.deterministic_eval,
-    )
-    # Final in-process eval of the frozen final weights (argmax).
-    final_eval = evaluate_policy(model, device, ALL_OPPONENT_SPECS, seeds_per_pair=1, use_argmax=True)
-    print("[StrongPPO] Final in-process eval (argmax, 16 matchups x 1 seed):", flush=True)
-    for k, v in final_eval.items():
-        print(f"    {k}: wr={v['win_rate']:.1f}% decided={v['decided_win_rate']:.1f}% "
-              f"unres={v['unresolved']} avg_frames={v['avg_frames']:.0f} "
-              f"dmg_for={v['avg_dmg_for']:.0f} dmg_against={v['avg_dmg_against']:.0f} | "
-              + " ".join(f"{f}={v['per_fighter'][f]['wr']:.0f}%" for f in ROSTER), flush=True)
-    with eval_history_path.open("a", encoding="utf-8") as f:
-        f.write(json.dumps({"update": update, "total_env_steps": env.total_env_steps,
-                            "stage": 999, "final": True, "report": final_eval}, ensure_ascii=False) + "\n")
-
-    opponent_artifacts = {spec: submission_identity(spec) for spec in ALL_OPPONENT_SPECS}
-    receipt_path = env.save_receipt(
-        out_dir,
-        bot_name=args.name,
-        model_path=onnx_path,
-        extra_meta={
-            "algorithm": (
-                f"Masked-PPO (trainable range head, gru hidden={args.hidden}, TBPTT seq_len={args.seq_len}) "
-                "+ KO-aligned dense reward shaping + 3-stage curriculum + PFSP historical self-play league"
-            ),
-            "hidden": args.hidden,
-            "seq_len": args.seq_len,
-            "lr_start": args.lr,
-            "lr_end": args.lr_end,
-            "completed_updates": completed_updates,
-            "policy_changed": policy_changed,
-            "training_args": vars(args),
-            "opponent_pool": {
-                "stage1": STAGE1_POOL,
-                "stage1_uryuu_early": STAGE1_POOL_URYUU,
-                "stage1_uryuu_late": STAGE1B_POOL_URYUU,
-                "stage2": STAGE2_POOL,
-                "stage2_uryuu": STAGE2_POOL_URYUU,
-                "stage3": STAGE3_POOL,
-                "stage3_uryuu": STAGE3_POOL_URYUU,
-                "stage3_late": STAGE3_LATE_POOL,
-            },
-            "opponent_artifacts": opponent_artifacts,
-            "opponent_draws": opponent_draws,
-            "opponent_totals": opp_totals,
-            "opponent_ema_final": opp_ema,
-            "snapshot_pool_final": snap_pool_ids,
-            "snapshot_ids_created": sorted(snap_created),
-            "final_eval_argmax": final_eval,
-            "trainer_sha256": hashlib.sha256(
-                Path(__file__).read_bytes().replace(b"\r\n", b"\n")
-            ).hexdigest(),
-            "software": {name: version(name) for name in ("numpy", "torch", "onnx", "onnxruntime")},
-            "device": str(device),
-            "hardware": torch.cuda.get_device_name(device) if device.type == "cuda" else platform.machine(),
-            "matchups": env.matchups,
-            "training_clock": "first_rollout_to_final_update",
-            "setup_seconds": round(setup_seconds, 3),
-            "through_export_seconds": round(time.perf_counter() - started, 3),
-            "stop_reason": stop_reason,
-        },
-    )
-    print(
-        f"[StrongPPO] Exported submission: {out_dir.resolve()} "
-        f"(updates={completed_updates}, steps={env.total_env_steps:,}, "
-        f"wall={env.wall_seconds:.2f}s, model_sha={compute_file_sha256(onnx_path)[:16]}, "
-        f"receipt={receipt_path.name})",
-        flush=True,
-    )
-    return out_dir
-
-
-def main() -> None:
-    for stream in (sys.stdout, sys.stderr):
-        if hasattr(stream, "reconfigure"):
-            stream.reconfigure(errors="backslashreplace")
-    p = argparse.ArgumentParser(description="Train Strong-Benchmark Masked-PPO GRU bot for BVN AI Arena")
-    p.add_argument("--name", type=str, default="strong_rl_benchmark")
-    p.add_argument("--out-dir", type=str, default="submissions")
-    p.add_argument("--artifacts-dir", type=str, default="results/train_strong_benchmark")
-    p.add_argument("--hidden", type=int, default=256)
-    p.add_argument("--seq-len", type=int, default=32)
-    p.add_argument("--num-envs", type=int, default=64)
-    p.add_argument("--rollout-len", type=int, default=256)
-    p.add_argument("--total-steps", type=int, default=10_485_760)
-    p.add_argument("--max-wall-sec", type=float, default=None)
-    p.add_argument("--until-interrupt", action="store_true")
-    p.add_argument("--delay", type=int, default=DEFAULT_OBS_DELAY_FRAMES)
-    p.add_argument("--lr", type=float, default=3e-4)
-    p.add_argument("--lr-end", type=float, default=6e-5)
-    p.add_argument("--ent-start", type=float, default=0.02)
-    p.add_argument("--ent-end", type=float, default=0.005)
-    p.add_argument("--shape-min", type=float, default=0.20)
-    p.add_argument("--attempt-bonus-start", type=float, default=0.06)
-    p.add_argument("--attempt-bonus-frac", type=float, default=0.45)
-    p.add_argument("--gamma", type=float, default=0.995)
-    p.add_argument("--gae-lambda", type=float, default=0.95)
-    p.add_argument("--clip-coef", type=float, default=0.2)
-    p.add_argument("--vf-coef", type=float, default=0.5)
-    p.add_argument("--ppo-epochs", type=int, default=4)
-    p.add_argument("--num-minibatches", type=int, default=4)
-    p.add_argument("--stage1-frac", type=float, default=0.20)
-    p.add_argument("--stage2-frac", type=float, default=0.60)
-    p.add_argument("--stage3-late-frac", type=float, default=0.80)
-    p.add_argument("--max-snapshots", type=int, default=6)
-    p.add_argument("--snapshot-every", type=int, default=20)
-    p.add_argument("--snapshot-start-update", type=int, default=130)
-    p.add_argument("--eval-every", type=int, default=20)
-    p.add_argument("--log-every", type=int, default=10)
-    p.add_argument("--checkpoint-interval", type=int, default=10)
-    p.add_argument("--seed", type=int, default=20261227)
-    p.add_argument("--deterministic-eval", action="store_true")
-    p.add_argument("--cpu", action="store_true")
-    p.add_argument("--reexport-only", action="store_true",
-                   help="Only export policy.pt from --artifacts-dir as ONNX+manifest into --out-dir/--name")
-    args = p.parse_args()
-
-    if args.reexport_only:
-        src = Path(args.artifacts_dir) / "policy_final.pt"
-        state = torch.load(src, map_location="cpu", weights_only=True)
-        dest = Path(args.out_dir) / args.name
-        onnx_path = export_onnx(state, dest, args.name, args.hidden, args.deterministic_eval)
-        print(f"[StrongPPO] Re-exported {onnx_path} (deterministic={args.deterministic_eval})")
-        return
-
-    train(args)
-
-
-if __name__ == "__main__":
-    main()
+if __name__=='__main__':main()

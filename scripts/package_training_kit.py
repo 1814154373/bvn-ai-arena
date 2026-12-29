@@ -26,7 +26,7 @@ def package(target: Path) -> None:
             "engine/boundaries.rs", "engine/characters.rs", "engine/source_parity.rs",
         )),
         ("python/bvn_arena", (
-            "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "bot_api.py",
+            "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "benchmarks.py", "bot_api.py",
             "budget.py", "cli.py", "constants.py", "dashboard_server.py", "env.py",
             "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "event_registry.py", "training_job.py", "training_insights.py", "season_review.py",
         )),

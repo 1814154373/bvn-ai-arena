@@ -1,40 +1,27 @@
-# Strong_RL · sports_v5 十分钟公开基准
+# Strong V5 Dual 10 · 强基准
 
-参赛包使用相对目录 submissions/strong_rl_benchmark 加载。不可将该模型充作选手作品。低、中两档另用 builtin:VERY_HARD 与 builtin:HELL。用 challenge 可进入脚本与本模型的混合测试。基准只在两张公开图上训练，未使用决赛盲图。
+新赛季使用 `submissions/strong_rl_benchmark` 作为总榜 Elo 的 0 分基准。另两档为初级 `builtin:HELL` 和[中级基准](../medium_rl_benchmark/NOTES.md)。已建赛季使用各自冻结的版本。
 
-## 训练记录
+- 原训练名为 `strong_v5_dual10`，见原始 `training_receipt.json`。公开清单将其登记为 `strong_rl_benchmark`，ONNX 权重和推理选项保持原样。
+- 规则为 sports_v5，训练种子为 20261230。600.00 秒内完成 14,929,664 个环境步、8,126 个回合和 607 次 PPO 更新。
+- GRU 192，使用合法动作掩码并按策略分布采样。比赛应加载整个目录以保留此设置。
+- `policy.onnx` 的 SHA-256 为 `478d997ad69df6e60f033db2bed661622728cd3965d41a258bfe4f4483ad4396`。
 
-- GPU 为 NVIDIA GeForce RTX 5060 Laptop GPU。96 环境，全部 16 种选角，雨龙作为训练方的采样权重为其他单个角色的三倍。种子 20261228。
-- 有效训练 600.01 秒，作业总耗时 611.84 秒（含初始化、导出和内部评测）。实际 4,384,800 步，356 次完整更新，3,065 个环境回合。最后不足一次更新的交互计入训练步数。
-- Masked PPO，GRU 128，TBPTT 16。额外可训练线性层根据公开观察中的距离、朝向和角色初始化动作偏好。网络与导出使用同一层，未在裁判中添加外部脚本。随有效时间推进三阶段课程，覆盖脚本对手和历史策略自博弈。导出为确定性单文件 ONNX，开启动作掩码。
-- 模型 SHA-256 为 914eb7f695d92edd65f3a28d1a152d3cd8bde2dbc2befbba58a56007325e6191。内核 62a2b66cbdcec160d96e815d7846c3a18293a39365a5b5676802413e84b2cf79。规则 8fa514e7c08fc11caef526be6955cdfe58a9a6ae49c4c221fd87a15077a24cb0。
+## 公开图对照
 
-## 公开图双侧 BO3
+冻结最终模型后，在两张公开图上使用同一组种子进行进程内评测。每图覆盖 16 种有序角色组合和首局换边。每个对手共 64 场 BO3，未决计入得分率分母。这组数据仅用于分档参考，不计入正式 Elo。
 
-同一最终 ONNX 对每档各跑两张公开图、各一组种子、每图 16 对角色与左右镜像。使用 TournamentRunner 的进程内模式测强度，未决按零分计入分母。训练日志中的单侧快速评测另有取样方式，不能当作这里的分数。
+| 对手 | 胜 | 负 | 未决 | 得分率 |
+|---|---:|---:|---:|---:|
+| 初级 COM_Hell | 62 | 2 | 0 | 96.88% |
+| 中级 S2 原强基准 | 55 | 3 | 6 | 85.94% |
 
-| 对手 | 胜 | 负 | 未决 | 系列积分率 | 小局 |
-|---|---:|---:|---:|---:|---:|
-| builtin:VERY_HARD | 64 | 0 | 0 | 100.00% | 129 |
-| builtin:HELL | 49 | 15 | 0 | 76.56% | 148 |
+对中级的 4 场雨龙镜像全部未决，分档只描述综合表现。
 
-| 本模型角色 | 对 VERY_HARD 系列胜场 | 对 HELL 系列胜场 |
-|---|---:|---:|
-| ichigo | 16/16 | 11/16 |
-| naruto | 16/16 | 11/16 |
-| sasuke | 16/16 | 12/16 |
-| uryuu | 16/16 | 15/16 |
+## 复跑
 
-另用独立进程裁判在两张图跑鸣人镜像对 HELL，本模型 1 胜 3 负，4 场 BO3 共 10 小局。逐局复演通过，双方最高单步耗时 0.591 ms。完整矩阵的进程内测评不作正式赛计时证据。有限样本不能保证所有角色或地图的强弱顺序。
+在项目根目录重跑训练时，请用独立输出目录。限时训练的实际步数会随硬件和负载变化。正式比赛以赛季冻结的 ONNX 文件为准。
 
-## 本机复跑
-
-在仓库根目录、同版锁定环境内使用新目录。有效时间停止受硬件吞吐影响，不保证逐比特复现。原始作业和测评见 results/strong10/job、results/strong10/artifacts、results/strong10/evaluation。
-
-~~~powershell
-$env:PYTHONUTF8=1
-$env:OMP_NUM_THREADS=2
-$env:RAYON_NUM_THREADS=6
-.venv/scripts/python -m bvn_arena.training_job --log-dir results/retrain/job -- .venv/scripts/python -u submissions/strong_rl_benchmark/train.py --name strong_rl_benchmark --out-dir results/retrain/models --artifacts-dir results/retrain/artifacts --num-envs 96 --rollout-len 128 --seq-len 16 --hidden 128 --lr 0.0002 --lr-end 0.00004 --max-wall-sec 600 --total-steps 100000000 --eval-every 0 --log-every 5 --ppo-epochs 3 --snapshot-every 15 --snapshot-start-update 15 --deterministic-eval --seed 20261228
-.venv/scripts/python -m bvn_arena.cli validate results/retrain/models/strong_rl_benchmark --track pure_rl
-~~~
+```powershell
+.venv/Scripts/python.exe submissions/strong_rl_benchmark/train.py --output results/repro_strong --name strong_v5_dual10 --seconds 600 --seed 20261230
+```

@@ -1515,7 +1515,7 @@ function canLaunchLeague() {
   const selectable=ev && !ev.legacy_history && !leagueAlreadyRegistered(ev) &&
     (selectedEventId===seasonRegistry.active_event_id || seasonSealed(ev));
   return !scopedLoading && !seasonBusy && !activeTournJobId && !!selectable &&
-    !seasonPending() && !!appBots.strong_benchmark_ready &&
+    !seasonPending() && !!(appBots.benchmarks_ready ?? appBots.strong_benchmark_ready) &&
     (appBots.training || []).some(t => t.league_eligible);
 }
 function eventEntrant(seatId, eventId=selectedEventId) {
@@ -1724,7 +1724,8 @@ function renderSeasonComparison() {
     return `<details class="season-summary-row" ${ev.event_id===selectedEventId?"open":""}>
       <summary><strong class="season-id">${escHtml(ev.event_id)}</strong> <span class="pill neutral">${seasonSealed(ev)?"已封存":"开放"}</span>　<span class="card-sub">${ev.entrants?.length||0} 席位 · ${ev.runs?.length||0} 赛果</span></summary>
       <div class="card-sub">${escHtml(ev.phase||"")} · ${ev.config?escHtml([ev.config.training_seconds/60+" 分钟",ev.config.cpu,ev.config.gpu||"GPU 未记录","Python "+ev.config.python,ev.ruleset,"全图 · 四角色 · 单种子"].join(" · ")):"历史硬件及配置未补录"}</div>
-      <div class="card-sub">强基准 ${escHtml(ev.strong_benchmark?.["policy.onnx"]?.slice(0,12)||"—")} · 脚本基准 ${escHtml(ev.scripted_baseline_sha256?.slice(0,12)||"—")} · 训练工具 ${escHtml(ev.config?.trainer_sha256?.slice(0,12)||"—")}</div>
+      <div class="card-sub">${escHtml(ev.baseline_note || "三档基准按赛季冻结")}</div>
+      <div class="card-sub">强基准 ${escHtml(ev.strong_benchmark?.["policy.onnx"]?.slice(0,12)||"—")} · ${ev.medium_benchmark?"中级基准 "+escHtml(ev.medium_benchmark["policy.onnx"]?.slice(0,12)||"—")+" · ":""}脚本基准 ${escHtml(ev.scripted_baseline_sha256?.slice(0,12)||"—")} · 训练工具 ${escHtml(ev.config?.trainer_sha256?.slice(0,12)||"—")}</div>
       ${runBlocks||'<p class="card-sub">暂无本届已确认的正式统计。</p>'}
       <div class="card-sub">规则 ${escHtml(ev.ruleset_fingerprint?.slice(0,12)||"未记录")} · 内核 ${escHtml(ev.kernel_sha256?.slice(0,12)||"未记录")} · 训练包 ${escHtml(ev.kit_sha256?.slice(0,12)||"未记录")}</div>
       </details>`;
@@ -2481,7 +2482,7 @@ function renderBotsMasterDetail() {
       <div class="bot-row-item ${act}" onclick="selectBot(${jsAttr(b.spec)})">
         <div style="min-width:0;">
           <div class="bot-row-name">${escHtml(b.name)}</div>
-          <div class="bot-row-meta">${escHtml(b.arch.toUpperCase())} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
+          <div class="bot-row-meta">${b.benchmark_tier?escHtml(b.benchmark_tier)+" · ":""}${escHtml(b.arch.toUpperCase())} · ${c.games}局 · KO ${c.ko_kills}/${c.ko_deaths}</div>
         </div>
         <span class="pill ${pillCls}">${pillTxt}</span>
       </div>
@@ -2491,9 +2492,9 @@ function renderBotsMasterDetail() {
   document.getElementById("botListScroll").innerHTML = `
     <div class="bot-group-lbl">${escHtml(selectedEventId==="all"?"请先选择具体赛事":selectedEventId+" · 参赛 AI 成品")}</div>
     ${entrants.length ? entrants.map(rowHtml).join("") : `<div style="padding:8px 10px;font-size:11.5px;color:var(--text-3);">尚无已交卷的选手</div>`}
-    <div class="bot-group-lbl" style="margin-top:8px;">三档官方基准（低 / 中 / 高）</div>
+    <div class="bot-group-lbl" style="margin-top:8px;">本届三档官方基准</div>
     ${refs.map(rowHtml).join("")}
-    ${appBots.strong_benchmark_ready ? "" : `<div style="padding:8px 10px;font-size:11px;color:var(--text-3);border:1px dashed var(--border-strong);border-radius:8px;margin-top:4px;">高级基准：待训练（放置于 <code>submissions/strong_rl_benchmark</code> 后自动激活）</div>`}
+    ${(appBots.missing_benchmarks||[]).length ? `<div class="card-sub">${escHtml(appBots.missing_benchmarks.join("、"))} 缺失或未通过校验。请检查本届冻结文件。</div>` : ""}
   `;
 
   const b = all.find(x => x.spec === selectedBotSpec) || all[0];
@@ -2516,7 +2517,7 @@ function renderBotsMasterDetail() {
   document.getElementById("botDetailPane").innerHTML = `
     <div class="subbar">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span style="font-size:17px;font-weight:750;letter-spacing:-0.2px;">${escHtml(b.name)}</span>
+        <span style="font-size:17px;font-weight:750;letter-spacing:-0.2px;">${b.benchmark_tier?escHtml(b.benchmark_tier)+" · ":""}${escHtml(b.name)}</span>
         <span class="pill accent">${escHtml(b.arch.toUpperCase())}</span>
         <span class="pill ${badgeCls}" title="${escHtml(b.receipt_message || "")}">
           ${badgeTxt}
@@ -2645,6 +2646,7 @@ function renderPlayForms() {
         leagueAlreadyRegistered()?"本届总赛已登记，可浏览赛果或恢复未完成的总赛。":
         selectedEventId!==seasonRegistry.active_event_id&&!seasonSealed()?"这是非当前报名届，可设为参赛届或封存后组织总赛。":
         seasonPending()?"仍有席位准备中或计时未结束，等待全部截止后再正式开赛。":
+        appBots.missing_benchmarks?.length?appBots.missing_benchmarks.join("、")+" 未通过本届基准校验。":
         !appBots.strong_benchmark_ready?"缺少已验证强基准。":
         !validLeague?"等待至少一份本届有效截止提交和三档基准。":
         "自动纳入本届全部有效截止提交者与固定三档基准，全图 / 四角色 / 单种子。已决 BO3 计 Elo，强基准为 0，未决不计分。"):

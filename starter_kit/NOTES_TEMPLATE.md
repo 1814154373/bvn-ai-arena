@@ -24,7 +24,7 @@
 
 ## 4. 本地验收与三档基准战绩
 - `bvn-arena validate submissions/<bot_name> --track pure_rl` 完整输出；
-- `bvn-arena challenge submissions/<bot_name>` 或完整 BO3 战绩（对 COM_VeryHard、COM_Hell、如已部署的 Strong_RL，分别记胜率、BT-Elo 与 95% CI、四角色分胜率、`weakest_fighter_wr` 和未决场数；未运行的不填战绩）；
+- 记录 `bvn-arena challenge submissions/<bot_name>` 或实测 BO3 战绩。按初级 COM_Hell、中级 medium_rl_benchmark、强基准 strong_rl_benchmark 分别记录胜、负、未决和四角色得分率。未运行的项目留空。
 - `verify-replay` 抽检结果。
 
 ## 5. 已知强项、短板与规则反馈

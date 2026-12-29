@@ -4,8 +4,8 @@
   "num_actions": 21,
   "ruleset_id": "sports_v5",
   "model_path": "policy.onnx",
-  "deterministic": true,
+  "deterministic": false,
   "mask_invalid_actions": true,
   "arch": "gru",
-  "hidden": 128
+  "hidden": 192
 }

@@ -19,7 +19,10 @@ seats.mkdir(parents=True)
 (root/"scripts").mkdir()
 shutil.copyfile(project/"scripts/seat.py", root/"scripts/seat.py")
 shutil.copytree(project/"data",root/"data")
-shutil.copytree(project/"submissions/strong_rl_benchmark",root/"submissions/strong_rl_benchmark")
+for role in ("medium_rl_benchmark","strong_rl_benchmark"):
+    for filename in ("manifest.json","training_receipt.json","policy.onnx"):
+        (root/"submissions"/role).mkdir(parents=True,exist_ok=True)
+        shutil.copyfile(project/"submissions"/role/filename,root/"submissions"/role/filename)
 subprocess.run([sys.executable, str(project/"scripts/package_training_kit.py"), str(seats/"session-kit.zip")],check=True)
 _winapi.CreateJunction(str(project/"results/seats/runtime"),str(seats/"runtime"))
 print("Isolated rehearsal",root,flush=True)
@@ -82,8 +85,18 @@ try:
     call("BVN_CLOCK", fail=True)
     a, b = fresh(), fresh()
     assert a != b
+    checks=call("BVN_CHECK",a)
+    assert all(ref in checks for ref in ("builtin:HELL","medium_rl_benchmark","strong_rl_benchmark"))
+    assert "builtin:VERY_HARD" not in checks and "尚未开始" in call("BVN_CLOCK",a)
     assert "尚未开始" in call("BVN_CLOCK", b)
-    assert "BVN_METRICS" in call("BVN_RULES", a)
+    rules=call("BVN_RULES", a)
+    assert all(text in rules for text in ("BVN_METRICS","submissions/medium_rl_benchmark","submissions/strong_rl_benchmark"))
+    print(call("""from bvn_arena.cli import _challenge_pool
+import json,os
+refs,bots,anchor=_challenge_pool('starter_kit/example_bot')
+assert bots[1:]==[spec for _,spec,_ in json.loads(os.environ['BVN_BENCHMARKS'])]
+assert anchor=='strong_rl_benchmark'
+print('PASS frozen challenge',bots,anchor)""",a),flush=True)
     assert "--mirror" in call("BVN_DIAGNOSTICS", a)
     assert "probe.py" in call("BVN_DRILLS", a)
     assert "尚未开始" in call("BVN_CLOCK", b)

@@ -99,8 +99,7 @@ def freeze(root, work, data_dir):
         if not kit_path.exists(): kit_path=root/"results"/"seats"/"kit.zip"
         if events._digest(kit_path)!=event["kit_sha256"]:
             raise ValueError("席位训练包与赛事不一致")
-        if events._model_hashes(work/"submissions"/events.STRONG)!=event["strong_benchmark"]:
-            raise ValueError("参赛席位的冻结基准已改变")
+        events.assert_models(work/"submissions",event)
         if entry.get("frozen_submission") and events._model_hashes(target)!=entry["frozen_submission"]:
             raise ValueError("已冻结的提交不能替换")
         claimed=(rec.get("meta") or {}).get("kit_sha256") or rec.get("kit_sha256")

@@ -16,6 +16,7 @@ import sys
 from uuid import uuid4
 from zipfile import ZipFile
 from bvn_arena import event_registry as events
+from bvn_arena import benchmarks
 
 ROOT = Path(__file__).resolve().parents[1] / "results" / "seats"
 RUNTIME = (ROOT / "runtime").resolve()
@@ -63,21 +64,20 @@ from bvn_arena.bot_api import load_bot_from_spec
 import torch
 print(os.environ["BVN_SEAT"], os.environ["BVN_KIT_SHA256"], compute_ruleset_fingerprint(), flush=True)
 print(torch.cuda.get_device_name(0) if torch.cuda.is_available() else "CPU", flush=True)
-for spec in ("builtin:VERY_HARD", "builtin:HELL"):
-    print(spec, load_bot_from_spec(spec).name)
-strong = "submissions/strong_rl_benchmark"
-if os.path.isdir(strong):
-    rec = verify_training_receipt(strong)
-    print(strong, load_bot_from_spec(strong).name, rec["model_sha256"])
-else:
-    print("Strong_RL unavailable")
+import json
+for name, spec, tier in json.loads(os.environ["BVN_BENCHMARKS"]):
+    rec = {} if spec.startswith("builtin:") else verify_training_receipt(spec)
+    actual = load_bot_from_spec(spec).name
+    if actual != name:
+        raise ValueError("Unexpected benchmark name: " + actual)
+    print(tier, spec, actual, rec.get("model_sha256", ""))
 subprocess.run([sys.executable, "-I", "-m", "bvn_arena.cli", "validate", "starter_kit/example_bot", "--track", "open"], check=True)
 """
 
 
 def validate_name(seat):
     if (not re.fullmatch("[a-z][a-z0-9_]{0,23}", seat) or
-            seat in {"runtime", "build", "strong_rl_benchmark"} or os.path.isreserved(seat)):
+            seat in {"runtime", "build", benchmarks.STRONG, benchmarks.MEDIUM} or os.path.isreserved(seat)):
         raise ValueError("Use a unique lowercase agent ID, e.g. agent_a")
 
 
@@ -137,7 +137,7 @@ def clock_status(record):
 
 
 MODEL_FILES = ("manifest.json", "policy.onnx", "training_receipt.json")
-BENCH_NAME = "strong_rl_benchmark"
+BENCH_NAME = benchmarks.STRONG
 
 
 def kit_path(seat):
@@ -148,21 +148,32 @@ def kit_path(seat):
 def prepare(seat, *, session=False):
     validate_name(seat)
     event_folder = events.season_assets(ROOT.parents[1], seat) if session else None
-    source = (event_folder / BENCH_NAME if event_folder else ROOT.parents[1] / "submissions" / BENCH_NAME)
-    if not all((source / f).is_file() for f in MODEL_FILES):
-        raise ValueError("Missing Strong_RL reference")
-    if session:
-        if (ROOT / seat).exists() or (ROOT / (seat + ".id")).exists():
-            raise ValueError("Seat collision. Retry BVN_NEW.")
-        latest = event_folder / "kit.zip" if event_folder else ROOT / "session-kit.zip"
-        if latest.exists():
-            with (ROOT / (seat + ".kit.zip")).open("xb") as file:
-                file.write(latest.read_bytes())
+    source = event_folder or ROOT.parents[1] / "submissions"
+    event = events.find_entrant(ROOT.parents[1],seat)[0] if event_folder else None
+    lineup = benchmarks.lineup(event) if event else benchmarks.CURRENT
+    models = [item.name for item in lineup if item.learned]
+    for name in models:
+        events._model_hashes(source / name)
+    if (ROOT / seat).exists() or (ROOT / (seat + ".id")).exists():
+        raise ValueError("Seat collision. Retry BVN_NEW.")
+    latest = event_folder / "kit.zip" if event_folder else ROOT / "session-kit.zip"
+    if latest.exists():
+        with (ROOT / (seat + ".kit.zip")).open("xb") as file:
+            file.write(latest.read_bytes())
     run(seat, ["--init"])
-    target = ROOT / seat / "submissions" / BENCH_NAME
-    target.mkdir(parents=True)
-    for filename in MODEL_FILES:
-        (target / filename).write_bytes((source / filename).read_bytes())
+    for name in models:
+        target = ROOT / seat / "submissions" / name
+        target.mkdir(parents=True)
+        for filename in MODEL_FILES:
+            (target / filename).write_bytes((source / name / filename).read_bytes())
+    if event:
+        events.assert_models(ROOT / seat / "submissions",event)
+    if benchmarks.MEDIUM in models:
+        # Use this kit's CLI and public-only Python sources for new seats.
+        # Reuse the frozen native build without editing the runtime used by old seats.
+        package = ROOT / seat / "python" / "bvn_arena"
+        binary, = (RUNTIME / "Lib/site-packages/bvn_arena").glob("_bvn_core*.pyd")
+        (package / binary.name).write_bytes(binary.read_bytes())
     if session:
         return
     run(seat, ["--config"])
@@ -263,6 +274,11 @@ def launch(seat, args, streams=None, job=None, cancel=None):
                USERNAME=seat, USERPROFILE=str(work), HOME=str(work), TEMP=str(work/"tmp"), TMP=str(work/"tmp"),
                LOCALAPPDATA=str(work/"tmp"), APPDATA=str(work/"tmp"), PYTHONUTF8="1",
                PYTHONNOUSERSITE="1", PYTHONDONTWRITEBYTECODE="1", OMP_NUM_THREADS="2", RAYON_NUM_THREADS="4")
+    lineup = benchmarks.lineup(event) if entry else (
+        benchmarks.CURRENT if (work/"submissions"/benchmarks.MEDIUM).is_dir() else benchmarks.LEGACY)
+    env["BVN_BENCHMARKS"] = json.dumps(lineup)
+    if lineup == benchmarks.CURRENT:
+        env["PYTHONPATH"] = str(work/"python")
     if entry:
         env["BVN_EVENT_ID"] = event["event_id"]
     if timer:
@@ -314,8 +330,7 @@ def validate_event_package(seat):
         events.assert_assets(ROOT.parents[1],event)
         if events._digest(kit_path(seat)) != event["kit_sha256"]:
             raise ValueError("本席位训练包与赛事冻结版本不符")
-        if events._model_hashes(ROOT/seat/"submissions"/BENCH_NAME) != event["strong_benchmark"]:
-            raise ValueError("本席位基准副本已改变，不允许继续正式训练")
+        events.assert_models(ROOT/seat/"submissions",event)
     return event, entry
 
 
@@ -562,13 +577,28 @@ def cup(names):
             raise ValueError(f"{name}: expected matching name and policy.onnx")
         subprocess.run(cli + ["validate", str(target), "--track", "pure_rl"], check=True)
         bots.append(str(target))
-    strong = Path(__file__).resolve().parents[1] / "submissions" / BENCH_NAME
-    (base / BENCH_NAME).mkdir()
-    for filename in MODEL_FILES:
-        (base / BENCH_NAME / filename).write_bytes((strong / filename).read_bytes())
-    strong = base / BENCH_NAME
-    subprocess.run(cli + ["validate", str(strong), "--track", "pure_rl"], check=True)
-    bots.extend(["builtin:VERY_HARD", "builtin:HELL", str(strong)])
+    # Unregistered seats predate the registry. Prefer their own copies to a
+    # newer checkout, and do not combine seats issued different references.
+    copies = [ROOT / n / "submissions" for n in names]
+    refs = benchmarks.CURRENT if any((p / benchmarks.MEDIUM).exists() for p in copies) else benchmarks.LEGACY
+    for ref in refs:
+        if not ref.learned:
+            bots.append(ref.spec)
+            continue
+        sources = [p / ref.name for p in copies]
+        if refs == benchmarks.LEGACY and not any(p.exists() for p in sources):
+            sources = [Path(__file__).resolve().parents[1] / ref.spec]
+        expected = events._model_hashes(sources[0])
+        if any(events._model_hashes(p) != expected for p in sources[1:]):
+            raise ValueError("席位基准版本不一致")
+        target = base / ref.name
+        target.mkdir()
+        for filename in MODEL_FILES:
+            (target / filename).write_bytes((sources[0] / filename).read_bytes())
+        if events._model_hashes(target) != expected:
+            raise ValueError("基准在复制过程中发生变化")
+        subprocess.run(cli + ["validate", str(target), "--track", "pure_rl"], check=True)
+        bots.append(str(target))
     subprocess.run(cli + ["tournament", "--track", "open", "--anchor", BENCH_NAME, "--maps", "all",
                           "--workers", "2", "--bots", *bots, "--out", str(base / "_matches")],
                    check=True)

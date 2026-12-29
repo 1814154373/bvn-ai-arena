@@ -54,3 +54,4 @@ python/bvn_arena/_resources/
 !audit/round2/actions.zip
 !audit/round2/final/actions.zip
 !submissions/strong_rl_benchmark/policy.onnx
+!submissions/medium_rl_benchmark/policy.onnx

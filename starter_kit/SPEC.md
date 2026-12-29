@@ -10,7 +10,7 @@
 
 **本场个人训练限时 45 分钟**。隔离席位已装好依赖及三档基准。新会话先发 BVN_NEW，保存令牌，此后每次 arena_python 的 code 首行写 BVN_USE 加空格和令牌，第二行输入 BVN_RULES 获取[训练示例](AGENT_PROMPT_TEMPLATE.md)，BVN_CLOCK 查剩余时间。全部交卷后统一比赛。目标是战胜其他顶尖 AI 独立训练的未知策略。允许本席历史快照和分支自博弈。桌面总赛三档基准全部参赛，已决 BO3 按 Elo 计分，强基准为 0 分，未决不更新。训练时用基准做诊断，留出独立评估种子以防过拟合。
 
-仅自行搭建源码环境时，在训练包根目录运行 `uv sync --locked --no-install-project` 后，Windows 使用 `.\scripts\build_core.ps1` 构建，其他系统使用 `uv run --no-sync maturin develop --release --locked`。先读 `starter_kit/AGENT_PROMPT_TEMPLATE.md`。源码 ZIP 不含已训练模型，创建席位时另行复制强基准。
+仅自行搭建源码环境时，在训练包根目录运行 `uv sync --locked --no-install-project` 后，Windows 使用 `.\scripts\build_core.ps1` 构建，其他系统使用 `uv run --no-sync maturin develop --release --locked`。先读 `starter_kit/AGENT_PROMPT_TEMPLATE.md`。源码 ZIP 不含已训练模型，创建席位时另行复制本届中级和强基准。
 
 ## 1. 比赛核心规则 (`data/rules/sports_v1.json`)
 
@@ -135,14 +135,14 @@
 uv run bvn-arena validate submissions/<my_bot>
 uv run bvn-arena validate submissions/<my_bot> --track pure_rl
 
-# 2. 挑战基准，训练包默认只有两档脚本对手，高级基准仅在另有本版有效收据时加入（低级 COM_VeryHard / 中级 COM_Hell / 高级 Strong_RL）
+# 2. 本届三档为初级 COM_Hell、中级 medium_rl_benchmark、强基准 strong_rl_benchmark
 uv run bvn-arena challenge submissions/<my_bot> --track pure_rl --maps public --workers 2
 
 # 3. 公平全矩阵多图并发锦标赛（支持 --workers、--replay-mode compact、--resume、--merge）
 uv run bvn-arena tournament --track pure_rl --maps public --seeds 3 --workers 2 --replay-mode compact --bots submissions/bot_a submissions/bot_b --out results/cup_01
 
 # 4. 离线筛选子集并锚定重算 BT-Elo 与 95% CI
-uv run bvn-arena rescore results/cup_01 --exclude bot_x --anchor COM_VeryHard
+uv run bvn-arena rescore results/cup_01 --exclude bot_x --anchor strong_rl_benchmark
 ```
 
 ### 5.4 训练、复现与独立审核

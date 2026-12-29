@@ -16,8 +16,9 @@ from datetime import datetime, timezone
 from zipfile import ZipFile
 from pathlib import PurePosixPath
 
+from .benchmarks import MEDIUM, STRONG, frozen_models, lineup, verify_names
+
 SCHEMA = 1
-STRONG = "strong_rl_benchmark"
 MODEL_FILES = ("manifest.json", "policy.onnx", "training_receipt.json")
 
 
@@ -37,7 +38,8 @@ def _season_id(value):
 
 
 def _seat_id(value):
-    if not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", value):
+    if (not isinstance(value, str) or not re.fullmatch(r"[a-z][a-z0-9_]{0,23}", value)
+            or value in (MEDIUM, STRONG)):
         raise ValueError("无效席位")
     return value
 
@@ -199,7 +201,7 @@ def season_config(kit):
 
 
 def _prepare_event(root, event_id, data_dir=None, *, history=None):
-    """Snapshot public kit and exact Strong baseline; never modify prior season assets."""
+    """Pin the public kit and each learned opponent before a season accepts seats."""
     from .budget import verify_training_receipt
     root = Path(root)
     seats = root / "results" / "seats"
@@ -208,6 +210,7 @@ def _prepare_event(root, event_id, data_dir=None, *, history=None):
     kit_hash = _digest(kit)
     with ZipFile(kit) as archive:
         entries=archive.namelist()
+        dual = not history and "python/bvn_arena/benchmarks.py" in entries
         if (len(entries)!=len(set(entries)) or archive.testzip() or
             not {"starter_kit/AGENT_PROMPT_TEMPLATE.md","starter_kit/SPEC.md"}.issubset(entries) or
             any(PurePosixPath(n).is_absolute() or ".." in PurePosixPath(n).parts or "\\" in n or ":" in n or
@@ -222,6 +225,18 @@ def _prepare_event(root, event_id, data_dir=None, *, history=None):
               if history else root / "submissions" / STRONG)
     bench = _model_hashes(source)
     verify_training_receipt(str(source), data_dir=data_dir or root/"data")
+    sources = {STRONG: source}
+    medium = root / "submissions" / MEDIUM
+    if not history and not dual and medium.exists():
+        raise ValueError("训练包仍为旧三档，请先更新 session-kit.zip 再建赛")
+    if dual:
+        verify_names(source, STRONG)
+        medium_hashes = _model_hashes(medium)
+        verify_names(medium, MEDIUM)
+        verify_training_receipt(str(medium), data_dir=data_dir or root/"data")
+        if medium_hashes["policy.onnx"] == bench["policy.onnx"]:
+            raise ValueError("中级和强基准不能使用相同权重")
+        sources[MEDIUM] = medium
     if history:
         board = history[0]
         if any(board.get(k) != sig[k] for k in ("ruleset", "ruleset_fingerprint","kernel_sha256")):
@@ -234,6 +249,9 @@ def _prepare_event(root, event_id, data_dir=None, *, history=None):
                  kit_sha256=kit_hash, strong_benchmark=bench, runtime_signature=_runtime_signature(root), entrants={}, runs={},
                  baseline_note="三档基准按赛事冻结；旧公开头对头未使用这些基准。" if history else "",
                  **sig)
+    if dual:
+        event.update(medium_benchmark=medium_hashes,
+                     baseline_note="初级 COM_Hell · 中级 S2 原强基准 · 强基准 Strong V5 Dual 10（Elo 0 分）")
     if history:
         # No evidence of an identical executable scoring/controller source tree.
         # Keep the proven historical scoreboard read-only, not a new-version rematch.
@@ -248,11 +266,13 @@ def _prepare_event(root, event_id, data_dir=None, *, history=None):
         stage = Path(tmp) / event_id
         stage.mkdir()
         (stage / "kit.zip").write_bytes(kit.read_bytes())
-        dst = stage / STRONG
-        dst.mkdir()
-        for name in MODEL_FILES:
-            (dst/name).write_bytes((source/name).read_bytes())
-        if _digest(stage/"kit.zip") != kit_hash or _model_hashes(dst) != bench:
+        for role, src in sources.items():
+            dst = stage / role
+            dst.mkdir()
+            for name in MODEL_FILES:
+                (dst/name).write_bytes((src/name).read_bytes())
+        assert_models(stage, event)
+        if _digest(stage/"kit.zip") != kit_hash:
             raise ValueError("赛事冻结资产出现并发变化")
         stage.rename(final)
     return event
@@ -418,12 +438,17 @@ def set_entrant_state(root, seat_id, status):
         raise ValueError("席位尚未登记")
 
 
+def assert_models(folder, event):
+    for name, expected in frozen_models(event).items():
+        if _model_hashes(Path(folder) / name) != expected:
+            raise ValueError(f"赛事基准摘要不符 · {name}")
+
+
 def assert_assets(root, event, data_dir=None):
     final = _root(root)/_season_id(event["event_id"])
     if _digest(final/"kit.zip") != event["kit_sha256"]:
         raise ValueError("赛事公开包摘要不符")
-    if _model_hashes(final/STRONG) != event["strong_benchmark"]:
-        raise ValueError("赛事基准摘要不符")
+    assert_models(final,event)
     if _runtime_signature(root) != event["runtime_signature"]:
         raise ValueError("共享参赛运行时与本届冻结版本不符；不能静默更换")
     current = _data_signature(root,data_dir)
@@ -474,12 +499,16 @@ def bind_run(root,event_id,run_id,seat_ids,hashes,request=None):
             raise ValueError("本届已有总赛，不能另起榜；中止时请恢复原赛")
         if not seat_ids or len(seat_ids)!=len(set(seat_ids)) or set(seat_ids)!=set(hashes):
             raise ValueError("无有效的唯一参赛名单")
+        occupied = {model["policy.onnx"] for model in frozen_models(event).values()}
         for sid in seat_ids:
             e=event["entrants"].get(sid)
             if not e or is_qa(sid) or e["state"] != "created":
                 raise ValueError("名单包含异届或无效席位")
             if e.get("frozen_submission") and e["frozen_submission"]!=hashes[sid]:
                 raise ValueError("已冻结提交不可替换")
+            if "medium_benchmark" in event and hashes[sid]["policy.onnx"] in occupied:
+                raise ValueError("参赛模型与本届基准或其他选手权重重复")
+            occupied.add(hashes[sid]["policy.onnx"])
             e["frozen_submission"]=hashes[sid]
             e["frozen_model_sha256"]=hashes[sid]["policy.onnx"]
         event["registration"]="sealed"
@@ -492,7 +521,9 @@ def bind_run(root,event_id,run_id,seat_ids,hashes,request=None):
 def finish_run(root,event_id,run_id):
     """Lock a completed leaderboard hash; existing archive bytes are not rewritten."""
     with _locked(root):
-        reg=read_registry(root);run=reg["events"][_season_id(event_id)]["runs"][_run_id(run_id)]
+        reg=read_registry(root)
+        event=reg["events"][_season_id(event_id)]
+        run=event["runs"][_run_id(run_id)]
         path=_board(root,run_id)
         if run.get("status")=="finished":
             validate_board(root,run_id)
@@ -501,12 +532,22 @@ def finish_run(root,event_id,run_id):
         if board.get("status")!="finished" or board.get("event_id")!=event_id:
             raise ValueError("未完成或非本届排行榜")
         members={x.get("name") for x in board.get("entrants",[])}
-        if members!=set(run["roster"])|{"COM_VeryHard","COM_Hell",STRONG} or len(members)!=len(board.get("entrants",[])):
+        refs = {item.name for item in lineup(event)}
+        if members!=set(run["roster"])|refs or len(members)!=len(board.get("entrants",[])):
             raise ValueError("完成榜单未包含唯一冻结名单及三档基准")
-        model_ids={x.get("name") for x in board.get("entrants",[]) if x.get("name") not in
-                   {"COM_VeryHard","COM_Hell",STRONG}}
+        model_ids=members-refs
         if model_ids!=set(run["roster"]):
             raise ValueError("完成榜单出现赛事之外的选手")
+        if "medium_benchmark" in event:
+            specs = {x["name"]: x.get("spec") for x in board["entrants"]}
+            if any(specs[b.name] != b.spec for b in lineup(event)):
+                raise ValueError("总榜基准来源与本届不符")
+            rows = board.get("leaderboard", [])
+            ratings = {row.get("bot"): row.get("elo") for row in rows}
+            if (set(ratings) != members or len(rows) != len(members)
+                    or board.get("rating_system") != "elo" or board.get("elo_anchor") != STRONG
+                    or ratings.get(STRONG) != 0):
+                raise ValueError("总榜须包含全员，且强基准为 Elo 零点")
         run["leaderboard_sha256"]=_digest(path)
         run["matches_sha256"]=_digest(path.parent/"matches.jsonl.gz")
         run["status"]="finished"
@@ -641,6 +682,8 @@ def _comparison_record(root,event, run, board):
                   adjudicator=event.get("adjudicator_sha256"),anchor=board.get("anchor_bot") or (board.get("bt_stats") or {}).get("anchor"),
                   kind=run["kind"],benchmark=(event["strong_benchmark"] if run["kind"]=="league" else None),
                   scripted_baseline=(event["scripted_baseline_sha256"] if run["kind"]=="league" else None))
+    if run["kind"] == "league" and "medium_benchmark" in event:
+        semantic["medium_benchmark"] = event["medium_benchmark"]
     from .scoring import compute_tactical_profiles
     profiles = compute_tactical_profiles(board.get("matches", []), list(event["entrants"]))
     rows=[]

@@ -119,9 +119,18 @@ uv run --no-sync bvn-arena validate results/demo/models/demo_agent --track pure_
 
 ### 三档公开基准
 
-仓库包含两个脚本陪练 `builtin:VERY_HARD`、`builtin:HELL`，以及一份[训练约十分钟的强基准](submissions/strong_rl_benchmark/NOTES.md)。可先用随仓库提供的模型验证环境。
+S3 采用以下三档对手。MCP 陪练、客户端和正式 Elo 总赛使用同一份赛季快照。新建赛季时自动冻结这套阵容，已有的 S1、S2 仍使用各自的原版本。报名、席位与赛果保存在主办方本机，克隆仓库后可独立建赛。
+
+| 档位 | 对手 | 参数 |
+|---|---|---|
+| 初级 | 地狱难度人机 COM_Hell | `builtin:HELL` |
+| 中级 | [S2 原强基准](submissions/medium_rl_benchmark/NOTES.md) | `submissions/medium_rl_benchmark` |
+| 强基准 | [Strong V5 Dual 10](submissions/strong_rl_benchmark/NOTES.md)，正式 Elo 零点 | `submissions/strong_rl_benchmark` |
+
+`builtin:VERY_HARD` 仍可用于练习或复现旧赛。可先分别校验两份学习型基准。
 
 ~~~sh
+uv run --no-sync bvn-arena validate submissions/medium_rl_benchmark --track pure_rl
 uv run --no-sync bvn-arena validate submissions/strong_rl_benchmark --track pure_rl
 ~~~
 
@@ -145,11 +154,11 @@ Windows 上的新主办方完成构建后，首次运行 `.\scripts\prepare_seat
 <details>
 <summary>命令行练习赛、筛选和快照评估</summary>
 
-下面让三个基准在瀞灵廷进行一护镜像对战，换边共六场 BO3，再单独查看两个脚本对手的结果。改用 `--maps public` 并删除 `--fighters ichigo` 可覆盖两张训练图和全部角色。每次新比赛使用独立输出目录，中断时在相同命令后加 `--resume`。命令行练习赛的 BT 评级与正式赛季 Elo 分开计算。
+下面让三个基准在瀞灵廷进行一护镜像对战，换边共六场 BO3，再单独查看两份学习型基准的对战结果。改用 `--maps public` 并删除 `--fighters ichigo` 可覆盖两张训练图和全部角色。每次新比赛使用独立输出目录，中断时在相同命令后加 `--resume`。命令行练习赛与正式赛季分开计分。
 
 ~~~sh
-uv run --no-sync bvn-arena tournament --bots builtin:VERY_HARD builtin:HELL submissions/strong_rl_benchmark --maps seireitei --fighters ichigo --workers 2 --replay-mode compact --out results/cup_demo
-uv run --no-sync bvn-arena rescore results/cup_demo --only COM_VeryHard COM_Hell --anchor COM_VeryHard
+uv run --no-sync bvn-arena tournament --bots builtin:HELL submissions/medium_rl_benchmark submissions/strong_rl_benchmark --maps seireitei --fighters ichigo --workers 2 --replay-mode compact --out results/cup_demo
+uv run --no-sync bvn-arena rescore results/cup_demo --only medium_rl_benchmark strong_rl_benchmark --anchor strong_rl_benchmark
 ~~~
 
 - `challenge` 可用自己的提交目录挑战基准，`eval-snapshots` 可比较[训练快照](starter_kit/snapshots.py)。
