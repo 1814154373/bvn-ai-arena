@@ -538,12 +538,13 @@ def test_snapshot_manager_and_competition_clock(tmp_path: Path) -> None:
     # Exercise clock.py CLI cleanly
     clk_file = tmp_path / "clock.json"
     proc = subprocess.run(
-        [sys.executable, str(repo_root / "starter_kit" / "clock.py"), "--file", str(clk_file), "--init", "--minutes", "120", "--min-stop", "90"],
+        [sys.executable, "-X", "utf8", str(repo_root / "starter_kit" / "clock.py"), "--file", str(clk_file), "--init", "--minutes", "120", "--min-stop", "90"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     assert clk_file.is_file() and "BVN AI Arena" in proc.stdout
+    assert "不能提前交卷" in proc.stdout
 
 
 def test_default_training_schedule_covers_each_pair_on_both_maps():

@@ -10,7 +10,7 @@
 - **三档官方基准 + 一键闯关 + 实时筛选榜单**：UI 与 `challenge` 阶梯统一精简为**低级基准 `COM_VeryHard`（`builtin:VERY_HARD`）、中级基准 `COM_Hell`（`builtin:HELL`）、高级基准 `Strong_RL`（放置于 `submissions/strong_rl_benchmark` 自动激活）**；支持固定锚点 BT-Elo、分层块 Bootstrap 95% 置信区间、统计并列分组（`T1/T2`）、实时/离线剔除或筛选任意 Bot 重算成绩（`rescore --exclude/--only` 与看板筛选标签）、4×4 角色克制热力图与 AI 战术五维画像。
 - **高吞吐并发赛场 + 真人键盘实战**：支持 `--workers N` 多进程并发开赛、`checkpoint.jsonl` 断点续跑（`--resume`）、增量合赛（`--merge`）、`--replay-mode compact` 紧凑动作流录像（省 50x 体积，观战时透明展开）及看板内 **60Hz 真人键盘单挑 AI**。
 
-**本机多 AI 参赛**见[参赛指南](docs/参赛指南.md)和[任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md)。新会话先发 BVN_NEW。支持后台训练、训练中调整计划、历史自博弈和赛后训练对照。打开根目录 EXE 查看训练中心并组织 Elo 总赛。三个基准自动入榜，强基准固定为 0 分，总赛支持断点续赛。
+**本机多 AI 参赛**见[参赛指南](docs/参赛指南.md)和[任务书](starter_kit/AGENT_PROMPT_TEMPLATE.md)。新会话先发 BVN_NEW。支持后台训练、训练中调整计划、历史自博弈和赛后训练对照。打开根目录 EXE 查看训练中心并组织 Elo 总赛。新训练包支持 [BVN_METRICS 和 BVN_DIAGNOSTICS](starter_kit/DIAGNOSTICS.md)，训练中心按权重追溯分支，赛事战绩下的「赛后复盘」按系列拆解角色、地图与未决原因。三个基准自动入榜，强基准固定为 0 分，总赛支持断点续赛。
 
 ---
 

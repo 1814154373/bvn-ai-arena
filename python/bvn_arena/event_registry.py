@@ -535,6 +535,93 @@ def validate_board(root,run_id):
     return run
 
 
+def register_independent_study(root, event_id, run_id, *, display_name, model_labels):
+    """Host-only import of a completed, independently replay-verified evaluation.
+
+    This is not a league start or finish. It never mutates seats, season state,
+    benchmark, original archive, or fixed league standings. The existing
+    leaderboard and compact replays remain in their original directory.
+    """
+    root=Path(root).resolve()
+    _season_id(event_id)
+    folder=root/"results"/_run_id(run_id)
+    if not folder.is_dir() or folder.resolve()!=folder or getattr(folder,"is_junction",lambda:False)():
+        raise ValueError("Independent study must be a real archive directory")
+    path=_board(root,run_id)
+    board=json.loads(path.read_text("utf8"))
+    proof=json.loads((folder/"postflight.json").read_text("utf8"))
+    outcome=json.loads((folder/"postflight_status.json").read_text("utf8"))
+    replay_audit=json.loads((folder/"replay_audit_status.json").read_text("utf8"))
+    op=json.loads((folder/"operator_run.json").read_text("utf8"))
+    if (outcome.get("stage")!="verified" or replay_audit.get("stage")!="finished"
+            or replay_audit.get("errors")!=0 or board.get("status")!="finished"
+            or board.get("track")!="pure_rl" or board.get("isolated_processes") is not True
+            or board.get("official") is not True or board.get("event_id") not in (None,event_id)):
+        raise ValueError("Independent study not fully verified")
+    proven=proof["artifacts_sha"]
+    for filename in ("leaderboard.json","matches.jsonl.gz"):
+        if proven.get(str((path.parent/filename).relative_to(folder)))!=_digest(path.parent/filename):
+            raise ValueError("Independent archive digest mismatch")
+    if proven.get("operator_run.json")!=_digest(folder/"operator_run.json") or proven.get("replay_audit.jsonl")!=_digest(folder/"replay_audit.jsonl"):
+        raise ValueError("Independent audit digest mismatch")
+    entrants=board["entrants"]
+    roster=[x["name"] for x in entrants]
+    if len(roster)!=len(set(roster)) or set(model_labels)!=set(roster):
+        raise ValueError("Each independent model must have one unique identity")
+    if len(set(model_labels.values()))!=len(roster) or not isinstance(display_name,str) or not display_name:
+        raise ValueError("Independent archive display identity missing or ambiguous")
+    models={}
+    for ent in entrants:
+        model=Path(ent["spec"])
+        tag=proof["models"].get(ent["name"])
+        expected=op["models"][tag]
+        if model.resolve()!=(folder/expected["frozen"]).resolve() or not model.resolve().is_relative_to(folder/"models"):
+            raise ValueError("Independent model not in frozen roster")
+        hashes=_model_hashes(model)
+        if hashes!={k:v["sha256"] for k,v in expected["files"].items()}:
+            raise ValueError("Independent model hash changed")
+        models[ent["name"]]=hashes
+    matches=board["matches"]
+    if not matches or not (board["total_matches"]==len(matches)==proof["rounds"]==proof["replay_audit_count"]==replay_audit["rounds"]
+                          and board["total_series"]==len(board["series"])==proof["series"]==replay_audit["done"]):
+        raise ValueError("Independent study is incomplete")
+    replay_hashes={}
+    for m in matches:
+        rel=m["replay_path"];replay=path.parent/rel
+        if (rel in replay_hashes or not replay.resolve().is_relative_to(path.parent/"replays")
+                or _digest(replay)!=m["replay_sha256"]):
+            raise ValueError("Missing or changed replay in independent archive")
+        replay_hashes[rel]=m["replay_sha256"]
+    digest=hashlib.sha256()
+    for rel,value in sorted(replay_hashes.items()):
+        digest.update((rel+"\t"+value+"\n").encode("ascii"))
+    if digest.hexdigest()!=proof["replays_manifest_hash"]:
+        raise ValueError("Independent replay manifest differs from audit")
+    with _locked(root):
+        reg=read_registry(root)
+        if not reg or event_id not in reg["events"]:
+            raise ValueError("Season not found")
+        event=reg["events"][event_id]
+        for key in ("ruleset_fingerprint","kernel_sha256"):
+            if event.get(key)!=board.get(key) or board.get(key)!=op["judge"].get(key):
+                raise ValueError("Independent archive belongs to different rules")
+        existing=next((e["runs"][run_id] for e in reg["events"].values() if run_id in e["runs"]),None)
+        record=dict(tournament_id=run_id,event_id=event_id,kind="independent_study",status="finished",
+                    display_name=display_name,model_labels=model_labels,roster=roster,model_sha256=models,
+                    leaderboard_sha256=_digest(path),matches_sha256=_digest(path.parent/"matches.jsonl.gz"),
+                    audit_sha256=_digest(folder/"postflight.json"),replay_manifest_sha256=digest.hexdigest(),
+                    replay_manifest_file_sha256=_digest(folder/"replay_manifest.tsv"),
+                    total_series=board["total_series"],total_matches=board["total_matches"])
+        if existing is not None:
+            if {k:v for k,v in existing.items() if k!="created_at"}!=record:
+                raise ValueError("Conflicting archive registration")
+            return existing
+        record["created_at"]=_now()
+        event["runs"][run_id]=record
+        _save(root,reg)
+        return record
+
+
 def mark_run(root,event_id,run_id,status):
     if status not in ("error","aborted","running"):
         raise ValueError("无效赛事状态")
@@ -627,7 +714,8 @@ def summary(root):
                         item["status"]=board.get("status","unknown")
                         if item["status"]=="finished":
                             validate_board(root,run["tournament_id"])
-                            comparison.append(_comparison_record(root,event,run,board))
+                            if run["kind"]!="independent_study":
+                                comparison.append(_comparison_record(root,event,run,board))
                 except (OSError,ValueError,TypeError,KeyError,AttributeError):
                     # A partial write or damaged board must not hide every other season.
                     item["status"]="invalid_archive" if run.get("status")=="finished" else "awaiting_verification"

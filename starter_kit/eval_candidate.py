@@ -12,6 +12,8 @@ Example:
 from __future__ import annotations
 
 import argparse
+import hashlib
+from collections import Counter
 from itertools import product
 import json
 import time
@@ -27,11 +29,12 @@ from bvn_arena import (
 )
 
 from bvn_arena.constants import RULES, PUBLIC_MAPS
+from bvn_arena.bot_api import OnnxPolicyBot
 
 STALL_FRAMES = RULES["stall_watchdog_frames"]
 
 
-def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int, carry=(None, None), map_id=None):
+def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: int, seed: int, carry=(None, None), map_id=None, trace=None):
     if our_side == 0:
         p1f, p2f = our_fighter, opp_fighter
     else:
@@ -45,6 +48,9 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
     opp_bot.reset(opp_fighter, our_fighter, side=1 - our_side, seed=seed)
     frames = 0
     frames_since_damage = 0
+    longest = repeat = max_repeat = clashes = 0
+    previous = None
+    actions = Counter()
     dmg_for = dmg_against = 0.0
     while True:
         m1, m2 = env.action_masks()
@@ -61,6 +67,13 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
                 raise ValueError(f"{bot.name}: {bot.disqualify_reason}")
         o1, o2, _, _, done, info = env.step(a1, a2)
         frames += 1
+        if trace is not None:
+            clashes += json.loads(env.current_snapshot_json())["events"].count("proj_clash")
+            if (m1 if our_side == 0 else m2).sum() > 1:
+                actions[a] += 1
+                repeat = repeat + 1 if a == previous else 1
+                max_repeat = max(max_repeat, repeat)
+                previous = a
         d1 = float(info["damage_dealt_p1"])
         d2 = float(info["damage_dealt_p2"])
         if our_side == 0:
@@ -73,6 +86,11 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
             frames_since_damage = 0
         else:
             frames_since_damage += 1
+        longest = max(longest, frames_since_damage)
+        if trace is not None and (done or frames_since_damage >= STALL_FRAMES):
+            trace.update(no_damage=longest, repeat=max_repeat, clashes=clashes,
+                         decisions=sum(actions.values()), actions=dict(actions),
+                         reason=env.stats()["finish_reason"] if done else "technical_abort_no_damage")
         if done:
             stats = env.stats()
             meters = (stats["p1_qi"], stats["p2_qi"])
@@ -86,15 +104,34 @@ def play_game(our_bot, opp_bot, our_fighter: str, opp_fighter: str, our_side: in
             return -1, frames, dmg_for, dmg_against, carry  # unresolved
 
 
-def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
+def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int], *, mirror=False, diagnostics=False,
+             mode="manifest", progress=None) -> dict:
+    if mode not in ("manifest", "argmax", "sample"):
+        raise ValueError("Unknown candidate mode")
+    if not seeds or len(seeds) != len(set(seeds)) or any(seed < 0 for seed in seeds):
+        raise ValueError("Use distinct nonnegative seeds")
     t0 = time.perf_counter()
     report: dict = {"bot": bot_spec, "seeds": seeds, "maps": list(PUBLIC_MAPS), "opponents": {}}
+    report["mode"] = mode
+    report["mirror_only"] = mirror
+    report["diagnostics"] = diagnostics
+    if diagnostics:
+        policy = Path(bot_spec)/"policy.onnx"
+        if policy.is_file():
+            report["sha256"] = hashlib.sha256(policy.read_bytes()).hexdigest()
     for opp_spec in opponents:
-        our_bot = SandboxedBotWrapper(load_bot_from_spec(bot_spec), timeout_ms=float("inf"))
+        policy = load_bot_from_spec(bot_spec)
+        if mode != "manifest":
+            if not isinstance(policy, OnnxPolicyBot):
+                raise ValueError("Mode comparisons require an ONNX candidate")
+            policy.deterministic = mode == "argmax"
+        report["deterministic"] = getattr(policy, "deterministic", None)
+        our_bot = SandboxedBotWrapper(policy, timeout_ms=float("inf"))
         opp_bot = SandboxedBotWrapper(load_bot_from_spec(opp_spec), timeout_ms=float("inf"))
         per_f = {f: {"games": 0, "wins": 0, "losses": 0, "draws": 0, "unresolved": 0,
                      "series": 0, "series_wins": 0, "frames": 0.0} for f in ROSTER}
         series_rows = []
+        report["opponents"][opp_spec] = {"series_rows": series_rows}
         sw = sl = su = 0
         gw = gl = gd = gu = 0
         frames_sum = 0.0
@@ -102,6 +139,8 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
         for seed, map_index, first_side in product(seeds, range(len(PUBLIC_MAPS)), (0, 1)):
             for pi, f1 in enumerate(ROSTER):
                 for pj, f2 in enumerate(ROSTER):
+                    if mirror and f1 != f2:
+                        continue
                     lo, hi = sorted((pi, pj))
                     pair_seed = seed * 100000 + map_index * 10000 + lo * 1000 + hi * 100
                     game_seed = pair_seed
@@ -111,8 +150,9 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                     for g in range(3):
                         side = (first_side + g) % 2
                         game_seed += 1
-                        res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry, PUBLIC_MAPS[map_index])
-                        events.append(dict(side=side, result=res, frames=frames, dealt=float(df), received=float(da)))
+                        extra = {"trace": {}} if diagnostics else {}
+                        res, frames, df, da, carry = play_game(our_bot, opp_bot, f1, f2, side, game_seed, carry, PUBLIC_MAPS[map_index], **extra)
+                        events.append(dict(side=side, result=res, frames=frames, dealt=float(df), received=float(da), **extra.get("trace", {})))
                         frames_sum += frames
                         dmg_for_sum += df
                         dmg_against_sum += da
@@ -139,6 +179,8 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                     series_rows.append(dict(seed=seed, map=PUBLIC_MAPS[map_index], first_side=first_side,
                                             us=f1, them=f2, games=events,
                                             outcome="win" if our_wins >= 2 else "loss" if opp_wins >= 2 else "unresolved"))
+                    if progress and len(series_rows) % 4 == 0:
+                        progress(report)
                     per_f[f1]["series"] += 1
                     if our_wins >= 2:
                         sw += 1
@@ -166,7 +208,7 @@ def eval_bo3(bot_spec: str, opponents: list[str], seeds: list[int]) -> dict:
                 for f, v in per_f.items()
             },
         }
-        print(f"{opp_spec}: series {sw}-{sl}-{su} (WR {report['opponents'][opp_spec]['series_win_rate']:.1f}%) "
+        print(f"{mode} {opp_spec}: series {sw}-{sl}-{su} (WR {report['opponents'][opp_spec]['series_win_rate']:.1f}%) "
               f"games W-L-D-U {gw}-{gl}-{gd}-{gu} avg_frames {report['opponents'][opp_spec]['avg_frames']:.0f} | "
               + " ".join(f"{f}={report['opponents'][opp_spec]['per_fighter'][f]['game_wr']:.0f}%" for f in ROSTER),
               flush=True)
@@ -181,12 +223,41 @@ def main() -> None:
                    default=["builtin:HELL", "builtin:L3", "builtin:VERY_HARD", "builtin:L1_SPAM_ATTACK"])
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
     p.add_argument("--out", type=str, default=None)
+    p.add_argument("--mirror", action="store_true", help="Only same-fighter pairings, both sides")
+    p.add_argument("--diagnostics", action="store_true", help="Measure decision streaks, damage gaps and collisions")
+    p.add_argument("--compare-modes", action="store_true", help="Same ONNX under argmax and sampling; opponent unchanged")
     args = p.parse_args()
-    rep = eval_bo3(args.bot, args.opponents, args.seeds)
-    if args.out:
-        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-        Path(args.out).write_text(json.dumps(rep, indent=2), encoding="utf-8")
-    print(f"done in {rep['elapsed_sec']}s")
+    opponents = [args.bot if name == "self" else name for name in args.opponents]
+    if len(set(opponents)) != len(opponents):
+        p.error("Duplicate opponent")
+    diagnostics = args.diagnostics or args.compare_modes
+    if diagnostics and not args.out:
+        args.out = "results/diagnostics.json"
+    modes = ["argmax", "sample"] if args.compare_modes else ["manifest"]
+    completed = []
+
+    def save(current, *, complete=False):
+        if not args.out:
+            return
+        rep = dict(current, complete=complete)
+        if args.compare_modes:
+            all_runs = [*completed, current]
+            if len({r.get("sha256") for r in all_runs}) != 1:
+                raise ValueError("Candidate changed while comparing modes")
+            rep = dict(comparisons=all_runs, complete=complete, diagnostics=True,
+                       sha256=current.get("sha256"), mirror_only=args.mirror)
+        target = Path(args.out)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_suffix(target.suffix + ".tmp")
+        tmp.write_text(json.dumps(rep, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(target)
+
+    for mode in modes:
+        rep = eval_bo3(args.bot, opponents, args.seeds, mirror=args.mirror, diagnostics=diagnostics,
+                       mode=mode, progress=save if args.out and diagnostics else None)
+        save(rep, complete=mode == modes[-1])
+        completed.append(rep)
+    print(f"done in {sum(r['elapsed_sec'] for r in completed):.1f}s")
 
 
 if __name__ == "__main__":

@@ -16,7 +16,7 @@ train_strong_benchmark.py 的 --artifacts-dir 下原子替换 plan.json，必须
 
 block、avoid、reserve 均默认 0，范围 -5 到 5。依次乘以新进入防御硬直次数、最近敌弹在延迟观测中越过自身且超过15帧无伤无格挡的次数（20帧去重）、单局气量历史峰值的增量除以300。自动重置帧不计。avoid 可能受高低差及投射物换槽影响，不能证明主动躲避。reserve 每局最多计一份，可能诱发囤气。latest.json 的 signals 还给出 spent 累计净下降量除以300。训练读数和录像统计口径不同。
 
-damage_dealt、damage_taken、ko、connect、attempt 系数均为0到5，默认1。connect 控制接触奖励（包括被防），attempt 控制攻击探索奖励。shape 控制距离、时间、停滞等引导，可设0。没有要求必须格挡、攒气、使用全部招式或追求任何代理分数。检查不同种子、地图、历史策略、双方换边和实战胜负，记录舍弃方案及理由。
+damage_dealt、damage_taken、ko、connect、attempt 系数均为0到5，默认1。connect 控制接触奖励（包括被防），attempt 仅缩放用 --attempt-bonus-start 显式启动的探索奖励。shape 控制时间、停滞等引导，可设 0。角色专属位置奖励和历史专属对手池只在传入 --legacy-curriculum 时开启。角色资源、输出分支、快照、opponents 与同权重对照见 BVN_DIAGNOSTICS。没有要求必须格挡、攒气、使用全部招式或追求任何代理分数。检查不同种子、地图、历史策略、双方换边和实战胜负，记录舍弃方案及理由。
 
 ## 自定探索分布
 

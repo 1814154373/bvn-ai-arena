@@ -1,7 +1,7 @@
 """Strong-Benchmark Masked-PPO (GRU + TBPTT) Trainer for BVN AI Arena `sports_v5`.
 
 Single continuous BudgetedVecEnv training session with:
-  * Dense KO-aligned reward shaping (net damage, spacing, anti-stall, time cost,
+  * Dense KO-aligned reward shaping (net damage, optional spacing, anti-stall, time cost,
     terminal win/loss/draw terms) with curriculum annealing of the shaping terms.
   * 3-stage automatic curriculum:
       Stage 1  fundamentals vs L1_SPAM_ATTACK / L1_SPAM_RANGED / L2 / VERY_HARD
@@ -9,7 +9,7 @@ Single continuous BudgetedVecEnv training session with:
       Stage 3  PFSP historical self-play league + anti-forgetting anchors
   * Recurrent GRU actor-critic (hidden 256) trained with TBPTT (seq_len 32) and strict
     episode-boundary hidden-state resets.
-  * Periodic in-process deterministic evaluation across all 16 fighter matchups.
+  * Periodic small-sample evaluation and an optional full final matrix.
   * Native single-file ONNX export (external_data=False) + manifest + official receipt.
 
 Run through the official job wrapper from the repository root, e.g.:
@@ -80,10 +80,19 @@ def seed_everything(seed: int) -> None:
     torch.backends.cudnn.benchmark = False
 
 
+def read_head(layer, features, obs, split):
+    output = layer(features)
+    if not split:
+        return output
+    start = OBS_INDEX["self_id_onehot_start"]
+    identity = obs[..., start:start + len(ROSTER)]
+    return (output.unflatten(-1, (len(ROSTER), -1)) * identity.unsqueeze(-1)).sum(-2)
+
+
 class GruActorCritic(nn.Module):
     """GRU actor-critic with a LayerNorm/Tanh encoder. Compatible with OnnxPolicyBot."""
 
-    def __init__(self, obs_dim: int = OBS_DIM, num_actions: int = NUM_ACTIONS, hidden: int = 256) -> None:
+    def __init__(self, obs_dim: int = OBS_DIM, num_actions: int = NUM_ACTIONS, hidden: int = 256, split=False) -> None:
         super().__init__()
         self.hidden_size = hidden
         self.encoder = nn.Sequential(
@@ -92,8 +101,10 @@ class GruActorCritic(nn.Module):
             nn.Tanh(),
         )
         self.gru = nn.GRU(hidden, hidden, batch_first=True)
-        self.actor = nn.Linear(hidden, num_actions)
-        self.critic = nn.Linear(hidden, 1)
+        self.split = split
+        heads = len(ROSTER) if split else 1
+        self.actor = nn.Linear(hidden, num_actions * heads)
+        self.critic = nn.Linear(hidden, heads)
         # Small orthogonal-ish init for stable PPO.
         nn.init.orthogonal_(self.actor.weight, gain=0.01)
         nn.init.zeros_(self.actor.bias)
@@ -111,7 +122,8 @@ class GruActorCritic(nn.Module):
         enc = self.encoder(x).unsqueeze(1)
         out, h_next = self.gru(enc, h)
         feat = out.squeeze(1)
-        return self.actor(feat), self.critic(feat).squeeze(-1), h_next
+        return (read_head(self.actor, feat, x, self.split),
+                read_head(self.critic, feat, x, self.split).squeeze(-1), h_next)
 
     def forward_sequence(
         self,
@@ -131,7 +143,8 @@ class GruActorCritic(nn.Module):
                 h = h.masked_fill((done_seq[:, end-1] > 0.5)[None, :, None], 0.)
             start = end
         features = torch.cat(parts, dim=1)
-        return self.actor(features), self.critic(features).squeeze(-1)
+        return (read_head(self.actor, features, obs_seq, self.split),
+                read_head(self.critic, features, obs_seq, self.split).squeeze(-1))
 
 
 def apply_action_mask(logits: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -147,11 +160,12 @@ class GruActorOnnx(nn.Module):
         self.encoder = m.encoder
         self.gru = m.gru
         self.actor = m.actor
+        self.split = m.split
 
     def forward(self, obs: torch.Tensor, h_in: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         enc = self.encoder(obs).unsqueeze(1)
         out, h_out = self.gru(enc, h_in)
-        return self.actor(out.squeeze(1)), h_out
+        return read_head(self.actor, out.squeeze(1), obs, self.split), h_out
 
 
 def export_onnx(
@@ -162,7 +176,7 @@ def export_onnx(
     deterministic: bool,
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=hidden)
+    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=hidden, split=state_dict["actor.weight"].shape[0] != NUM_ACTIONS)
     model.load_state_dict({k: v.cpu() for k, v in state_dict.items()})
     model.eval()
     wrapper = GruActorOnnx(model).eval()
@@ -221,6 +235,7 @@ def ppo_update_gru_tbptt(
     args: argparse.Namespace,
     ent_coef: float,
     sampling_bias: torch.Tensor | None = None,
+    loss_weights=None,
 ) -> dict[str, float]:
     t_total, n_envs = act_buf.shape
     if not t_total:
@@ -240,6 +255,10 @@ def ppo_update_gru_tbptt(
         return torch.from_numpy(np.ascontiguousarray(transposed)).to(device)
 
     s_obs = to_seqs(obs_buf)
+    frame_weights = None
+    if loss_weights is not None:
+        start = OBS_INDEX["self_id_onehot_start"]
+        frame_weights = s_obs[..., start:start+len(ROSTER)] @ s_obs.new_tensor(loss_weights)
     s_mask = to_seqs(mask_buf)
     s_act = to_seqs(act_buf)
     s_logp = to_seqs(logp_buf)
@@ -281,7 +300,12 @@ def ppo_update_gru_tbptt(
             dist = Categorical(logits=apply_action_mask(logits_seq, mask))
             new_logp = dist.log_prob(acts)
             weights = (mask.sum(-1) > 1).float() if args.decision_only else torch.ones_like(new_logp)
-            weights = weights / weights.sum().clamp_min(1)
+            if frame_weights is not None:
+                scale = frame_weights[idx]
+                if valid is not None:
+                    scale = scale[keep]
+                weights = weights * scale
+            weights = weights / weights.sum().clamp_min(1e-8)
             entropy = (dist.entropy() * weights).sum()
 
             log_ratio = new_logp - old_logp
@@ -289,7 +313,9 @@ def ppo_update_gru_tbptt(
             surr1 = ratio * adv_mb
             surr2 = torch.clamp(ratio, 1.0 - args.clip_coef, 1.0 + args.clip_coef) * adv_mb
             pg_loss = -(torch.min(surr1, surr2) * weights).sum()
-            v_loss = 0.5 * ((vals_seq - targets) ** 2).mean()
+            errors = (vals_seq - targets) ** 2
+            v_loss = 0.5 * (errors.mean() if frame_weights is None else
+                            (scale * errors).sum() / scale.sum().clamp_min(1e-8))
             loss = pg_loss + args.vf_coef * v_loss - ent_coef * entropy
 
             optimizer.zero_grad(set_to_none=True)
@@ -319,6 +345,7 @@ class RewardShaper:
     def __init__(self, num_envs: int) -> None:
         self.n = num_envs
         self.frames_since_damage = np.zeros(num_envs, dtype=np.float32)
+        self.max_gap = np.zeros(num_envs, dtype=np.float32)
         self.episode_frames = np.zeros(num_envs, dtype=np.float32)
         self.episode_dmg1 = np.zeros(num_envs, dtype=np.float32)
         self.episode_dmg2 = np.zeros(num_envs, dtype=np.float32)
@@ -326,6 +353,7 @@ class RewardShaper:
 
     def reset_envs(self, idxs: np.ndarray) -> None:
         self.frames_since_damage[idxs] = 0.0
+        self.max_gap[idxs] = 0.0
         self.episode_frames[idxs] = 0.0
         self.episode_dmg1[idxs] = 0.0
         self.episode_dmg2[idxs] = 0.0
@@ -340,6 +368,7 @@ class RewardShaper:
         winners: np.ndarray,
         shape_coef: float,
         connect: float = 1.,
+        positional=False,
     ) -> np.ndarray:
         # Core: damage exchange, KO-aligned but asymmetric so trading in our
         # favour is positive and passive survival-only play is not rewarded.
@@ -352,19 +381,21 @@ class RewardShaper:
 
         any_dmg = (dmg1 + dmg2) > 0.0
         self.frames_since_damage = np.where(any_dmg, 0.0, self.frames_since_damage + 1.0)
+        np.maximum(self.max_gap, self.frames_since_damage, out=self.max_gap)
         self.episode_frames += 1.0
         self.episode_dmg1 += dmg1
         self.episode_dmg2 += dmg2
 
         if shape_coef > 0.0:
-            dist = np.abs(next_obs[:, OBS_INDEX["rel_dx"]])  # rel_dx / 1200
-            is_uryuu = next_obs[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
-            not_uryuu = ~is_uryuu
-            # Encourage closing distance when far for melee/rushdown fighters.
-            # Uryuu is a zoner: keep a mid-range arrow lane instead of rushing in.
-            rew -= 0.0010 * shape_coef * np.where(not_uryuu, np.clip(dist - 0.30, 0.0, 1.0), 0.0)
-            zone_reward = np.exp(-((dist - 0.38) / 0.16) ** 2)
-            rew += 0.0008 * shape_coef * np.where(is_uryuu, zone_reward, 0.0)
+            if positional:
+                dist = np.abs(next_obs[:, OBS_INDEX["rel_dx"]])
+                is_uryuu = next_obs[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
+                rew -= 0.0010 * shape_coef * np.where(~is_uryuu, np.clip(dist - 0.30, 0.0, 1.0), 0.0)
+                zone_reward = np.exp(-((dist - 0.38) / 0.16) ** 2)
+                rew += 0.0008 * shape_coef * np.where(is_uryuu, zone_reward, 0.0)
+                opp_stun = next_obs[:, OBS_INDEX["opp_stun_remaining"]]
+                rew += (0.0025 * shape_coef * np.clip(opp_stun, 0.0, 1.0)
+                        * np.clip(1.0 - dist / 0.30, 0.0, 1.0) * (~is_uryuu))
             # Tiny time cost to favour decisive KOs.
             rew -= 0.0002 * shape_coef
             # Increasing anti-stall penalty after 240 damage-free frames.
@@ -372,10 +403,6 @@ class RewardShaper:
                              np.minimum(1.0 + (self.frames_since_damage - 240.0) / 240.0, 10.0),
                              0.0)
             rew -= 0.0005 * shape_coef * stall
-            # Reward closing in while the (delayed) opponent is in hit/guard stun.
-            opp_stun = next_obs[:, OBS_INDEX["opp_stun_remaining"]]
-            rew += (0.0025 * shape_coef * np.clip(opp_stun, 0.0, 1.0)
-                    * np.clip(1.0 - dist / 0.30, 0.0, 1.0) * np.where(not_uryuu, 1.0, 0.0))
 
         # Terminal: decisive KO is strictly dominant; an unresolved/draw episode
         # is the worst outcome (it must never be a cheap escape from a loss).
@@ -412,8 +439,6 @@ def evaluate_policy(
         for fi, f1 in enumerate(ROSTER):
             if full_matrix:
                 f2_list = list(ROSTER)
-            elif f1 == "uryuu":
-                f2_list = list(ROSTER)  # always track all 4 uryuu matchups (weakest fighter)
             else:
                 f2_list = [ROSTER[(fi + opp_idx) % len(ROSTER)]]
             for f2 in f2_list:
@@ -615,17 +640,22 @@ def sample_opponent(
     progress: float = 0.0,
     stage3_late_frac: float = 0.80,
     selfplay: float | None = None,
+    legacy=False,
+    opponent_mix=None,
 ) -> tuple[str, object]:
-    if stage == 1 and p1_fighter == "uryuu":
+    specialized = legacy and p1_fighter == "uryuu"
+    if opponent_mix:
+        pool = opponent_mix
+    elif stage == 1 and specialized:
         pool = STAGE1_POOL_URYUU if progress < 0.05 else STAGE1B_POOL_URYUU
     elif stage == 1:
         pool = STAGE1_POOL
     elif stage == 2:
-        pool = STAGE2_POOL_URYUU if p1_fighter == "uryuu" else STAGE2_POOL
+        pool = STAGE2_POOL_URYUU if specialized else STAGE2_POOL
     elif progress >= stage3_late_frac:
         pool = STAGE3_LATE_POOL
     else:
-        pool = STAGE3_POOL_URYUU if p1_fighter == "uryuu" else STAGE3_POOL
+        pool = STAGE3_POOL_URYUU if specialized else STAGE3_POOL
     if selfplay is not None and snapshot_ids:
         pool = {k: v for k, v in pool.items() if k != "__snaps__"}
         scale = (1 - selfplay) / sum(pool.values())
@@ -648,12 +678,18 @@ def sample_opponent(
     return ("builtin", choice)
 
 
+def validate_weights(values):
+    if (not isinstance(values, list) or len(values) != len(ROSTER) or
+            any(type(x) not in (int, float) or not 1e-5 <= x <= 1e5 for x in values)):
+        raise ValueError("loss_weights needs four positive numbers in [1e-5,1e5]")
+
+
 def read_plan(raw):
     """Validate the entire replacement before changing a running job."""
     plan = json.loads(raw)
     bounds = {"damage_dealt": (0,5), "connect": (0,5), "attempt": (0,5), "block": (-5,5), "avoid": (-5,5), "reserve": (-5,5), "lr": (1e-7, .01), "entropy": (0, .5), "shape": (0, 3),
               "selfplay": (0, 1), "damage_taken": (0, 5), "ko": (0, 5)}
-    if not isinstance(plan, dict) or plan.keys() - (bounds.keys() | {"reason", "stop", "drills", "explore"}):
+    if not isinstance(plan, dict) or plan.keys() - (bounds.keys() | {"reason", "stop", "drills", "explore", "loss_weights", "snapshot_mode", "opponents"}):
         raise ValueError("Unknown plan field")
     if not isinstance(plan.get("reason"), str) or not plan["reason"].strip():
         raise ValueError("Provide a nonempty reason")
@@ -662,6 +698,17 @@ def read_plan(raw):
     for key, (lo, hi) in bounds.items():
         if key in plan and (type(plan[key]) not in (float, int) or not lo <= plan[key] <= hi):
             raise ValueError(f"{key} outside [{lo}, {hi}]")
+    if "opponents" in plan:
+        mix = plan["opponents"]
+        allowed = {*ALL_OPPONENT_SPECS, "builtin:L0", "builtin:L1"}
+        if not isinstance(mix, dict) or not mix or any(
+            k not in allowed or type(v) not in (int, float) or not 1e-5 <= v <= 1e5 for k,v in mix.items()
+        ):
+            raise ValueError("opponents must map built-in opponent names to positive weights")
+    if "loss_weights" in plan:
+        validate_weights(plan["loss_weights"])
+    if plan.get("snapshot_mode", "sample") not in ("sample", "argmax"):
+        raise ValueError("Invalid snapshot_mode")
     explore = plan.get("explore", {})
     if not isinstance(explore, dict) or any(
         k not in {str(i) for i in range(NUM_ACTIONS)} or type(v) not in (int, float) or not -5 <= v <= 5
@@ -673,14 +720,19 @@ def read_plan(raw):
 
 
 def build_matchups(num_envs: int, fighter_weights=None) -> list[tuple[str, str]]:
-    """All 16 ordered pairs; uryuu as P1 gets 3x weight to close the zoner skill gap."""
-    base = [(a, b) for a in ROSTER for b in ROSTER]
-    values = fighter_weights or [3.0 if a == "uryuu" else 1.0 for a in ROSTER]
-    if any(not math.isfinite(v) or v <= 0 for v in values):
+    """Allocate by requested P1 mix, equal by default."""
+    # Rotate the tie order so tiny batches and remainders do not all go to P1 fighter zero.
+    base = [(ROSTER[i], ROSTER[(i + shift) % len(ROSTER)])
+            for shift in range(len(ROSTER))
+            for i in (range(len(ROSTER)) if shift < 2 else reversed(range(len(ROSTER))))]
+    values = fighter_weights or [1.] * len(ROSTER)
+    if len(values) != len(ROSTER) or any(not math.isfinite(v) or v <= 0 for v in values):
         raise ValueError("Expected positive fighter weights")
     weights = [values[ROSTER.index(a)] for a, b in base]
     total_w = sum(weights)
-    exact = [num_envs * w / total_w for w in weights]
+    if not math.isfinite(total_w):
+        raise ValueError("Fighter weights overflow")
+    exact = [num_envs * (w / total_w) for w in weights]
     counts = [int(x) for x in exact]
     remainder = num_envs - sum(counts)
     order = sorted(range(len(base)), key=lambda i: exact[i] - counts[i], reverse=True)
@@ -747,7 +799,7 @@ def train(args: argparse.Namespace) -> Path:
         f"wall limit={args.max_wall_sec} | delay={args.delay}f | seed={args.seed}",
         flush=True,
     )
-    print(f"[StrongPPO] Matchup coverage: {len(set(matchups))}/16 pairs; per-pair env count ~{args.num_envs // 16}", flush=True)
+    print(f"[StrongPPO] Matchup coverage: {len(set(matchups))}/16 pairs; P1 envs={dict(zip(ROSTER, np.bincount(fighter_idx, minlength=4).tolist()))}", flush=True)
 
     env = BudgetedVecEnv(
         num_envs=args.num_envs,
@@ -762,7 +814,7 @@ def train(args: argparse.Namespace) -> Path:
     obs_p1, obs_p2 = env.reset_all(base_seed=args.seed)
     mask_p1, mask_p2 = env.action_masks_all()
 
-    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+    model = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden, split=args.fighter_heads).to(device)
     if args.init_policy:
         init_sha = compute_file_sha256(Path(args.init_policy))
         parent = Path(args.init_policy).with_name("training_receipt.json")
@@ -792,7 +844,7 @@ def train(args: argparse.Namespace) -> Path:
         nonlocal next_snap_id
         sid = next_snap_id
         next_snap_id += 1
-        m = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden).to(device)
+        m = GruActorCritic(OBS_DIM, NUM_ACTIONS, hidden=args.hidden, split=args.fighter_heads).to(device)
         m.load_state_dict({k: v.to(device) for k, v in state.items()})
         m.eval()
         snap_models[sid] = m
@@ -854,7 +906,8 @@ def train(args: argparse.Namespace) -> Path:
                     return
         kind, val = sample_opponent(stage, rng, snap_pool_ids, snap_wr_ema, p1_fighter=p1_fighter,
                                     progress=progress_ref[0], stage3_late_frac=args.stage3_late_frac,
-                                    selfplay=plan.get("selfplay"))
+                                    selfplay=plan.get("selfplay"), legacy=args.legacy_curriculum,
+                                    opponent_mix=plan.get("opponents"))
         opp_assign[idx] = (kind, val)
         key = str(val) if kind != "snap" else f"snap:{val}"
         opponent_draws[key] = opponent_draws.get(key, 0) + 1
@@ -1039,7 +1092,10 @@ def train(args: argparse.Namespace) -> Path:
                             m2_t = torch.from_numpy(mask_p2[idxs]).to(device)
                             h_sub = snap_hidden[sid][:, idxs, :].contiguous()
                             logits2, _, h2_next = sm(o2_t, h_sub)
-                            a2_sp = Categorical(logits=apply_action_mask(logits2, m2_t)).sample().cpu().numpy()
+                            masked = apply_action_mask(logits2, m2_t)
+                            mode = plan.get("snapshot_mode", args.snapshot_mode)
+                            a2_sp = (masked.argmax(-1) if mode == "argmax" else
+                                     Categorical(logits=masked).sample()).cpu().numpy()
                             a2[idxs] = a2_sp
                             snap_hidden[sid][:, idxs, :] = h2_next
 
@@ -1054,7 +1110,7 @@ def train(args: argparse.Namespace) -> Path:
                     break
                 next_m1, next_m2 = env.action_masks_all()
                 profile["environment"] += time.perf_counter() - tick
-                rew_step = shaper.compute(next_o1, dmg1, dmg2, dones, winners, shape_coef, plan.get("connect",1.))
+                rew_step = shaper.compute(next_o1, dmg1, dmg2, dones, winners, shape_coef, plan.get("connect",1.), args.legacy_curriculum)
                 rew_step += (plan.get("damage_dealt",1.)-1.) * dmg1 / 100.
                 rew_step += signals.step(obs_p1, next_o1, dmg2, dones, plan)
                 if "damage_taken" in plan:
@@ -1062,18 +1118,18 @@ def train(args: argparse.Namespace) -> Path:
                 if "ko" in plan:
                     rew_step += (plan["ko"] - 1.) * 8 * np.where(dones, (winners == 1).astype(int) - (winners == 2), 0)
                 # Early exploration bonus: reward triggering new offensive moves
-                # (strong for uryuu, whose slow zoner kit otherwise never gets
-                # sampled enough to discover its first hit). Annealed to zero.
+                # Disabled unless explicitly selected.
                 if args.attempt_bonus_start > 0.0 and plan.get("attempt",1.):
                     bonus_coef = args.attempt_bonus_start * max(0.0, 1.0 - progress / args.attempt_bonus_frac)
                     is_off = np.isin(a1_np, OFFENSIVE_ACTIONS)
                     is_uryuu = obs_p1[:, OBS_INDEX["self_id_onehot_start"] + 3] > 0.5
                     new_attempt = is_off & (a1_np != prev_decision_action)
-                    # Uryuu keeps a tiny permanent exploration floor so its attack
-                    # logits never vanish back into pure movement/NOOP behaviour.
-                    coef = np.where(is_uryuu, bonus_coef + 0.05, bonus_coef * 0.15)
+                    # Only the opt-in historical preset has a fighter-specific floor.
+                    coef = (np.where(is_uryuu, bonus_coef + 0.05, bonus_coef * 0.15)
+                            if args.legacy_curriculum else bonus_coef)
                     rew_step = rew_step + plan.get("attempt",1.) * coef * new_attempt
-                prev_decision_action[:] = a1_np
+                    decision = mask_p1.sum(-1) > 1
+                    prev_decision_action[decision] = a1_np[decision]
                 rew_buf[t] = rew_step
                 done_buf[t] = dones.astype(np.float32)
                 collected_t = t + 1
@@ -1094,6 +1150,9 @@ def train(args: argparse.Namespace) -> Path:
                         row = outcomes.setdefault(group, dict(games=0, wins=0, losses=0, unresolved=0,
                                                                frames=0, damage=0., received=0.))
                         row["games"] += 1
+                        row["max_gap"] = max(row.get("max_gap", 0), int(shaper.max_gap[idx]))
+                        stalled = shaper.frames_since_damage[idx] >= RULES["stall_watchdog_frames"]
+                        row["stalls"] = row.get("stalls", 0) + int(won == 0 and stalled)
                         row[{1:"wins", 2:"losses"}.get(won, "unresolved")] += 1
                         row["frames"] += int(frames)
                         row["damage"] += float(shaper.episode_dmg1[idx])
@@ -1148,6 +1207,7 @@ def train(args: argparse.Namespace) -> Path:
                     device,
                     args,
                     ent_coef=ent_coef, sampling_bias=sampling_bias,
+                    loss_weights=plan.get("loss_weights", args.loss_weights),
                 )
                 completed_updates += 1
                 last_complete_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
@@ -1192,7 +1252,7 @@ def train(args: argparse.Namespace) -> Path:
                     "p2_wins": env.p2_wins, "draws": env.draws,
                     "opponent_ema": {k: round(v, 3) for k, v in sorted(opp_ema.items())},
                     "snapshot_pool": list(snap_pool_ids),
-                    "plan": plan, "seconds": profile, "decision_frames": int(actions.sum()),
+                    "per_fighter_wr": per_f_win, "plan": plan, "seconds": profile, "decision_frames": int(actions.sum()),
                     "signals": signals.counts, "decision_actions": dict(zip(ROSTER, actions.tolist())), "breakdown": outcomes,
                 }
                 data = json.dumps(log_rec, ensure_ascii=False)
@@ -1276,7 +1336,7 @@ def train(args: argparse.Namespace) -> Path:
         model_path=onnx_path,
         extra_meta={
             "algorithm": (
-                f"Masked-PPO (gru hidden={args.hidden}, TBPTT seq_len={args.seq_len}) "
+                f"Masked-PPO ({'fighter heads' if args.fighter_heads else 'shared heads'}, gru hidden={args.hidden}, TBPTT seq_len={args.seq_len}) "
                 "+ KO-aligned dense reward shaping + 3-stage curriculum + PFSP historical self-play league"
             ),
             "hidden": args.hidden,
@@ -1295,12 +1355,11 @@ def train(args: argparse.Namespace) -> Path:
             "breakdown": outcomes, "profile_seconds": profile, "map_ids_by_env": env.map_ids,
             "opponent_pool": {
                 "stage1": STAGE1_POOL,
-                "stage1_uryuu_early": STAGE1_POOL_URYUU,
-                "stage1_uryuu_late": STAGE1B_POOL_URYUU,
-                "stage2": STAGE2_POOL,
-                "stage2_uryuu": STAGE2_POOL_URYUU,
-                "stage3": STAGE3_POOL,
-                "stage3_uryuu": STAGE3_POOL_URYUU,
+                **({"stage1_uryuu_early": STAGE1_POOL_URYUU,
+                    "stage1_uryuu_late": STAGE1B_POOL_URYUU,
+                    "stage2_uryuu": STAGE2_POOL_URYUU,
+                    "stage3_uryuu": STAGE3_POOL_URYUU} if args.legacy_curriculum else {}),
+                "stage2": STAGE2_POOL, "stage3": STAGE3_POOL,
                 "stage3_late": STAGE3_LATE_POOL,
             },
             "opponent_artifacts": opponent_artifacts,
@@ -1353,6 +1412,10 @@ def main() -> None:
     p.add_argument("--skip-final-eval", action="store_true")
     p.add_argument("--init-policy", help="Own policy.pt or checkpoint (new optimizer, same hidden size)")
     p.add_argument("--opponent-fighter", choices=ROSTER)
+    p.add_argument("--fighter-heads", action="store_true", help="Separate actor and value heads per fighter")
+    p.add_argument("--legacy-curriculum", action="store_true", help="Opt into historical fighter-specific rewards and opponent pools")
+    p.add_argument("--loss-weights", nargs=4, type=float, help="Relative PPO and value weights in roster order")
+    p.add_argument("--snapshot-mode", choices=("sample", "argmax"), default="sample")
     p.add_argument("--fighter-weights", nargs=4, type=float, help="P1 weights in order " + str(ROSTER))
     p.add_argument("--max-wall-sec", type=float, default=None)
     p.add_argument("--until-interrupt", action="store_true")
@@ -1362,7 +1425,7 @@ def main() -> None:
     p.add_argument("--ent-start", type=float, default=0.02)
     p.add_argument("--ent-end", type=float, default=0.005)
     p.add_argument("--shape-min", type=float, default=0.20)
-    p.add_argument("--attempt-bonus-start", type=float, default=0.06)
+    p.add_argument("--attempt-bonus-start", type=float, default=0.0)
     p.add_argument("--attempt-bonus-frac", type=float, default=0.45)
     p.add_argument("--gamma", type=float, default=0.995)
     p.add_argument("--gae-lambda", type=float, default=0.95)
@@ -1385,6 +1448,8 @@ def main() -> None:
     p.add_argument("--reexport-only", action="store_true",
                    help="Only export policy.pt from --artifacts-dir as ONNX+manifest into --out-dir/--name")
     args = p.parse_args()
+    if args.loss_weights:
+        validate_weights(args.loss_weights)
     if args.total_steps is None and args.max_wall_sec is None and not args.until_interrupt:
         args.total_steps = 10_485_760
 

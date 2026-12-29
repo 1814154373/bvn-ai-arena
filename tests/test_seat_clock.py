@@ -51,6 +51,9 @@ def test_roster_and_rules(tmp_path, monkeypatch):
     for i, name in enumerate(names):
         monkeypatch.setattr(time, "time", lambda now=i*3000: now)
         (root/(name+".id")).touch()
+        for command in ("BVN_METRICS", "BVN_DIAGNOSTICS"):
+            assert "冻结包" in seat.execute(name, command)["content"][0]["text"]
+            assert seat.clock(name) is None
         assert "test rules" in seat.execute(name, "BVN_RULES")["content"][0]["text"]
         folder = root/name/"submissions"/name
         folder.mkdir(parents=True)

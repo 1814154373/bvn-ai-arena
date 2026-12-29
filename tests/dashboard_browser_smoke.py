@@ -81,6 +81,15 @@ def run(root):
             expect(page.locator("#lbTableHost")).to_contain_text(
                 f"小局 {leader['round_wins']}胜 / {leader['round_losses']}负 / {leader['round_draws']}平 · "
                 f"未决 {leader.get('unresolved_rounds','未记录')}")
+            page.locator("[data-tsub=review]").click()
+            review = page.locator("#tsub-review")
+            expect(review).to_contain_text(f"{res['total_series']} 场 BO3")
+            expect(review).to_contain_text("逐图剔除范围")
+            expect(review).to_contain_text("镜像对局与未决原因")
+            page.locator("#loadInputs").click()
+            expect(review).to_contain_text(f"{res['total_matches']} 局通过摘要校验", timeout=30000)
+            expect(review).to_contain_text("防御请求")
+            print("PASS series review and input/contact audit")
             page.locator("[data-tsub=coverage]").click()
             expect(page.locator("#coverageHost")).to_contain_text("局核验通过", timeout=30000)
             page.locator("#coverageHost button").first.click()

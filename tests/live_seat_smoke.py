@@ -83,7 +83,8 @@ try:
     a, b = fresh(), fresh()
     assert a != b
     assert "尚未开始" in call("BVN_CLOCK", b)
-    call("BVN_RULES", a)
+    assert "BVN_METRICS" in call("BVN_RULES", a)
+    assert "--mirror" in call("BVN_DIAGNOSTICS", a)
     assert "probe.py" in call("BVN_DRILLS", a)
     assert "尚未开始" in call("BVN_CLOCK", b)
     call(f"""from pathlib import Path
@@ -99,17 +100,18 @@ d.mkdir(parents=True)
 (d/'plan.json').write_text(json.dumps(dict(reason='frozen pool', selfplay=1,explore={'3':0.2},block=.1,reserve=.2,avoid=.1,drills=[dict(name='barrage',weight=1)])))
 subprocess.run([sys.executable,'-u','starter_kit/train_strong_benchmark.py','--name',os.environ['BVN_SEAT'],
  '--artifacts-dir',str(d),'--num-envs','64','--hidden','64','--seq-len','8','--rollout-len','64',
- '--max-wall-sec','100','--decision-only','--eval-every','0','--log-every','1','--skip-final-eval'],check=True)
+ '--fighter-heads','--max-wall-sec','100','--decision-only','--eval-every','0','--log-every','1','--skip-final-eval'],check=True)
 """, a)
     print("start seconds", time.monotonic()-start, flush=True)
     call("BVN_START\nprint(1)", a, fail=True)
     connect()
     assert "无后台" in call("BVN_STATUS", b)
     wait_for(a, "recWR")
+    assert "steps" in call("BVN_METRICS", a)
     call("""from pathlib import Path
 import json
 p=Path('results/live/plan.json')
-p.with_suffix('.tmp').write_text(json.dumps(dict(reason='second',entropy=0.033,selfplay=.4)))
+p.with_suffix('.tmp').write_text(json.dumps(dict(reason='second',entropy=0.033,selfplay=.4,snapshot_mode='argmax',loss_weights=[1,2,1,1],opponents={'builtin:L2':1})))
 p.with_suffix('.tmp').replace(p)
 """, a)
     wait_for(a, "second")

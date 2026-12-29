@@ -9,6 +9,7 @@ import time
 
 from .budget import verify_training_receipt
 from . import event_registry as events
+from . import training_insights
 
 
 def regular(path):
@@ -133,6 +134,84 @@ def probe_summary(results):
         return []
 
 
+def branch_summary(results, final, history):
+    """Trace self-reported branches without loading weights or following paths in receipts."""
+    records, stages = {}, {}
+    missing = False
+    names = {h["name"] for h in history}
+
+    def collect(r):
+        meta = r.get("meta") or {}
+        key = meta.get("policy_pt_sha256")
+        if not isinstance(key, str) or not re.fullmatch("[a-f0-9]{64}", key):
+            return None
+        parent = meta.get("init_checkpoint_sha256")
+        if parent is not None and (not isinstance(parent, str) or not re.fullmatch("[a-f0-9]{64}", parent)):
+            raise ValueError("invalid checkpoint hash")
+        args = meta.get("training_args") or {}
+        label = Path(str(args.get("artifacts_dir") or "")).name[:128]
+        # A copied export or a different decoding manifest is still the same training work.
+        if key not in records:
+            n = training_insights.number
+            records[key] = dict(name=label or str(r.get("bot_name",""))[:128], parent=parent,
+                                steps=n(r["total_env_steps"]), seconds=n(r["wall_seconds"]),
+                                episodes=n(r.get("total_episodes",0)), updates=n(meta.get("completed_updates",0)),
+                                agents=n(meta.get("effective_agent_steps",0)), seed=str(r.get("seed",""))[:24])
+            if label in names:
+                stages[label] = meta
+        return key
+
+    root = collect(final)
+    if not root or not directory(results):
+        return {}
+    candidates = []
+    for folder in results.iterdir():
+        if not directory(folder):
+            continue
+        candidates.append(folder)
+        for child in folder.iterdir():
+            if directory(child):
+                candidates.append(child)
+            if len(candidates) >= 256:
+                break
+        if len(candidates) >= 256:
+            missing = True
+            break
+    remaining = 48_000_000
+    for folder in candidates:
+        path = folder/"training_receipt.json"
+        if not regular(path):
+            continue
+        try:
+            remaining -= path.stat().st_size
+            if remaining < 0:
+                missing = True
+                break
+            collect(read_json(path))
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError):
+            missing = True
+    chain = []
+    link = root
+    while link and link in records and link not in chain:
+        chain.append(link)
+        link = records[link]["parent"]
+    complete = not link
+    for run in history:
+        if not run["insights"] and run["name"] in stages:
+            run["insights"] = training_insights.training(stages[run["name"]])
+            run["from_receipt"] = True
+    rows = []
+    for key in [*reversed(chain), *(k for k in records if k not in chain)]:
+        r = records[key]
+        rows.append(dict(r, inherited=key in chain, checkpoint=key[:12],
+                         parent=(r["parent"] or "")[:12]))
+    def total(items):
+        return {key: round(sum(r[key] for r in items), 2)
+                for key in ("steps","seconds","episodes","updates","agents")}
+    return dict(rows=rows, complete=complete, partial=missing,
+                inherited=total([records[k] for k in chain]), observed=total(rows))
+
+
 def telemetry(work, rec):
     meta = rec.get("meta") or {}
     results = work/"results"
@@ -166,7 +245,7 @@ def telemetry(work, rec):
                 except (ValueError, TypeError, AttributeError, KeyError):
                     continue
         if points:
-            history.append(dict(name=log.parent.name, curve=points[::max(1,len(points)//160)],
+            history.append(dict(name=log.parent.name, insights=training_insights.training(last), curve=points[::max(1,len(points)//160)],
                                 last={k:last[k] for k in ("stage","sps","recent_wr","lr","ent_coef","kl",
                                      "signals","recent_unresolved","decision_frames","per_fighter_wr","plan","cum_steps",
                                      "total_env_steps","completed_updates","cum_updates","total_episodes") if k in last}))
@@ -191,7 +270,24 @@ def telemetry(work, rec):
                 with path.open("rb") as stream:
                     notes = stream.read(65536).decode("utf8", "replace")
                 break
-    return dict(probes=probe_summary(results), history=history, steps=steps, seconds=round(wall,2), episodes=episodes, updates=updates,
+    try:
+        branches = branch_summary(results, rec, history)
+    except (ValueError, OSError, TypeError, AttributeError, KeyError, RecursionError, OverflowError):
+        branches = {}
+    if branches.get("complete"):
+        chain = branches["inherited"]
+        episodes = meta.get("cumulative_episodes", chain["episodes"] or episodes)
+        updates = meta.get("cumulative_updates", chain["updates"] or updates)
+        steps = meta.get("cumulative_env_steps", chain["steps"])
+        wall = meta.get("cumulative_wall_seconds", chain["seconds"])
+    diagnostics = {}
+    if directory(results):
+        try:
+            diagnostics = training_insights.evaluation(read_json(results/"diagnostics.json"))
+        except (OSError, ValueError, AttributeError, TypeError, KeyError, OverflowError, RecursionError):
+            pass
+    return dict(branches=branches, insights=training_insights.training(meta), diagnostics=diagnostics,
+                probes=probe_summary(results), history=history, steps=steps, seconds=round(wall,2), episodes=episodes, updates=updates,
                 last_steps=rec.get("total_env_steps"), last_seconds=rec.get("wall_seconds"),
                 notes=notes, meta=meta, hash=rec.get("model_sha256"), seed=rec.get("seed"), envs=rec.get("num_envs"))
 
@@ -206,7 +302,7 @@ def catalog(root, data_dir, event_id=None):
         if left == 0:
             try:
                 _, manifest, rec = freeze(root, work, data_dir)
-                entry.update(ready=True, league_eligible=True, arch=manifest.get("arch","onnx"), status="已交卷")
+                entry.update(ready=True, league_eligible=True, deterministic=manifest.get("deterministic"), arch=manifest.get("arch","onnx"), status="已交卷")
             except (ValueError, OSError, TypeError, KeyError) as exc:
                 entry["status"] = str(exc)
         try:

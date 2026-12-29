@@ -40,6 +40,7 @@ from .constants import (
 from .env import BvnDualEnv
 from .replay import expand_replay
 from .coverage_stats import measure
+from .season_review import review, input_summary
 from collections import Counter
 from .scoring import (
     STRONG,
@@ -163,6 +164,7 @@ class ArenaHubService:
             return agg_extra[bname]
 
         total_kos = 0
+        ko_rounds = 0
         for idx, m in enumerate(matches):
             mm = dict(m)
             mm["match_index"] = idx
@@ -189,6 +191,7 @@ class ArenaHubService:
             mm["p1_ko_kill"] = p1_ko
             mm["p2_ko_kill"] = p2_ko
             if p1_ko or p2_ko:
+                ko_rounds += 1
                 total_kos += int(p1_ko) + int(p2_ko)
 
             p1_name = str(mm.get("p1_bot", "P1"))
@@ -248,7 +251,7 @@ class ArenaHubService:
         out = dict(raw)
         out["id"] = t_id
         out["total_ko_kills"] = total_kos
-        out["ko_rate"] = round(total_kos / max(1, len(norm_matches)) * 100.0, 1)
+        out["ko_rate"] = round(ko_rounds / max(1, len(norm_matches)) * 100.0, 1)
         out["leaderboard"] = lb_out
         leaders = [row for row in lb_out if row.get("rank") == 1]
         # Historical archives may rely on their existing ordered list instead of a rank key.
@@ -283,7 +286,11 @@ class ArenaHubService:
 
     def _board(self, child):
         direct = child/"leaderboard.json"
-        if direct.is_file() or not child.name.startswith(("cup_", "h2h_")):
+        if direct.is_file():
+            return direct
+        # Preserve the archived folder and all byte-level identities.
+        record = events.run_record(self.root, child.name)
+        if not child.name.startswith(("cup_", "h2h_")) and not (record and record.get("kind")=="independent_study"):
             return direct
         nested = child/"_matches"
         return nested/"leaderboard.json" if directory(nested) else direct
@@ -318,6 +325,8 @@ class ArenaHubService:
                     norm = self._normalize_tournament_payload(child.name, raw)
                     lb = norm.get("leaderboard", [])
                     champ = norm["champion"]
+                    if record and record.get("kind")=="independent_study":
+                        champ = "、".join(record.get("model_labels",{}).get(n,n) for n in norm["champion_names"]) or champ
                     # Never attach the first entrant's provisional stats to an undecided event.
                     champ_wr = next((row["score_rate"] for row in lb
                                      if row["bot"] in norm["champion_names"]), None)
@@ -326,6 +335,7 @@ class ArenaHubService:
                         {
                             "id": child.name,
                             "event_id": event_of_run, "kind":record["kind"] if record else "practice",
+                            "display_name": record.get("display_name") if record else None,
                             "mtime": mtime,
                             "updated_at": datetime.fromtimestamp(mtime).strftime("%Y-%m-%d %H:%M"),
                             "track": norm.get("track", "open"),
@@ -377,10 +387,12 @@ class ArenaHubService:
         lb_file = self._board(self.results_dir / t_id)
         if not lb_file.is_file():
             raise FileNotFoundError(f"Tournament '{t_id}' not found")
-        events.validate_board(self.root,t_id)
+        record = events.validate_board(self.root,t_id)
         raw = json.loads(lb_file.read_text(encoding="utf-8"))
         norm = self._normalize_tournament_payload(t_id, raw)
         norm["event_id"] = events.event_of_run(self.root,t_id) or raw.get("event_id")
+        if record and record.get("kind")=="independent_study":
+            norm.update(kind=record["kind"],display_name=record["display_name"],model_labels=record["model_labels"])
         if exclude_bots or include_bots or anchor:
             rescored = rescore_tournament_payload(
                 norm,
@@ -391,8 +403,23 @@ class ArenaHubService:
             )
             rescored["id"] = t_id
             rescored["event_id"] = norm["event_id"]
-            return rescored
+            for key in ("kind","display_name","model_labels"):
+                if key in norm:
+                    rescored[key]=norm[key]
+            # Keep this display percentage in the same unit as the main overview.
+            # The referee and score archive still retain both kills for double KO.
+            shown=rescored.get("matches",[])
+            ko_rounds=sum(bool(r.get("p1_ko_kill") or r.get("p2_ko_kill")) for r in shown)
+            rescored["ko_rate"]=round(100.0*ko_rounds/max(1,len(shown)),1)
+            norm = rescored
+        norm["review"] = review(norm)
         return norm
+
+    def input_stats(self, t_id):
+        board = self.get_tournament(t_id)
+        def read(m):
+            return json.loads(self._read_archive(m["replay_path"], m["replay_sha256"]))
+        return input_summary(board["matches"], read)
 
     def _read_archive(self, rp, expected_digest):
         candidate = (self.root / str(rp)).resolve()
@@ -480,6 +507,9 @@ class ArenaHubService:
 
         if self.results_dir.is_dir():
             for child in sorted(self.results_dir.iterdir()):
+                record=events.run_record(self.root,child.name)
+                if record and record["kind"]=="independent_study":
+                    continue  # independent comparison must not contaminate official career
                 if event_id and events.event_of_run(self.root,child.name)!=event_id:
                     continue
                 lb_file = self._board(child)
@@ -1472,6 +1502,9 @@ def make_handler(service: ArenaHubService):
                     return
                 if path == "/api/maps":
                     self._send_json(HTTPStatus.OK, service.list_maps())
+                    return
+                if path.startswith("/api/input-stats/"):
+                    self._send_json(HTTPStatus.OK, service.input_stats(urllib.parse.unquote(path.removeprefix("/api/input-stats/"))))
                     return
                 if path.startswith("/api/coverage/"):
                     self._send_json(HTTPStatus.OK, service.coverage(urllib.parse.unquote(path[14:])))

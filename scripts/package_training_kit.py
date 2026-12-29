@@ -28,11 +28,11 @@ def package(target: Path) -> None:
         ("python/bvn_arena", (
             "__init__.py", "_bot_worker.py", "arena.py", "baselines.py", "bot_api.py",
             "budget.py", "cli.py", "constants.py", "dashboard_server.py", "env.py",
-            "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "event_registry.py", "training_job.py",
+            "replay.py", "coverage_stats.py", "scoring.py", "seat_catalog.py", "event_registry.py", "training_job.py", "training_insights.py", "season_review.py",
         )),
         ("starter_kit", (
             "AGENT_PROMPT_TEMPLATE.md", "CONDITIONS_TEMPLATE.md", "NOTES_TEMPLATE.md",
-            "SPEC.md", "drills.py", "probe.py", "DRILLS.md", "clock.py", "eval_candidate.py", "snapshots.py",
+            "SPEC.md", "DIAGNOSTICS.md", "drills.py", "probe.py", "DRILLS.md", "clock.py", "eval_candidate.py", "snapshots.py",
             "train_ppo_baseline.py", "train_strong_benchmark.py",
         )),
     ):
@@ -75,6 +75,8 @@ def package(target: Path) -> None:
         # The isolated runtime may have an older installed dashboard.
         archive.writestr("starter_kit/coverage_stats.py", (ROOT/"python/bvn_arena/coverage_stats.py").read_bytes())
         paths.add("starter_kit/coverage_stats.py")
+        archive.writestr("starter_kit/training_insights.py", (ROOT/"python/bvn_arena/training_insights.py").read_bytes())
+        paths.add("starter_kit/training_insights.py")
     with ZipFile(buffer) as archive:
         if archive.testzip() or set(archive.namelist()) != paths:
             raise ValueError("Training archive verification failed")

@@ -325,6 +325,15 @@ def execute(seat, code):
     command = code.strip()
     if command != "BVN_CLOCK":
         validate_event_package(seat)
+    if command in ("BVN_METRICS", "BVN_DIAGNOSTICS"):
+        with ZipFile(kit_path(seat)) as kit:
+            if "starter_kit/DIAGNOSTICS.md" not in kit.namelist():
+                return reply("本届冻结包不含新版诊断，请按 BVN_RULES 使用原工具。未启动计时。")
+            if command == "BVN_DIAGNOSTICS":
+                record = clock(seat, start=True)
+                return reply(clock_status(record) + "\n" + kit.read("starter_kit/DIAGNOSTICS.md").decode("utf8"))
+        # Run only inside the seat, like any other entrant Python request.
+        code = 'import runpy; runpy.run_path("starter_kit/training_insights.py", run_name="__main__")'
     if command in ("BVN_CLOCK", "BVN_RULES", "BVN_DRILLS"):
         record = clock(seat, start=command != "BVN_CLOCK")
         event, entrant = events.find_entrant(ROOT.parents[1], seat)
@@ -463,7 +472,7 @@ def serve(seat, sessions_only=False):
     """Route fixed seats and token-scoped sessions over a shared stdio server."""
     tool = {"name": "arena_python", "description": (
         "New conversation: send BVN_NEW once to join the organizer-selected event. Prefix every subsequent code with BVN_USE <token> and newline. BVN_START then newline + Python for background, BVN_STATUS for tail, BVN_CANCEL kills. "
-        "BVN_DRILLS for optional curricula and diagnostic probes. BVN_RULES, BVN_DRILLS or Python starts your 45 minutes. BVN_CLOCK and BVN_CHECK are free before start. "
+        "New kits: BVN_METRICS for live fighter, matchup and mirror summaries, BVN_DIAGNOSTICS for instructions (both timed). BVN_DRILLS for optional curricula and diagnostic probes. BVN_RULES, BVN_DRILLS or Python starts your 45 minutes. BVN_CLOCK and BVN_CHECK are free before start. "
         "Read starter_kit/AGENT_PROMPT_TEMPLATE.md and SPEC.md first. "
         "Use sys.executable for subprocesses. BVN_SEAT and BVN_KIT_SHA256 are in os.environ."),
         "inputSchema": {"type": "object", "properties": {"code": {"type": "string"}},

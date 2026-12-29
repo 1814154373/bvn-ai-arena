@@ -75,7 +75,8 @@ def run(root):
     worker.start()
     try:
         with sync_playwright() as pw:
-            browser=pw.chromium.launch(executable_path=os.environ.get("BVN_BROWSER"),headless=True)
+            browser=pw.chromium.launch(executable_path=os.environ.get("BVN_BROWSER"),
+                                        headless=True, args=["--mute-audio"])
             page=browser.new_page(viewport={"width":1440,"height":900})
             errors=[]
             page.on("pageerror",lambda error:errors.append(str(error)))
